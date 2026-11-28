@@ -67,3 +67,8 @@ def test_selftest_reports_a_contract_that_disagrees_with_the_signature() -> None
     gone = json.loads(json.dumps(endpoint))
     gone["entrypoint"] = gone["entrypoint"] + "_absent"
     assert any("does not resolve" in f for f in selftest.check(gone))
+
+
+def test_ci_must_fail() -> None:
+    """Fail on purpose, to show that the template CI goes red. Never merge this."""
+    assert False, "deliberate failure to prove that CI can fail"
