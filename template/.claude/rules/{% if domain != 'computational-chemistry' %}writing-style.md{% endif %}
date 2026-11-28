@@ -1,0 +1,139 @@
+# Writing Style
+
+This rule applies to everything that a user or a developer reads, including:
++ Labels, headings, information and input hints in an interface
++ CLI help messages and output
++ Error and warning messages
++ Docstrings, API documentation, database schemas, code comments
++ User and developer documentation
++ Plans and messages that are reported to users in AI coding agent conversations
+
+It does NOT apply to:
++ Code
+
+## 1. Plain and Precise
+
+The readers of this project are researchers. They know the terminology of their field, and
+they may not be native English speakers. Assume general English at CEFR B2, and field
+English far above B2.
+
+Write **plain** English, and never trade precision for readability. Keep professional
+terminology **exactly as it is**, even when it is long and formal. Replace an informal
+phrasal verb, a metaphor, an idiom, anthropomorphism, and a fancy or invented word with its
+plain equivalent.
+
+| Write this | Not this | Reason |
+| --- | --- | --- |
+| create, register, record | file | *"File"* as a verb belongs to legal documents |
+| assign a name | mint a name | *"Mint"* is too fancy |
+| in itself | per se | *"per se"* is hard for non-native speakers |
+| without | sans | *"sans"* is hard for non-native speakers |
+| Caching reduces latency | Caching buys you faster reads | *"buys you"* is informal; state the actual benefit |
+
+### The verb "name"
+
+**Never use *name* as a verb.** One word covers four unrelated relations, so the reader has
+to infer from context which one is meant. Each relation has a precise verb:
+
+| Subject | What you mean | Use |
+| --- | --- | --- |
+| A task, a request, a specification | It states this explicitly | specifies, states, requires, fixes |
+| You, the writer | Write it down explicitly | state, record, list, report |
+| A field, a column, a record | This is its content | holds, contains, reports, returns |
+| A text, a table, an answer | It mentions this | refers to, describes, cites |
+
+| Write this | Not this |
+| --- | --- |
+| Query the source **that the task specifies** | Query the source **that the task names** |
+| **State** the set of candidates | **Name** the set of candidates |
+| `method` **holds** the measurement technique | `method` **names** the measurement technique |
+| The answer **refers to** none of these files | The answer **names** none of these files |
+
+*Name* as a noun is correct and stays: a field name, a file name.
+
+## 2. Concise and Complete
+
+**Use labels or noun phrases in headlines and titles, not narrative or sentence-like
+wording.** Do not add informal clauses or figurative words to sound closer to the reader. Do
+not explain professional terminology.
+
+| Write this | Not this |
+| --- | --- |
+| Number of samples | How many |
+| Method | How these were made |
+| Getting started | Starting it |
+| Results | What comes back |
+
+**Avoid fluff, repetition, and statements of the obvious.**
+
+| Write this | Not this | Reason |
+| --- | --- | --- |
+| This module reads rows from a CSV file. | This module reads rows from a CSV file **that contains them**. | "That contains them" adds no information. |
+
+**Use complete sentences, with a subject and a verb, in descriptive text.**
+
+| Write this | Not this |
+| --- | --- |
+| This mode is intended for a single machine or a private network. | For one machine or a private network. |
+
+**In a docstring or in documentation, use bullet points for items at the same level, and not
+one long paragraph.**
+
+## 3. Relative clauses
+
+**Never drop the relative pronoun**, especially in a long sentence. A dropped pronoun makes
+it difficult for a non-native speaker to see where the clause begins.
+
+Watch for a noun that is followed directly by another noun or a pronoun. Whenever you write
+<noun> <subject> <verb>, you have dropped a *that*. Put it back:
+
+| Write this | Not this |
+| --- | --- |
+| the design **that** you used | the design you used |
+| the number **that** the agent gave you | the number the agent gave you |
+
+**Keep a relative clause short**, and attach it to the noun that it modifies. Do not stack
+two of them on one noun. If a noun phrase needs more than one clause, split the sentence.
+
+**Turn a very short relative clause into an adjective.**
+
+| Write this | Not this |
+| --- | --- |
+| Use *existing* records to build the table | Use records *that exist* to build the table |
+
+## 4. Sentences
+
+**Do not open with the negative half.** State the positive claim directly. Avoid *"Not X,
+but Y"* and *"not just X, but Y"*.
+
+| Write this | Not this |
+| --- | --- |
+| The context changed, so the method had to change. | Not because the method was wrong, but because the context changed. |
+
+**Prefer short sentences and one claim per sentence.** Treat 25 words as a guide, and avoid
+sentences longer than 40 words. Split a long sentence:
+
++ Before *"and"* when it joins two full clauses.
++ Before *"which", "because", "so", "while", "whereas"*.
++ Before a second subordinate clause. One subordinate clause per sentence is the limit.
+
+## 5. Focus
+
+**A brief message, such as a help text or an error message, contains no fragment of
+reasoning and no unrelated statement.**
+
+For a `signup` command, do not write:
+
+```
+Create an account on the configured server; login is a separate step.
+```
+
+Write:
+
+```
+Create an account.
+```
+
+## 6. Charts
+
+Do not use ASCII art for a chart in a plan or an explanation. Use HTML.

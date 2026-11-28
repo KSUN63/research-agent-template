@@ -1,0 +1,23 @@
+# memory/
+
+`attempts.jsonl` records what was attempted in this project, what was observed, and what was
+learned. It includes the attempts that failed. `.claude/rules/memory-and-data.md` (Rule 6)
+states when an entry is required and what an honest entry contains.
+
+```bash
+python3 tools/memory.py search <terms>            # prior attempts on a topic
+python3 tools/memory.py search --outcome failed   # every attempt that failed
+python3 tools/memory.py record --help             # the fields of an entry
+python3 tools/memory.py validate                  # schema and append-only check
+python3 tools/memory.py stats                     # counts by outcome
+sqlite3 .memory/index.db "select outcome, count(*) from attempts group by outcome"
+```
+
+- The file is append-only. A correction is a new entry whose `supersedes` field holds the id
+  of the earlier entry.
+- `.gitattributes` sets `merge=union` for the file, so entries from two branches merge
+  without a conflict.
+- `.memory/index.db` is an untracked SQLite index. `search` rebuilds it when the file
+  changes.
+- An entry is at most 4096 bytes. Logs and data stay where they are; the entry holds their
+  path.

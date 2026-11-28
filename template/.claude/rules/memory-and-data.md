@@ -1,0 +1,136 @@
+# Memory and Data
+
+Rule 6. What is recorded about past attempts, how it is recorded honestly, and where data
+lives. It exists because a failed attempt that is not written down is repeated by the next
+agent, and because a success that is written from memory is usually larger than the success
+that occurred.
+
+## 6.1 — every attempt leaves one entry
+
+`memory/attempts.jsonl` holds one entry for each approach that was tried, including each
+approach that failed or was abandoned. `/record-attempt` writes the entry.
+
+Write the entry when the outcome is known, in the same session. Do not reconstruct entries
+at the end of a project.
+
+| Event | Entry |
+| --- | --- |
+| A step is closed (5.3) | One entry, outcome `worked` or `partial` |
+| An approach inside a step is abandoned for another | One entry, outcome `failed` or `abandoned` |
+| A spike ends (3.1) | One entry, any outcome |
+| A run gives a result that cannot be interpreted | One entry, outcome `inconclusive` |
+| A trivial-tier change (3.2) | No entry |
+
+Code that does not work stays uncommitted (5.3). Its entry is committed. Commit the entry
+alone with the subject `memory: <summary>` when the code is discarded.
+
+## 6.2 — what an honest entry contains
+
+| Field | Content |
+| --- | --- |
+| `goal` | What the attempt was meant to achieve, in one sentence |
+| `approach` | What was done, with enough detail to repeat it |
+| `outcome` | `worked`, `failed`, `partial`, `inconclusive` or `abandoned` |
+| `observed` | What was seen. Facts only: numbers with their denominators, error text, exit codes |
+| `evidence` | Things that a reader can open: a command, a path, ledger row ids, a commit, a CI run. `not-verified` when there is none |
+| `interpretation` | What the author infers from the observation. The author may be wrong |
+| `lesson` | What to do differently next time |
+| `retry_if` | The condition under which a retry is reasonable |
+| `step`, `commit`, `author`, `supersedes` | Where and by whom; the id of an entry that this entry corrects |
+
+Rules for the content:
+
+- **Observation and interpretation stay apart.** "0 of 64 samples within tolerance" is an
+  observation. "The sampler cannot reach this state" is an interpretation.
+- **A lesson is as wide as its evidence.** Write "method M failed on system A with
+  configuration C". Do not write "method M does not work".
+- **A failure gets the same detail as a success.** State what was tried, what was seen, and
+  what would have to change.
+- **No evidence means `not-verified`.** An entry with `not-verified` evidence cannot have
+  the outcome `worked`; its outcome is `inconclusive`.
+- **The outcome is the worst part.** A step whose tests pass and whose real run failed is
+  `partial`, and the entry states which part is which.
+- **An entry is never edited.** A correction is a new entry whose `supersedes` field holds
+  the id of the earlier entry.
+- **No secrets, no personal data, no raw data, no long logs.** The entry holds the path of a
+  log, and at most 4096 bytes.
+
+## 6.3 — read before planning
+
+`/recall-attempts` runs before a step is planned (`/work` calls it). The local plan cites
+the id of each prior attempt on the same goal. A plan that repeats an approach whose entry
+has the outcome `failed` or `abandoned` states which `retry_if` condition now holds. Without
+that statement the approach is not repeated.
+
+The SessionStart hook lists the five most recent attempts that did not work.
+
+## 6.4 — what is enforced, and what is not
+
+| Property | Enforced by | Fails when |
+| --- | --- | --- |
+| Every field is present and non-empty | `tools/memory.py record` and `validate` | A field is missing or blank |
+| `worked` has evidence that is not `not-verified` | the same | `--outcome worked --evidence not-verified` |
+| A non-success states `retry_if` | the same | `--outcome failed` without `--retry-if` |
+| `interpretation` differs from `observed` | the same | Both hold the same text |
+| Entries are append-only | `validate --base <ref>`, in pre-commit and CI | A line that exists at the base is edited or removed |
+| An entry exists for each attempt | **Not enforced.** `/ship-slice`, the pull request template and review | — |
+| The observation is true | **Not enforced.** Review, by opening the evidence | — |
+
+The last two rows depend on the author and the reviewer. A reviewer opens the evidence of at
+least one entry in each pull request.
+
+## 6.5 — data stays out of git
+
+| Path | In git | Content |
+| --- | --- | --- |
+| `data/` | no, except `README.md` and `manifest.jsonl` | Input data |
+| `tests/data_local/` | no, except `README.md` | Large inputs of tests marked `local_data` |
+| `tests/fixtures/` | yes | Small fixtures that CI needs, a few kB each |
+| `runs/` | no | Run outputs and the ledger |
+| `.memory/`, `.scratchpad/` | no | The SQLite index of the attempts; scratch files |
+
+- `python3 tools/data_manifest.py add <path> --source "<origin and date>"` lists a data file
+  in `data/manifest.jsonl` with its size and SHA-256. A result that depends on a data file
+  can then cite the hash.
+- `python3 tools/data_manifest.py verify` fails when a listed file has changed or is absent,
+  and when a file is on disk and not listed.
+- `python3 tools/check_large_files.py` runs in pre-commit and in CI. It refuses a file above
+  1 MB and any data file that was added with `git add -f`. An exception is a pattern in
+  `.largefiles-allow`, with its reason.
+- `runs/` is on one machine only. `docs/plan/README.md` records where the ledger is backed
+  up; until it does, the backup is `not-verified`.
+- Never use Git LFS or another large-file store without a decision by the user. That choice
+  has a cost and an owner.
+
+## 6.6 — the machine record
+
+`.local/environment.json` states the machine, the scheduler, the resources that the user
+allowed, and the paths of data and run outputs. `/onboard` writes it in a session with the
+user. The file is untracked, because its values hold for one machine and one account.
+
+- Before a test or a run that needs a scheduler, an accelerator or a data path is planned,
+  `python3 tools/environment.py check --compute` passes.
+- Look for a submission script that the user already uses before writing a new one. Derive
+  new scripts from that reference script.
+- The user selects the resources. A partition, an account or a job limit is never inferred
+  from what a command happens to accept.
+- `scheduler.agent_may_submit` has no default. While it is `not-verified` or false, the
+  agent prepares the script and the user submits it.
+- The file never holds a credential.
+
+## 6.7 — what a reproducible result records
+
+A number is reportable when another person can produce it again from what was recorded.
+
+| What | Where it is recorded | Check |
+| --- | --- | --- |
+| Code version | `code_version` in the ledger row, from `provenance.code_version` | Ends in `-dirty` when the tree had uncommitted changes; such a row is not reportable |
+| Frozen values | `frozen_hash` in the ledger row, from `provenance.frozen_hash` | `tools/check_frozen.py` requires a decision-log entry for each change |
+| Input data | SHA-256 in `data/manifest.jsonl` | `tools/data_manifest.py verify` |
+| Python environment | `uv.lock`, committed | `uv lock --check` in CI |
+| Random seed | `seed` in the run configuration and in the ledger row | The schema requires the field |
+| The job that ran | A copy of the submitted script beside the run output, `runs/<run>/submitted.sh` (5.7) | **Not enforced**; `/ship-slice` asks for it |
+| The command | The handoff and the pull request | Review |
+| What was tried before | `memory/attempts.jsonl` | `tools/memory.py validate` |
+
+A result that lacks one of these is reported with that gap stated, as `not-verified`.

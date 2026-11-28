@@ -1,0 +1,109 @@
+# copier-research-agent — a Copier template for research code written with an AI coding agent.
+#
+#   copier copy gh:<owner>/copier-research-agent <new-project-folder>
+#
+# The template has no tasks, so `--trust` is not required.
+
+_subdirectory: template
+_min_copier_version: "9.4"
+_exclude:
+  - "copier.yml"
+  - "copier.yaml"
+  - "~*"
+  - "*.py[co]"
+  - "__pycache__"
+  - ".git"
+  - ".DS_Store"
+  - ".ruff_cache"
+  - ".mypy_cache"
+  - ".pytest_cache"
+  - "Claude outputs"
+
+_message_after_copy: |
+  The project is in {{ _copier_conf.dst_path }}.
+
+    cd {{ _copier_conf.dst_path }}
+    git init
+    uv sync --all-extras
+    uv run pre-commit install
+    git add . && git commit -m "chore: generate from template"
+
+  Commit uv.lock; CI fails without it. Then start a Claude Code session in the folder and
+  run /onboard. README.md describes the three sessions: setup, planning, implementation.
+
+_message_after_update: |
+  The template was updated. Review the diff, and resolve every *.rej file and conflict
+  marker. Then run the checks:
+
+    uv sync --all-extras
+    uv run pre-commit run --all-files
+    uv run pytest -m "not compute and not local_data"
+
+project_name:
+  type: str
+  help: Title of the project, for people.
+  validator: "{% if not project_name.strip() %}The title is required.{% endif %}"
+
+project_slug:
+  type: str
+  help: Name of the repository and of the distribution. Lowercase letters, digits and hyphens.
+  default: "{{ project_name | lower | regex_replace('[^a-z0-9]+', '-') | trim('-') }}"
+  validator: >-
+    {% if not (project_slug | regex_search('^[a-z][a-z0-9-]{1,48}$')) %}
+    Use 2 to 49 lowercase letters, digits and hyphens, and start with a letter.
+    {% endif %}
+
+package_name:
+  type: str
+  help: Name of the Python package. A valid identifier in lowercase.
+  default: "{{ project_slug | replace('-', '_') }}"
+  validator: >-
+    {% if not (package_name | regex_search('^[a-z][a-z0-9_]{1,48}$')) %}
+    Use 2 to 49 lowercase letters, digits and underscores, and start with a letter.
+    {% elif package_name in ['and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield', 'match', 'case', 'type', 'test', 'tests', 'src', 'tools', 'contracts', 'battery'] %}
+    This name is a Python keyword or is used by the template. Choose another.
+    {% endif %}
+
+end_goal:
+  type: str
+  help: >-
+    The end goal in one sentence that could turn out to be false, for example
+    "Method M reaches state S on system A at less than cost C".
+  validator: >-
+    {% if end_goal.strip() | length < 20 %}
+    State the goal as a full sentence of at least 20 characters.
+    {% endif %}
+
+domain:
+  type: str
+  help: Field of the project. It selects the domain rules and the examples of the writing style.
+  default: computational-chemistry
+  choices:
+    Computational chemistry: computational-chemistry
+    Machine learning: machine-learning
+    General research software: general
+
+author_name:
+  type: str
+  help: Name of the author, for pyproject.toml.
+  validator: "{% if not author_name.strip() %}The name is required.{% endif %}"
+
+author_email:
+  type: str
+  help: E-mail address of the author, for pyproject.toml.
+  validator: >-
+    {% if not (author_email | regex_search('^[^@\s]+@[^@\s]+\.[^@\s]+$')) %}
+    Enter an e-mail address.
+    {% endif %}
+
+python_version:
+  type: str
+  help: Lowest Python version that the project supports.
+  default: "3.12"
+  choices: ["3.11", "3.12", "3.13"]
+
+license:
+  type: str
+  help: Licence of the generated project.
+  default: MIT
+  choices: ["MIT", "Apache-2.0", "BSD-3-Clause", "Proprietary"]

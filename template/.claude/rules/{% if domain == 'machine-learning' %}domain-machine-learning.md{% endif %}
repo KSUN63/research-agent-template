@@ -1,0 +1,45 @@
+# Domain Rules — Machine Learning
+
+These rules extend Rules 1, 4 and 6 for a project that trains or evaluates models. They add
+to the general rules and replace none of them.
+
+## D1 — what "concrete" means in a contract (Rule 1, parts 2 and 3)
+
+| Item | Write | Never write |
+| --- | --- | --- |
+| A dataset input | `path, file format, the columns with dtypes, which column is the label, which column is the identifier` | "a dataset" |
+| A split | `which file or seed defines it, and the unit of the split (row, group, time)` | "the test set" |
+| An array input | `dtype, shape, units, value range` | "features" |
+| A metric | `its definition, the averaging, and "higher = better" or "lower = better"` | "accuracy" |
+| A model | `architecture, checkpoint path, and the hash of the checkpoint` | "the model" |
+| What one value corresponds to | One row, one group, one fold, one seed, a mean over seeds | "the score" |
+
+## D2 — additions to the adversarial battery (4.3)
+
+- zero-variance labels
+- NaN and infinite labels
+- one class only, and a class that is absent from the training split
+- fewer rows than the method's own declared minimum
+- an input that the featurizer cannot type at all
+- a feature column that is constant, and one that is entirely missing
+- an identifier that occurs in both the training split and the test split
+- a batch of size one
+
+## D3 — never guess, in this field
+
+| Thing | What a wrong guess produces |
+| --- | --- |
+| Which split a number was computed on | A training score reported as a test score |
+| The unit of the split | Leakage between related rows |
+| Whether preprocessing was fitted on the training split only | An optimistic estimate |
+| How many seeds, and which statistic over them | A best run reported as a typical run |
+| The checkpoint that was evaluated | A result for another model |
+
+## D4 — what a reproducible result also records (6.7)
+
+- The hash of the checkpoint, and the hash of each data split.
+- The seed of initialisation, of data order and of every sampler.
+- The hardware and the library versions, where results differ between devices. Where a run
+  is not bitwise reproducible, the contract states the expected spread, and tests use a
+  tolerance.
+- The number of runs behind every reported mean, and the spread.

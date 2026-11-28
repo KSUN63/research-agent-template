@@ -1,0 +1,58 @@
+---
+name: plan-feature
+description: Plan before writing code: ask the blocking questions, inventory what already exists, and produce a three-column build list. Use at the start of implementation work, whenever a task would otherwise begin by exploring the repo, and before assuming a component must be written from scratch.
+allowed-tools: Read, Grep, Glob, Bash
+---
+
+# Plan before building
+
+You are in Phase A. **Do not write implementation code during this skill.**
+
+## 1. Ask, in one message, then wait
+
+Send every blocking question at once. Do not explore first and ask afterwards — an hour of
+exploring produces a half-inferred layout and a guess, and the guess is nearly always
+"this does not exist yet."
+
+Cover:
+
+- **Location** — where the code, data and compute are, and how to reach each.
+- **What already exists** — for every component this work assumes must be written, does it
+  exist already? Ask for file and function names.
+- **The entrypoint** — the single command that runs the core operation today.
+- **Conventions** — environment manager, test runner, branch and push permissions.
+- **Network and credentials** — what the compute environment can reach; how secrets are
+  supplied. Never ask for a secret to be pasted into chat.
+
+If `docs/plan/README.md` lists project-specific "never guess" items, ask those too.
+
+## 2. Inventory
+
+Only after answers arrive. Read entrypoints, not file names. Search for components under
+names other than the obvious one — a thing that classifies, scores, wraps a model call or
+caches an intermediate may exist under a domain name rather than a role name.
+
+Existing test fixtures with known-correct expected values are worth more than the code they
+test: they are acceptance tests you cannot invent.
+
+## 3. Report back, then wait again
+
+Produce exactly this, and stop:
+
+| Component | Status | Where / what changes |
+| --- | --- | --- |
+| … | exists, reusable | `path:function` |
+| … | exists, needs changing | what changes and why |
+| … | must be written | — |
+
+Add: anything found that the plan did not anticipate, and anything the plan assumed that
+is absent. Then wait for confirmation before any code.
+
+## 4. Check the goal is still reachable
+
+Re-read the end goal in `CLAUDE.md`. If the inventory makes it unreachable as stated, say
+so now. That is a finding, not a failure, and it is far cheaper now than after the build.
+
+## Done when
+
+The build list is confirmed by a human. Not before.

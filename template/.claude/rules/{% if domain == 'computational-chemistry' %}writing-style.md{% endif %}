@@ -1,0 +1,162 @@
+# Writing Style
+
+This rule applies to everything that a user and developer reads, including:
++ Everything on the web app, such as labels and headings, information and input hints
++ CLI help message and output
++ Error and warning messages
++ Docstring, API docs, database schema, code comments
++ User/Developer documentation
++ Plans and messages that are reported to users in AI coding agent conversations
+
+but does NOT apply to:
++ Code
+
+
+## 1. Plain and Precise
+
+The users of this package/platform are scientists (e.g. computational/experimental biologist, medicinal chemist or computational chemist). 
+They are familiar with domain terminology, such as "conformer", "force field", "free energy", but they may not be native-English 
+speaker. You should assume the level of their general English is CEFR B2, but their field English is far above B2. 
+
+Therefore, the rule of thumb is to write **plain** English, but never trade precision for readability. Professional terminology,
+even long and formal, should be kept **exactly as it is**. A short informal phrasal verb, metaphors, idioms, anthropomorphism, fancy or 
+invented words should always be replaced with its plain equivalent.
+
+For example:
+
+| Write this | Not this | Reason |
+| --- | --- | --- |
+| Generate 3D conformers | Build 3D conformers | *"Generate"* is more professional than *"Build"*
+| Geometry optimization | Settle them | *"Geometry optimization"* is more professional than *"Settle"*
+| create, register, record | file | *"File"* is more used in legal documents, not in scientific field |
+| assign a name | mint a name | *"Mint"* is too fancy |
+| in itself | per se | *"per se"* is too formal and hard for non-native speakers |
+| without | sans | *"sans"* is hard for non-native speakers | 
+| dataset | corpus | *"corpus"* only refers to language data in most cases 
+| Caching reduces latency | Caching buys you faster reads | *"buys you"* is too informal and should be replaced with its actual benefits
+
+### The verb "name"
+
+**Never use *name* as a verb.** One word covers four unrelated relations, so the reader has to infer
+from context which one is meant. Each relation has a precise verb that scientific writing already
+uses:
+
+| Subject | What you mean | Use |
+| --- | --- | --- |
+| A task, a request, a specification | It states this explicitly | specifies, states, requires, fixes |
+| You, the writer | Write it down explicitly | state, record, list, report |
+| A field, a column, a record | This is its content | holds, contains, reports, returns |
+| A text, a table, an answer | It mentions this | refers to, describes, cites |
+
+| Write this | Not this |
+| --- | --- |
+| Query the source **that the task specifies** | Query the source **that the task names** |
+| **State** the set of candidates | **Name** the set of candidates |
+| `experimental_method` **holds** the diffraction technique | `experimental_method` **names** the diffraction technique |
+| The answer **refers to** none of these files | The answer **names** none of these files |
+
+*Name* as a noun is correct and stays: a compound name, a field name, a file name.
+
+## 2. Concise and Complete
+
+**Use labels or noun phrases, not narrative words or sentence-like wording** in headlines or titles. Your audience are professionals and 
+scientists. Avoid adding meaningless, informal clauses, descriptive or figurative words to deliberately make it sound closer to users. No need to explain professional terminology.
+
+| Write this | Not this |
+| --- | --- |
+| Number of XXX | How many |
+| Method | How these were made |
+| Getting started | Starting it |
+| Results | What comes back |
+| Generating 3D Conformers | Building 3D coordinates as you go |
+
+In front-end, no need to explain what a button or operation is. Make the design intuitive and the UI will speak for itself. For example, these wording/sentences should never exist in a front end:
+
+- "Draw it or paste it, see what it would become, then register. Submitting the
+  same structure twice mints nothing new."
+- "Type a SMILES and it is drawn beside you. Click away and this box says
+  exactly what is on the canvas."
+- "Each geometry is recorded under the form this structure resolves to, labelled
+  ETKDGv3 + MMFF94. Registering the same structure again refreshes them."
+- "What this would do" / "Draw or type a structure to find out." over a
+  Register button.
+
+**Avoid fluff, repetition, and statements of the obvious.** For example:
+
+| Write this | Not this | Reason |
+| --- | --- | --- |
+| This module reads conformers from an RDKit molecule. | This module reads conformers from an RDKit molecule **that carries them**. | “That carries them” adds no useful information; reading conformers already implies that they are present. |
+
+**Use complete sentences with nouns and verbs in main, descriptive text.** For example:
+
+| Write this | Not this |
+| --- | --- |
+| This mode is intended for a single machine or private network. | For one machine or a private network. |
+
+**When writing docstring or documentation, use bullet points for items at the same level, instead of a long paragraph**.
+
+## 3. Relative clauses
+
+**Never drop the relative pronouns**, especially in long sentences. 
+Dropping pronouns makes it difficult for non-native speakers to know where the clause begins.
+
+The pattern to watch for is a noun followed directly by another noun or pronoun. Whenever you write <noun> <subject> <verb>, you have dropped a that. Put it back:
+
+| Write this | Not this |
+| --- | --- |
+| the design **that** you used | the design you used |
+| the number **that** the agent gave you | the number the agent gave you |
+
+**Keep a relative clause short**, and attach it to the noun it modifies. Do not stack two of them on one noun. 
+If a noun phrase needs more than one clause, split the sentence.
+
+**Turn very short relative clauses into adjectives**
+
+| Write this | Not this |
+| --- | --- |
+| Use *existing* compounds to make something | Use compounds *that exist* to make something |
+
+
+## 4. Sentences
+
+**Do not open with the negative half.** State the positive claim directly. Avoid using sentences like *"Not X, but Y"* or *"not just X, but Y"* . This structure appears several times more often, so removing it also makes a draft read as human-written language:
+
+| Write this | Not this |
+| --- | --- |
+| The context changed, so the method had to change | Not because the method was wrong, but because the context changed. |
+
+**Prefer short sentences and one claim per sentence.** You can treat 25 words as a good guidance, but not hard cap. Avoid sentences longer than 40 words. Consider split long sentences:
+
++ Before *"and"* when it joins two full clauses. Two sentences, not one.
++ Before *"which", "because", "so", "while", "whereas"*. Start a new sentence.
++ Before a second subordinate clause. One subordinate clause per sentence is the limit.
+
+## 5. Focus
+
+**When writing brief messages like helper or error messages, no need to include CoT fragments or unrelated sections**
+
+For example, in the `signup` function, do not write
+
+```
+Create an account on the configured server; login is a separate step.
+```
+
+Instead, write:
+
+```
+Create an account on the AiMiner platform
+```
+
+Because "the configured server" is the obvious thing and "login" has nothing to do with the signup in terms of functionalities, and it is obvious login is separate from signup.
+
+## 6. About flowchart
+
+Do not use ASCII for charts when writing plan or explaining things to me. Instead, use HTML to write charts.
+
+## Some examples of changes
+
+The following examples are real scenarios:
+
+| Original | Revised | Reason | 
+| --- | --- | --- |
+| The request should state a user name (the ``X-Aiminer-User`` header, or the CLI ``--user`` option). Nothing is guessed on its behalf: a request or command that names no user is unauthenticated, full stop. The name must exist in ``users``; nothing else is checked. For one machine or a private network. | The request states a user name via ``X-Aiminer-User`` header or the CLI ``--user`` option. Any request without a valid and active user name is unauthenticated. This mode does not verify user credentials and is intended for a single machine or private network.| •*"Nothing is guessed on its behalf"* is anthropomorphism;<br>•*"request or command"* are duplicated;<br> •*"that names no user"* is a short and unnecessary relative clause that complicates the sentence;<br>• *"full stop"* is spoken language;<br>•*"nothing else is checked"* adds no useful information;<br>•*"For one machine ..."* is not a complete sentence | 

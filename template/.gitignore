@@ -1,0 +1,38 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Run outputs and local databases. The ledger lives under runs/ and is not in git;
+# docs/plan/README.md records where it is backed up.
+runs/
+*.db
+
+# Data stays out of git. data/manifest.jsonl is tracked and lists every file.
+data/*
+!data/README.md
+!data/manifest.jsonl
+tests/data_local/*
+!tests/data_local/README.md
+
+# The SQLite index of memory/attempts.jsonl. Rebuilt on demand; never authoritative.
+.memory/
+
+# Scratch space. The folder is tracked, its content is not.
+.scratchpad/*
+!.scratchpad/.gitkeep
+
+# Per-machine Claude Code state.
+.claude/.stop_gate_state
+.claude/settings.local.json
+
+# The record of this machine's scheduler, resources and paths. Written by /onboard.
+.local/

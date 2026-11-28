@@ -1,0 +1,46 @@
+{
+  "endpoints": [
+    {
+      "id": "example.score_item",
+      "owner_folder": "src/{{ package_name }}",
+      "version": "0.2.0",
+      "inputs": [
+        {
+          "name": "item_id",
+          "format": "str, the identifier as it appears in the manifest",
+          "source": "the caller",
+          "required": true,
+          "convention": "exact match with a manifest key; case-sensitive"
+        },
+        {
+          "name": "manifest",
+          "format": "Mapping[str, float]: item identifier to measured value, in the units of the reference",
+          "source": "the caller, parsed at the system boundary",
+          "required": true,
+          "convention": "one value per item"
+        },
+        {
+          "name": "reference",
+          "format": "float, finite, in the units of the manifest values",
+          "source": "docs/plan/frozen/, key references.target",
+          "required": true,
+          "convention": "none"
+        }
+      ],
+      "output_format": "Outcome(value, reason, components)",
+      "output_units": "absolute difference, in the units of the manifest values",
+      "orientation": "lower value = closer to the reference = better",
+      "one_value_is": "one item",
+      "use_when": "One item is compared with the frozen reference.",
+      "do_not_use_when": "Ranking a batch: values are comparable with the reference and are not calibrated across items.",
+      "on_failure": "abstain",
+      "failure_detail": "Returns Outcome(value=None, reason=...) when the identifier is blank or absent from the manifest, or when the measured value is not finite. Raises ValueError when the reference is not finite.",
+      "fallbacks_declared": [],
+      "entrypoint": "{{ package_name }}.endpoints:score_item",
+      "environment": "the project venv; no accelerator",
+      "side_channels": [],
+      "needs_accelerator": false,
+      "cost_per_unit": "not-verified"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+# Frozen values. Pinned before the run they govern; not touched again.
+#
+# Every ledger row records the content hash of this directory (`provenance.frozen_hash`),
+# so a result can be traced to the exact values that it ran under.
+#
+# A value marked TODO is deliberately unpinned. `load_frozen()` REFUSES TO START while one
+# remains -- picking a plausible value for an unpinned reference is silently choosing the
+# answer key.
+#
+# Never change a value here to make a result or a test come out right. If one looks wrong,
+# stop and report. That pressure arrives both when results are encouraging and when they
+# are disappointing.
+
+version: 1
+
+thresholds:
+  tolerance: TODO
+  confidence_floor: TODO
+
+references:
+  target: TODO
+  baseline: TODO

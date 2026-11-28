@@ -1,0 +1,138 @@
+"""Generate projects from the template and run each project's own checks.
+
+This is the test of the template. A change to ``template/`` or to ``copier.yml`` is not
+finished until this file passes.
+
+Requires ``copier``, ``uv`` and ``git`` on PATH, and network access for ``uv sync``.
+"""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+ANSWERS = {
+    "project_name": "Verify Me",
+    "end_goal": "State X is reached at a cost below Y on system Z.",
+    "author_name": "A. Author",
+    "author_email": "a@example.org",
+}
+CHECKS = [
+    ["uv", "lock", "--check"],
+    ["uv", "run", "ruff", "check", "."],
+    ["uv", "run", "ruff", "format", "--check", "."],
+    ["uv", "run", "mypy"],
+    ["uv", "run", "lint-imports"],
+    ["uv", "run", "python", "contracts/build.py", "--check"],
+    ["uv", "run", "python", "contracts/selftest.py"],
+    ["python3", "tools/check_large_files.py", "--all"],
+    ["python3", "tools/data_manifest.py", "verify", "--allow-missing"],
+    ["python3", "tools/memory.py", "validate"],
+    ["uv", "run", "pytest", "-q", "-m", "not compute and not local_data"],
+    ["uv", "run", "pre-commit", "run", "--all-files"],
+]
+
+
+def copier(dst: Path, **answers: str) -> subprocess.CompletedProcess[str]:
+    data = {**ANSWERS, **answers}
+    command = ["copier", "copy", "--defaults", "--vcs-ref", "HEAD"]
+    for key, value in data.items():
+        command += ["-d", f"{key}={value}"]
+    return subprocess.run(
+        [*command, str(ROOT), str(dst)], capture_output=True, text=True, check=False
+    )
+
+
+def run(project: Path, *command: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, cwd=project, capture_output=True, text=True, check=False)
+
+
+@pytest.mark.parametrize(
+    ("package", "domain", "python"),
+    [
+        ("verify_me", "computational-chemistry", "3.12"),
+        ("ab", "machine-learning", "3.11"),
+        ("a_rather_long_package_name_for_a_research_project", "general", "3.13"),
+    ],
+)
+def test_generated_project_passes_its_own_checks(
+    package: str, domain: str, python: str, tmp_path: Path
+) -> None:
+    project = tmp_path / "project"
+    done = copier(
+        project,
+        package_name=package,
+        project_slug=package.replace("_", "-"),
+        domain=domain,
+        python_version=python,
+    )
+    assert done.returncode == 0, done.stderr
+
+    rules = {p.name for p in (project / ".claude" / "rules").iterdir()}
+    assert "writing-style.md" in rules
+    assert (f"domain-{domain}.md" in rules) == (domain != "general")
+    assert not any("{" in name or "~" in name for name in rules)
+    assert not (project / "~repo-root").exists()
+    assert (project / ".copier-answers.yml").is_file()
+
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    assert run(project, "git", "init", "-q").returncode == 0
+    synced = run(project, "uv", "sync", "--all-extras", "--python", python)
+    assert synced.returncode == 0, synced.stderr
+    assert run(project, *git, "add", ".").returncode == 0
+    assert run(project, *git, "commit", "-qm", "init").returncode == 0
+
+    for command in CHECKS:
+        done = run(project, *command)
+        assert done.returncode == 0, f"{' '.join(command)}\n{done.stdout}\n{done.stderr}"
+    assert run(project, "git", "status", "--porcelain").stdout == "", "the checks changed files"
+
+
+@pytest.mark.parametrize(
+    ("answers", "message"),
+    [
+        ({"package_name": "class"}, "Python keyword"),
+        ({"package_name": "3d_docking"}, "start with a letter"),
+        ({"package_name": "a.b.c"}, "start with a letter"),
+        ({"package_name": "tests"}, "used by the template"),
+        ({"project_slug": "2026 study"}, "start with a letter"),
+        ({"project_name": " "}, "title is required"),
+        ({"end_goal": "Win."}, "at least 20 characters"),
+        ({"author_email": "nobody"}, "e-mail address"),
+        ({"domain": "astrology"}, ""),
+    ],
+)
+def test_invalid_answers_are_refused(answers: dict[str, str], message: str, tmp_path: Path) -> None:
+    done = copier(tmp_path / "project", **answers)
+    assert done.returncode != 0
+    assert message in done.stdout + done.stderr
+    assert not (tmp_path / "project" / "pyproject.toml").exists()
+
+
+def test_update_applies_a_template_change(tmp_path: Path) -> None:
+    """``copier update`` needs the answers file and a git-tracked template with tags."""
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    source = tmp_path / "template-repo"
+    subprocess.run(["cp", "-R", str(ROOT), str(source)], check=True)
+    subprocess.run(["rm", "-rf", str(source / ".git")], check=True)
+    for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "v1"], ["tag", "v1.0.0"]):
+        subprocess.run([*git, *command], cwd=source, check=True)
+
+    project = tmp_path / "project"
+    command = ["copier", "copy", "--defaults", "--vcs-ref", "v1.0.0"]
+    for key, value in ANSWERS.items():
+        command += ["-d", f"{key}={value}"]
+    subprocess.run([*command, str(source), str(project)], check=True, capture_output=True)
+    for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "init"]):
+        subprocess.run([*git, *command], cwd=project, check=True)
+
+    with (source / "template" / "docs" / "plan" / "ci.md").open("a") as handle:
+        handle.write("\n<!-- marker of version 2 -->\n")
+    for command in (["commit", "-qam", "v2"], ["tag", "v2.0.0"]):
+        subprocess.run([*git, *command], cwd=source, check=True)
+
+    done = run(project, "copier", "update", "--defaults")
+    assert done.returncode == 0, done.stderr
+    assert "marker of version 2" in (project / "docs" / "plan" / "ci.md").read_text()
+    assert "v2.0.0" in (project / ".copier-answers.yml").read_text()

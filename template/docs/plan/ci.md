@@ -1,0 +1,55 @@
+# CI
+
+Per `.claude/rules/sequencing.md` 5.2, CI is step 1 of every plan, before any feature work.
+
+## The CI-safe subset
+
+What runs on every pull request and every push to the default branch is what needs **no
+accelerator, no model weights, no private dependency, no shared filesystem and no data
+file**.
+
+Everything else carries `@pytest.mark.compute` and runs on the compute node. Record where
+its result lives in the table below — an unrecorded result is `not-verified`, not a pass.
+
+| Suite | Where it runs | Where its result lives |
+| --- | --- | --- |
+| lint, types, import boundaries | CI | the workflow run |
+| contract registry `--check`, `selftest` | CI | the workflow run |
+| tests marked `not compute` | CI | the workflow run |
+| large files, data manifest, attempts record, frozen diff | CI | the workflow run |
+| tests marked `compute` | compute node | `not-verified` |
+| tests marked `local_data` | a machine that holds the data | `not-verified` |
+
+## This workflow is not trusted yet
+
+Rule 4.6 applies to CI itself: **a workflow is not trusted until it has been seen to go red
+on a deliberately broken commit.** Until that has happened, this repository is
+`not-verified` on CI, never "passing".
+
+To establish it, once:
+
+1. Branch. Break one thing deliberately — delete a validation line, or bump a contract
+   version without regenerating `capabilities.json`.
+2. Push and confirm the workflow goes **red**, and that it fails on the step you expect
+   rather than an unrelated one.
+3. Revert. Confirm green.
+4. Record the date and the run URL here.
+
+| Checked | Date | Run | Failed on the expected step? |
+| --- | --- | --- | --- |
+| Workflow goes red when broken | `not-verified` | — | — |
+
+## Denominator
+
+State it whenever CI status is reported: how many repositories this plan touches, and how
+many of them have a trusted workflow. "CI passes" without that denominator is a claim about
+one repository presented as a claim about the project.
+
+| Repositories the plan touches | With a workflow | With a *verified* workflow |
+| --- | --- | --- |
+| 1 | 1 | 0 |
+
+## Credentials
+
+CI credentials are the user's to create and grant. Never commit a token, and never work
+around a missing one.

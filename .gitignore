@@ -1,0 +1,8 @@
+# Caches and editor or system files. Generated projects have their own .gitignore.
+__pycache__/
+*.py[co]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+.DS_Store

@@ -1,0 +1,113 @@
+# Change Scope, Pull Requests and Tests
+
+Rule 3. What to implement, how large one change is, what one pull request contains, and what
+is tested. Rule 5 states the order of the work; this rule states its size.
+
+## 3.1 — what to implement
+
+- Every change traces to one row of the global plan, and every row traces to the end goal in
+  `CLAUDE.md`. A change with no row waits until the row exists.
+- Implement the smallest version that meets the done-condition of the step. An option, a
+  parameter or an abstraction that no present caller uses is out of scope.
+- Search before writing: first `python3 tools/memory.py search`, then the repository, then
+  maintained packages.
+- A problem found outside the step becomes a new row in the plan. It does not enter the
+  current diff.
+- A time-boxed exploration is a **spike**. The result of a spike is an entry in
+  `memory/attempts.jsonl` (Rule 6). The code of a spike is not merged.
+
+## 3.2 — three tiers
+
+The required process depends on the consequence of an error in the change. State the tier
+in the local plan and in the pull request. When two tiers seem to apply, choose the higher.
+
+| Tier | Change | Required before merge |
+| --- | --- | --- |
+| **Trivial** | Comment, docstring, formatting, typo, a rename inside one file | Lint. No contract, no review record, no attempt entry. |
+| **Standard** | Behaviour of one module or one endpoint | Contract, tests (3.5), battery for an endpoint, one independent review, gap table, attempt entry, one pull request. |
+| **Load-bearing** | A number that the end goal reports; a frozen value; the ledger schema; a check (CI, a hook, `selftest.py`, a tool in `tools/`) | Everything in Standard, a second review from a different angle (4.4), a run against real inputs before the word "working" is used, and approval of the pull request by a person. |
+
+A change is never placed in a lower tier to avoid a stage. A stage that does not apply is
+recorded as "not applicable" with one line of reason.
+
+## 3.3 — cutting a task into steps
+
+- The first step of a feature is one unit that runs from input to ledger row, with every
+  other part stubbed. Width comes after that unit runs.
+- A step is one sentence plus a done-condition. The done-condition is a command and the
+  result that the command must show. "The scorer works" is not a done-condition.
+  "`uv run pytest tests/test_scorer.py` passes and `route.py --have pose` lists the scorer"
+  is one.
+- Split a step when it changes more than one module boundary, when its done-condition needs
+  the word "and" twice, or when it cannot be reviewed in one sitting (3.4).
+- Order the steps by dependency. A step never depends on a later step.
+- A decision that only the user can take is an **Open decision** in the global plan. It is
+  not a step, and it is not settled by a default.
+
+## 3.4 — what one pull request contains
+
+One step is one branch and one pull request.
+
+| Rule | Detail |
+| --- | --- |
+| One concern | The title needs no "and". |
+| Size | At most about 400 changed lines of hand-written code and about 10 files. Generated files, lock files and fixtures do not count. A larger pull request states the reason in its description. |
+| Refactoring is separate | A refactoring changes no behaviour and no test. A behaviour change comes in its own pull request, before or after. |
+| Moves are separate | A file move or a rename across files has its own pull request, with no edit of content. |
+| Tests travel with code | The tests of a change are in the same pull request as the change. |
+| Generated files travel with their source | A contract change includes the regenerated `contracts/capabilities.json`. |
+| Excluded | Data files, run outputs, unrelated formatting, the uncommitted work of another person. |
+| Draft until green | A pull request is a draft until CI passes on it. |
+
+Branch names are `step/<plan row>-<short-name>`. A commit subject is
+`<type>(<scope>): <summary>`, where the type is `feat`, `fix`, `refactor`, `test`, `docs`,
+`chore` or `memory`. The body states the reason. A commit of code that passed its tests and
+has not run against real inputs ends with the line `Not run: <what>`.
+
+The pull request description follows `.github/pull_request_template.md`. Its section "Not
+done, not run" is as important as its section "Changes".
+
+## 3.5 — what to test
+
+Tests assert the behaviour that the contract states. They do not assert how the
+implementation works.
+
+| What changed | Required tests |
+| --- | --- |
+| A function with logic | The stated behaviour, and one worked instance whose expected value was checked by hand or comes from a cited source. |
+| An endpoint | The above, the adversarial battery (4.3), and a test that imports the module alone and calls it with fixtures. |
+| A bug | A test that fails before the fix. The pull request states that the test was seen to fail. |
+| A parser or a schema at the boundary | Unknown fields are rejected; a valid input survives a round trip. |
+| A numeric method | A fixed seed, a stated tolerance, and an invariance property where one is cheap (order of inputs, units, a known symmetry). |
+| A pipeline or an orchestration | One run from input to ledger row on the smallest valid case, CI-safe. The real-size run carries `@pytest.mark.compute`. |
+| A refactoring | No test changes. The same selection passes before and after. |
+| A check (CI, hook, guard, validator) | A demonstration that the check fails on a broken input (4.6). |
+
+Not tested: third-party libraries, private helpers through their internals, and the exact
+text of a log line. The reason in an error message is tested, because a caller acts on it.
+
+Where a test runs:
+
+| Marker | Needs | Runs |
+| --- | --- | --- |
+| none | Nothing outside the repository | CI, on every pull request |
+| `compute` | An accelerator, weights, a private dependency or a shared filesystem | The compute node; `docs/plan/ci.md` records where the result lives |
+| `local_data` | A file under `tests/data_local/` or `data/` | A machine that holds the data; the test fails when the file is absent |
+
+A test never skips silently. A test that cannot run in a place is deselected there by its
+marker, and the gap analysis counts it as not run.
+
+Coverage is reported and is not a target. The gap analysis lists the changed lines that no
+test executes.
+
+## 3.6 — where each rule is enforced
+
+A rule that only one tool enforces holds only for the users of that tool.
+
+| Layer | Applies to | Checks |
+| --- | --- | --- |
+| Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, lint after edit, review record before stop, denied `git add -A` |
+| pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint, format, large files, frozen diff, attempts record, registry |
+| CI, `.github/workflows/ci.yml` | Every pull request | All of the above, types, import boundaries, tests |
+
+CI is the authority. The two earlier layers exist to report a failure sooner.

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Stop: block the end of a turn while changed source has no review record of its state.
+
+Rule 4.4 requires a review by a pass that did not produce the work. This gate checks for
+the record of that review.
+
+A review record clears the gate only when it holds the line ``reviewed-state: <hash>`` for
+the present content of the changed files. ``python3 .claude/hooks/stop_gate.py --state``
+prints that hash. A record of an earlier state, an empty file, and a file with a later
+date do not clear the gate.
+
+The gate blocks once per state. When the same unreviewed state returns, the turn ends and a
+message states that the source is unreviewed, so that a person decides. A record can be
+written without a review; the gate cannot detect that, and the record is in the pull
+request for a person to read.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from _common import BadEvent, changed_under, emit, project_dir, read_event, state_of
+
+MARKER = Path(".claude") / ".stop_gate_state"
+
+
+def reviewed(root: Path, state: str) -> bool:
+    reviews = root / ".claude" / "reviews"
+    if not reviews.is_dir():
+        return False
+    needle = f"reviewed-state: {state}"
+    return any(needle in f.read_text(errors="replace") for f in reviews.glob("*.md"))
+
+
+def main() -> None:
+    if "--state" in sys.argv:
+        root = project_dir({})
+        changed = changed_under(root)
+        if changed is None:
+            print("git could not report the state of src/", file=sys.stderr)
+            raise SystemExit(2)
+        print(f"reviewed-state: {state_of(root, changed)}")
+        for path in changed:
+            print(f"  {path}")
+        return
+
+    try:
+        event = read_event()
+    except BadEvent:
+        event = {}
+    if event.get("stop_hook_active"):
+        return  # this turn already continued after a block
+
+    root = project_dir(event)
+    changed = changed_under(root)
+    if changed is None:
+        emit(
+            {
+                "systemMessage": "The Stop gate could not ask git about src/. Whether src/ "
+                "holds unreviewed changes is not-verified."
+            }
+        )
+        return
+    if not changed:
+        return
+
+    state = state_of(root, changed)
+    if reviewed(root, state):
+        return
+
+    marker = root / MARKER
+    if marker.exists() and marker.read_text().strip() == state:
+        emit(
+            {
+                "systemMessage": f"{len(changed)} changed files under src/ have no review "
+                f"record for state {state}. The gate blocked once for this "
+                "state and does not block again."
+            }
+        )
+        return
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(state)
+
+    files = ", ".join(changed[:8]) + (" …" if len(changed) > 8 else "")
+    emit(
+        {
+            "decision": "block",
+            "reason": (
+                f"{len(changed)} files under src/ differ from the last commit and no record in "
+                f".claude/reviews/ holds `reviewed-state: {state}`: {files}.\n\n"
+                "/review-component dispatches a reviewer that did not write the code, and "
+                "writes the record. A change in the trivial tier of Rule 3.2 (a comment, a "
+                "docstring, formatting) needs no review: state the tier and finish. This gate "
+                "does not block the same state twice."
+            ),
+        }
+    )
+
+
+if __name__ == "__main__":
+    main()

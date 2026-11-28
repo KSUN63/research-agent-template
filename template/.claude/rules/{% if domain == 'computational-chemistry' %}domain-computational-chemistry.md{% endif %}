@@ -1,0 +1,77 @@
+# Domain Rules — Computational Chemistry
+
+These rules extend Rules 1, 4 and 6 for a project that computes on molecules, structures or
+energies. They add to the general rules and replace none of them.
+
+## D1 — what "concrete" means in a contract (Rule 1, parts 2 and 3)
+
+A contract in this field states each of the following, or states `not-verified`:
+
+| Item | Write | Never write |
+| --- | --- | --- |
+| A structure input | `<series>/<stage>/<series>__<ID>.sdf, heavy atoms and explicit hydrogens, one conformer, V2000` | "a structure", "a ligand" |
+| A protein input | `PDB or mmCIF, which chains, which model, whether waters, ligands and alternate locations are kept` | "a receptor" |
+| A molecule as text | `SMILES, isomeric, which toolkit and version produced it` | "SMILES" |
+| Units | `kcal/mol`, `kJ/mol`, `Å`, `nm`, `K`, `e` | A number with no unit |
+| Orientation | "lower = more favourable binding" | A sign that the reader has to infer |
+| Protonation and tautomer | The state, and the pH or the tool that assigned it | Whatever the file happened to contain |
+| Charge and multiplicity | The values, and where they come from | The default of the program |
+| Level of theory or force field | Method, basis set or parameter set, with versions | "DFT", "a force field" |
+| What one value corresponds to | One conformer, one molecule, one pose, one complex, one ensemble average | "the score" |
+
+An identifier convention that differs between the caller and the file on disk is stated in
+the contract: a compound id, a residue numbering scheme, a chain id, an atom order.
+
+## D2 — additions to the adversarial battery (4.3)
+
+Every endpoint that reads a molecule or a structure also receives these cases. The two
+acceptable behaviours are unchanged: raise with a clear reason, or abstain with a recorded
+reason.
+
+- text that the toolkit cannot parse as a molecule
+- a molecule with no atoms, and a file with no molecule
+- a single atom, and a single ion
+- a molecule with an element that the method has no parameters for
+- a molecule with no 3D coordinates where 3D coordinates are required
+- coordinates that are all zero, and coordinates that contain NaN
+- several disconnected fragments, such as a salt or a solvate
+- a molecule with undefined stereocentres
+- missing hydrogens where the method requires explicit hydrogens
+- a formal charge or a multiplicity that the method does not support
+- a structure with alternate locations, missing residues or non-standard residues
+- a system far larger than anything seen in development
+- two entries with the same identifier and different structures
+
+## D3 — never guess, in this field
+
+Each of these changes a number silently when it is guessed. Ask, or state `not-verified`.
+
+| Thing | What a wrong guess produces |
+| --- | --- |
+| Units of an energy or a distance | A value that is wrong by a constant factor and looks plausible |
+| Sign convention of a score | A ranking in the reverse order |
+| Protonation state, tautomer, charge | A different molecule with the same name |
+| Which chain, model or alternate location | A result for another structure |
+| Reference structure for an RMSD, and the atom selection and alignment | A distance that cannot be compared with any other |
+| Force field, parameter set or functional, and its version | Energies that cannot be compared between runs |
+| Whether a structure was minimised or relaxed before scoring | A comparison of two different protocols |
+| Temperature, solvent model, cutoffs | The same as above |
+
+Add the project's own instances to `docs/plan/README.md` under **Never guess**.
+
+## D4 — what a reproducible result also records (6.7)
+
+- The name and the exact version of each program and toolkit that produced or transformed a
+  structure, in addition to `uv.lock`. A program outside the Python environment is recorded
+  in the ledger row or in the run folder.
+- The complete input file or parameter file of each external program, beside the run output.
+- The random seed of every stochastic stage: conformer generation, sampling, initial
+  velocities.
+- The hardware and the precision mode, where the program gives results that differ between
+  CPU and GPU or between runs. Where a run is not bitwise reproducible, the contract states
+  the expected spread, and tests use a tolerance.
+- The source and the retrieval date of each structure or dataset, in `data/manifest.jsonl`.
+
+## D5 — writing
+
+`writing-style.md` holds the style rules and their examples from this field.

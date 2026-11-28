@@ -1,0 +1,73 @@
+---
+name: ship-slice
+description: Close a step in order - tests and battery, independent review, gap analysis, attempt entry, commit on its own branch by explicit path, plan updated in the same commit, pull request text. Use before committing or merging, and when deciding whether a piece of work is finished.
+argument-hint: "[step-name]"
+allowed-tools: Read, Write, Grep, Glob, Bash, Task
+---
+
+# Close the step
+
+`.claude/rules/sequencing.md` 5.3 is the authority and fixes the order.
+`.claude/rules/change-scope.md` 3.4 states what one pull request contains.
+
+## Before anything: is this one step?
+
+A step is one sentence with a done-condition. When the diff exceeds the limits of 3.4, or
+mixes a refactoring with a behaviour change, split it before closing.
+
+```bash
+git status --short
+git diff --stat
+```
+
+## The order
+
+1. **Tests and battery pass** (4.3). Run the selection that covers the change, once per
+   state of the code. Write the output to a file and read the file.
+   ```bash
+   uv run pytest tests/test_<module>.py -q | tee .scratchpad/checks.txt
+   uv run pytest tests/test_<module>.py -m adversarial -q | tee -a .scratchpad/checks.txt
+   uv run ruff check <paths> && uv run ruff format --check <paths>
+   uv run mypy <paths> && uv run lint-imports
+   uv run python contracts/build.py --check && uv run python contracts/selftest.py
+   ```
+   Do not run the whole suite locally unless the user asks. CI runs it.
+2. **Independent review** (4.4) — `/review-component`. Standard and load-bearing tiers.
+3. **Gap analysis** (4.5) — `/gap-analysis`.
+4. **Attempt entry** (6.1) — `/record-attempt`, for the step and for each approach that was
+   abandoned inside it.
+5. **Commit on its own branch**, staging only the files of this step, by explicit path:
+   ```bash
+   git switch -c step/<plan row>-<short-name>
+   git add -- <path> <path>
+   git commit -m "<type>(<scope>): <summary>"
+   ```
+   `git add -A`, `git add .` and `git commit -a` are denied in `.claude/settings.json`.
+6. **Update the plan in the same commit** — the status of the row, the branch.
+7. **Write the pull request text** from `.github/pull_request_template.md`. The section
+   "Not done, not run" is required.
+
+## What is committed as what
+
+Only what works is committed as working. Code that passed its tests and has not run against
+real inputs ends its commit message with `Not run: <what>`. Code that does not work stays
+uncommitted, and its attempt entry is committed.
+
+## Pushing
+
+The repository's own rules decide. Where pushing is reserved to the user, the step ends at a
+committed branch and the pull request text. When PR tooling is absent, push the branch,
+record the compare URL in the global plan, and state so. Never improvise credentials.
+
+## Checklist
+
+- [ ] One sentence, one done-condition, one concern, within the size limits of 3.4
+- [ ] Tier stated; tests of 3.5 for this kind of change are in the diff
+- [ ] Contract complete, `build.py --check` and `selftest.py` pass
+- [ ] Each check has an input for which it fails
+- [ ] Review record holds the present `reviewed-state`; CRITICALs fixed, MAJORs answered in writing
+- [ ] Gap analysis written, with denominators
+- [ ] Attempt entries recorded, failed approaches included
+- [ ] Staged by explicit path; plan updated in the same commit
+- [ ] No frozen value changed, or the decision log has the entry
+- [ ] No data file, no run output
