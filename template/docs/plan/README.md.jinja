@@ -1,0 +1,47 @@
+# Plan — {{ project_name }}
+
+## The end goal
+
+> {{ end_goal }}
+
+Every file in this directory traces to that sentence.
+
+## Documents
+
+| File | Content |
+| --- | --- |
+| `00-session-zero.md` | The setup questions. `/onboard` asks them. |
+| `PLAN.md` | The global plan: every step, its status, the open decisions. `/plan-project` writes it; the user approves it. |
+| `ci.md` | What CI runs, and the proof that CI fails on a broken commit. |
+| `frozen/` | Values that must not change during a run. |
+| `gaps-<date>.md` | Output of `/gap-analysis`, one per checkpoint. |
+
+## Session zero answers
+
+Answers that hold for the whole project. Machine-specific answers are in the untracked file
+`.local/environment.json`.
+
+| Question | Answer | Answered by, date |
+| --- | --- | --- |
+| Which data may be used here, and under which terms? | `not-verified` | — |
+| Is any data unreleased, embargoed or licence-restricted? | `not-verified` | — |
+| May the agent push branches and open pull requests? | `not-verified` | — |
+| Who else works in this repository? | `not-verified` | — |
+| Where is the ledger under `runs/` backed up? | `not-verified` | — |
+
+## Never guess, in this project
+
+Things that an agent must ask and must not infer, with the result of a wrong guess.
+
+| Thing | What a wrong guess produces |
+| --- | --- |
+| `not-verified` | `not-verified` |
+
+## Decision log
+
+Decisions that would otherwise be discussed again, with the reason and the date. Every
+change under `frozen/` has an entry here in the same commit; `tools/check_frozen.py`
+checks that.
+
+| Date | Decision | Reason |
+| --- | --- | --- |

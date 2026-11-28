@@ -1,0 +1,42 @@
+import math
+
+import pytest
+
+from {{ package_name }}.endpoints import score_item
+
+MANIFEST = {"a": 1.0, "b": 4.5, "bad": math.nan, "huge": math.inf}
+
+
+def test_worked_instance() -> None:
+    # Hand-checked: |4.5 - 4.0| = 0.5.
+    out = score_item("b", MANIFEST, reference=4.0)
+    assert out.value == pytest.approx(0.5)
+    assert out.reason is None
+    assert out.components == {"measured": 4.5, "reference": 4.0}
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("item_id", "manifest", "reason"),
+    [
+        ("", MANIFEST, "blank item_id"),
+        ("   ", MANIFEST, "blank item_id"),
+        ("zzz", MANIFEST, "absent from the manifest"),
+        ("a", {}, "absent from the manifest"),
+        ("bad", MANIFEST, "not finite"),
+        ("huge", MANIFEST, "not finite"),
+    ],
+)
+def test_abstains_with_a_reason_and_no_value(
+    item_id: str, manifest: dict[str, float], reason: str
+) -> None:
+    out = score_item(item_id, manifest, reference=4.0)
+    assert out.value is None
+    assert out.reason is not None and reason in out.reason
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("reference", [math.nan, math.inf])
+def test_raises_on_a_reference_that_is_not_finite(reference: float) -> None:
+    with pytest.raises(ValueError, match="reference must be finite"):
+        score_item("a", MANIFEST, reference=reference)

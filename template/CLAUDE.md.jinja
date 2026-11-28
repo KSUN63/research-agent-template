@@ -1,0 +1,201 @@
+# CLAUDE.md — {{ project_name }}
+
+Working agreement for agents in this repository. Read fully before acting.
+
+## The end goal
+
+> {{ end_goal }}
+
+If that sentence could not be false, it is a slogan, not a goal — fix it before writing
+code, because every later decision about what to measure anchors to it. Changing it is a
+decision, not an edit: record why in `docs/plan/README.md`.
+
+---
+
+## How to use this file
+
+This file is an index and the project's own specifics. **It does not restate the rules.**
+The rules live in `.claude/rules/` and load alongside this file.
+
+| Rule file | Covers |
+| --- | --- |
+| `endpoint-contracts.md` | **Rules 1–2.** The six-part contract that every endpoint carries, generated and checked. One endpoint, one home. |
+| `change-scope.md` | **Rule 3.** What to implement, the three tiers, how a task is cut into steps, what one pull request contains, what is tested. |
+| `working-method.md` | **Rule 4.** Uniform input and output shape, worked instances, the adversarial battery, independent review, gap analysis, and "a check that cannot fail is not a check". |
+| `sequencing.md` | **Rule 5.** Three phases in three sessions, one step at a time, CI first, how a step is closed, two plans, the handoff. |
+| `memory-and-data.md` | **Rule 6.** The record of past attempts, honest entries, data outside git, the machine record, what a reproducible result records. |
+| `writing-style.md` | Everything that a user or a developer reads. Not code. |
+{% if domain != 'general' -%}
+| `domain-{{ domain }}.md` | **Domain rules.** What a contract states in this field, the additional battery cases, what is never guessed, and what a result also records. |
+{% endif -%}
+| `coding-conventions.md` | Docstring style, documentation, and which checks to run. |
+
+What is being built and why lives in `docs/plan/`. Where this file and a plan document
+disagree about process, the rules win; where they disagree about intent, stop and ask.
+
+### Six that are breached most often while sounding fluent
+
+- **A fallback is a defect until declared** in part 5 of the contract. A caller must never
+  receive a plausible number that did not come from the computation that it asked for.
+- **`not-verified` over a guess.** Never blank, never a plausible default.
+- **A check that cannot fail is not a check.** State an input for which it fails.
+- **Never `git add -A`.** Stage the files of this step, by explicit path.
+- **A failed attempt is recorded with the same detail as a success**, and observation stays
+  apart from interpretation (6.2).
+- **A resource is selected by the user.** A partition, an account, a data path or a job
+  limit is never inferred (6.6).
+
+Never use *name* as a verb; use *specifies*, *states*, *holds*, *refers to*. Do not run the
+whole test suite locally unless the user asks. Charts in a plan or an explanation are HTML,
+never ASCII art.
+
+---
+
+## How work runs here
+
+### Three phases, three sessions (5.0)
+
+| Phase | Skill | Ends when |
+| --- | --- | --- |
+| Setup | `/onboard` | `.local/environment.json` records the machine, the scheduler and the resources that the user allowed |
+| Planning | `/plan-project` | `docs/plan/PLAN.md` has `Status: approved`, set by the user |
+| Implementation | `/work` | One step per session is the normal size |
+
+Each phase is a separate session. A file carries the result to the next session; the
+conversation does not. The SessionStart hook states the present phase.
+
+### The stages of one step
+
+**Implementation work starts with `/work`.** It reads the plan and the prior attempts, sets
+the tier of the step, and runs the stages that the tier requires (3.2). A trivial change — a
+comment, a docstring, formatting — needs lint only.
+
+| Stage | Skill | Executes |
+| --- | --- | --- |
+| Read prior attempts | `/recall-attempts` | 6.3 |
+| Ask, inventory, report back | `/plan-feature` | Phase A below |
+| Six-part contract, generated | `/contract-first` | Rule 1, 4.1 |
+| Implement with tests | — | 3.5 |
+| The adversarial battery | `/stress-fixtures` | 4.3, 4.6 |
+| Independent review | `/review-component` | 4.4 |
+| Specified / implemented / tested / run | `/gap-analysis` | 4.5 |
+| Record the attempt, failed ones included | `/record-attempt` | 6.1, 6.2 |
+| Close the step, one pull request | `/ship-slice` | 5.3, 3.4 |
+
+### What is enforced, and where (3.6)
+
+Skills are invoked by the model, which is probabilistic. A rule whose failure is silent and
+expensive has a check. CI is the authority; the other layers report a failure sooner.
+
+| Layer | Check | Effect |
+| --- | --- | --- |
+| Claude Code | `SessionStart` | States the phase, the end goal, unpinned frozen values, uncommitted `src/` files, and the recent attempts that did not work. |
+| Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
+| Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit under `src/` until setup and planning are complete. A person overrides with `SKIP_PHASE_GATE=1`. |
+| Claude Code | `PostToolUse` → `lint_after_edit.py` | Lints and format-checks an edited file; reports when no ruff was found. |
+| Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files under `src/` have no review record that holds the hash of that state. |
+| Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
+| pre-commit | `.pre-commit-config.yaml` | Lint, format, large files and data files, frozen diff, attempts record, contract registry. |
+| CI | `.github/workflows/ci.yml` | All of the above, types, import boundaries, the lock file, and the CI-safe tests. |
+
+Not enforced, and therefore dependent on the author and the reviewer: that an attempt entry
+exists and is true, that a review record reflects a real review, and that the submitted job
+script was copied beside its output.
+
+### The contract registry
+
+```bash
+uv run python contracts/build.py          # regenerate capabilities.json
+uv run python contracts/build.py --check  # fails when stale or empty; runs in CI
+uv run python contracts/selftest.py       # contract and signature agree
+uv run python contracts/route.py --have <inputs that you hold>
+```
+
+### Memory, data and the machine record
+
+```bash
+python3 tools/memory.py search <terms>          # prior attempts
+python3 tools/memory.py record --help           # record one attempt
+python3 tools/data_manifest.py add <path> --source "<origin and date>"
+python3 tools/data_manifest.py verify
+python3 tools/environment.py check [--compute]  # the machine record
+```
+
+`data/`, `tests/data_local/`, `runs/` and `.local/` are not in git. `data/manifest.jsonl`
+and `memory/attempts.jsonl` are.
+
+### CI
+
+`.github/workflows/ci.yml` runs the **CI-safe subset**: what needs no accelerator, no
+weights, no private dependency, no shared filesystem and no data file. Everything else
+carries `@pytest.mark.compute` or `@pytest.mark.local_data`. **The workflow is
+`not-verified` until it has gone red on a deliberately broken commit** — see
+`docs/plan/ci.md`.
+
+---
+
+# Phase A — Plan
+
+## A1. Ask before assuming
+
+**Ask before building.** First read what is cheap to read: the plan, the machine record,
+the prior attempts and the entrypoints. Then send one message with every blocking question,
+and wait. An agent that explores for an hour and infers the layout builds on a guess, and
+the guess is usually "this does not exist yet". An agent that asks what a search would have
+answered spends the user's time.
+
+Ask about: **location** (code, data, compute, and access to each) · **what already exists**
+(state the file and function for every component the plan assumes must be written) · **the
+entrypoint** (the single command that runs the core operation today) · **conventions**
+(environment manager, test runner, branch and push permissions) · **network and
+credentials** (what the compute environment reaches, how secrets are supplied — never ask
+for a secret in chat).
+
+Then inventory, then **report back a three-column list** — *exists and reusable* (file and
+function), *exists but needs changing* (what changes), *must be written* — and wait for
+confirmation before writing code.
+
+### Never guess, in this project
+
+A plausible default that silently produces wrong-but-believable output is the most costly
+failure available to an agent. The project's own instances are listed in
+`docs/plan/README.md`. When in doubt, stop and ask.
+
+## A2. The end goal is already written
+
+See the top of this file. Do not start work that cannot be traced to it.
+
+## A3. Review the design when the design is the risk
+
+For work where the **design** is the risky part rather than the implementation, a plan is
+not enough — the design document itself needs a reader without the design conversation in
+their head. If [EGM](https://github.com/google/elephant-goldfish-model) is installed:
+`/egm:egm-brainstorm` → `/egm:egm-draft` → `/egm:egm-review`, landing an approved document
+in `docs/designs/`. `/work` then implements from the approved design rather than a chat
+thread.
+
+Skip it when the design is obvious and the risk is in the building. Do not skip it when the
+cost of designing the wrong thing exceeds the cost of reviewing the design.
+
+---
+
+## Never do these
+
+- Change a frozen value in `docs/plan/frozen/` to make a result or a test come out right.
+  **Stop and report.** That pressure arrives both when results are encouraging and when they
+  are disappointing.
+- Silently fall back to a default when an input is missing.
+- Emit a record the schema would reject, or a number from a path with no provenance.
+- Mark something done because the happy path works.
+- Infer a location, an identifier, or a reference that was supposed to be supplied.
+- Build breadth before one unit runs end to end.
+- Report success for work that was not independently reviewed.
+- Omit a failed attempt from `memory/attempts.jsonl`, or record a success without evidence.
+- Choose a partition, an account or a data path that the user did not select.
+- Commit a data file, a run output or a file above 1 MB.
+
+## When blocked
+
+State plainly: what you were doing, what blocked it, what you tried, what you need. Do not
+work around a blocker by relaxing a rule. If a rule is genuinely wrong for this project, say
+so and propose the change — do not quietly stop following it.

@@ -1,0 +1,35 @@
+# Architecture — {{ project_name }}
+
+The import boundaries of `{{ package_name }}`, and why they are where they are.
+
+> Update this file and the import-linter contracts in `pyproject.toml` **in the same
+> commit** that moves a subpackage or a boundary. A boundary recorded after the fact is a
+> boundary nobody checked.
+
+## Layers
+
+| Layer | Module | Depends on | Must not depend on |
+| --- | --- | --- | --- |
+| Boundary types | `contracts` | nothing in this package | every other module |
+| Record | `ledger` | `contracts` | orchestration |
+| Provenance | `provenance` | nothing in this package | every other module |
+| Example endpoint | `endpoints` | `contracts` | `ledger`, orchestration |
+| Components | *add as built* | `contracts` | each other |
+| Orchestration | *add as built* | all of the above | — |
+
+`contracts` sits at the bottom and imports nothing from this package. That is what lets
+every other module be imported and tested alone, which Rule 1 requires.
+
+## Why components do not import each other
+
+A component that imports a sibling cannot be run standalone against fixtures, and a review
+of it is really a review of two things. Shared behaviour moves down into a lower layer
+rather than sideways into a peer.
+
+## Checking
+
+```bash
+uv run lint-imports
+```
+
+Contracts live under `[tool.importlinter]` in `pyproject.toml`.

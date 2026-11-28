@@ -1,0 +1,75 @@
+# CI-safe subset only, per .claude/rules/sequencing.md 5.2.
+#
+# The jobs here need no accelerator, no model weights, no private dependency, no shared
+# filesystem and no data file. Tests that need one of those carry the marker `compute` or
+# `local_data`; docs/plan/ci.md records where their results live.
+#
+# This workflow is not trusted until it has gone red on a deliberately broken commit
+# (rule 4.6). See docs/plan/ci.md.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Lock file is committed and current
+        run: uv lock --check
+
+      - name: Sync
+        run: uv sync --all-extras
+
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Types
+        run: uv run mypy
+
+      - name: Import boundaries
+        run: uv run lint-imports
+
+      - name: Contract registry is current
+        run: uv run python contracts/build.py --check
+
+      - name: Contracts agree with the code
+        run: uv run python contracts/selftest.py
+
+      - name: No large files, no data files
+        run: python3 tools/check_large_files.py --all
+
+      - name: Data manifest is well formed
+        run: python3 tools/data_manifest.py verify --allow-missing
+{% raw %}
+      - name: Attempts record is valid and append-only
+        if: github.event_name == 'pull_request'
+        run: python3 tools/memory.py validate --require-base --base "origin/${{ github.base_ref }}"
+
+      - name: Attempts record is valid
+        if: github.event_name != 'pull_request'
+        run: python3 tools/memory.py validate
+
+      - name: Frozen value changes carry a decision-log entry
+        if: github.event_name == 'pull_request'
+        run: python3 tools/check_frozen.py --base "origin/${{ github.base_ref }}"
+{% endraw %}
+      - name: Tests, CI-safe subset
+        run: uv run pytest -m "not compute and not local_data" -q
+
+      - name: Adversarial battery
+        run: uv run pytest -m "adversarial and not compute and not local_data" -q

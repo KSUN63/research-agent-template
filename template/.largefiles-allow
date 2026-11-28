@@ -1,0 +1,3 @@
+# Files that may exceed the size limit of tools/check_large_files.py.
+# One glob pattern per line. Each pattern needs a comment that states why the file is in git.
+uv.lock  # the lock file is generated, and reviewers need it in the diff

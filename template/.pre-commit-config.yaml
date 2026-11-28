@@ -1,0 +1,42 @@
+# Local hooks only: every command is in this repository or in the project venv, so the
+# hooks run offline. Install once with `uv run pre-commit install`.
+#
+# These checks hold for every author. The Claude Code hooks in .claude/settings.json give
+# faster feedback, and they apply only inside a Claude Code session.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format --check
+        entry: uv run ruff format --check
+        language: system
+        types: [python]
+      - id: large-files
+        name: no large files, no data files
+        entry: python3 tools/check_large_files.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: frozen-values
+        name: frozen value changes carry a decision-log entry
+        entry: python3 tools/check_frozen.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: attempts-record
+        name: memory/attempts.jsonl is valid and append-only
+        entry: python3 tools/memory.py validate
+        language: system
+        pass_filenames: false
+        files: ^memory/
+      - id: contract-registry
+        name: contracts/capabilities.json is current
+        entry: uv run python contracts/build.py --check
+        language: system
+        pass_filenames: false
+        files: ^(src|contracts)/

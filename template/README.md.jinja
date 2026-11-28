@@ -1,0 +1,103 @@
+# {{ project_name }}
+
+> {{ end_goal }}
+
+This repository is set up for research code that is written with an AI coding agent and
+that must remain reproducible. It was generated with [Copier](https://copier.readthedocs.io)
+from the `research-agent-template` template; `.copier-answers.yml` records the source and the
+version.
+
+## Assumptions
+
+| Item | Assumed |
+| --- | --- |
+| Reader | A graduate student or a scientist who writes research code with an AI coding agent |
+| Agent | Claude Code. The rules are plain Markdown; the hooks and the skills need Claude Code. |
+| Language and tools | Python {{ python_version }} or later, `uv`, `git`, GitHub with GitHub Actions |
+| System | Linux or macOS. Windows is untested. |
+| Domain | {{ domain }}{% if domain != 'general' %}; see `.claude/rules/domain-{{ domain }}.md`{% endif %} |
+
+Without Claude Code, pre-commit and CI still run every check in `tools/` and `contracts/`.
+
+## Getting started
+
+Work proceeds in three phases. Start a new Claude Code session for each phase. Files carry
+the results from one session to the next, so a session never depends on an earlier chat.
+
+### 0. Once, after generation
+
+```bash
+git init                      # skip when this is already a repository
+uv sync --all-extras          # creates .venv and uv.lock
+uv run pre-commit install     # the checks then run on every commit
+git add . && git commit -m "chore: generate from template"   # the one commit that uses `git add .`
+```
+
+Commit `uv.lock`. CI fails without it, because the lock file is part of what makes a result
+reproducible.
+
+### 1. Setup session — `/onboard`
+
+The agent looks for the job submission scripts that you already use, and asks which machine,
+scheduler, partitions, GPU types and paths it may use, and whether it may submit jobs. It
+records your answers in `.local/environment.json`. That file stays on this machine and is
+not in git. The agent never asks for a password or a token.
+
+### 2. Planning session — `/plan-project`
+
+The agent reads the end goal, the code that exists and the earlier attempts, asks what is
+still open, and writes `docs/plan/PLAN.md`: ordered steps, each with a done-condition, the
+tests it needs and the resource it uses. Read the plan. When you agree, change its header to
+`Status: approved`. Until then the agent cannot edit `src/`.
+
+### 3. Implementation sessions — `/work`
+
+One step per session. For each step the agent writes the contract, the code and the tests,
+has the code reviewed by a separate agent, states what is not yet done, records the attempt,
+and prepares one pull request. You review and merge.
+
+## What keeps the work reproducible
+
+| Question about a result | Where the answer is |
+| --- | --- |
+| Which code produced it? | `code_version` in each ledger row |
+| Under which fixed thresholds and references? | `frozen_hash` in each ledger row; `docs/plan/frozen/` |
+| From which input files? | `data/manifest.jsonl`, with a SHA-256 per file |
+| In which Python environment? | `uv.lock` |
+| What was tried before, and what failed? | `memory/attempts.jsonl` |
+| What is specified, implemented, tested, and run? | `docs/plan/gaps-<date>.md` |
+
+## Layout
+
+| Path | In git | Content |
+| --- | --- | --- |
+| `CLAUDE.md`, `.claude/rules/` | yes | How work is done here: six rules. |
+| `.claude/skills/` | yes | The procedures: `/onboard`, `/plan-project`, `/work`, and the stages of a step. |
+| `docs/plan/` | yes | The plan, the decisions, the frozen values. |
+| `src/{{ package_name }}/` | yes | Implementation. One module per endpoint. |
+| `contracts/` | yes | The generated registry of endpoint contracts, and its checks. |
+| `tests/` | yes | Tests and small fixtures. |
+| `tools/` | yes | Standalone checks: attempts record, data manifest, large files, frozen values, machine record. |
+| `memory/attempts.jsonl` | yes | What was tried, what was observed, what was learned. |
+| `data/manifest.jsonl` | yes | The list of data files, with hashes. |
+| `data/`, `tests/data_local/` | **no** | Data files and large test inputs. |
+| `runs/` | **no** | Run outputs and the ledger. |
+| `.local/` | **no** | This machine's scheduler, resources and paths. |
+
+## Commands
+
+```bash
+uv run pytest tests/test_<module>.py           # the tests of one module
+uv run pytest -m "not compute and not local_data"   # what CI runs
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+python3 tools/memory.py search <terms>         # was this tried before?
+python3 tools/data_manifest.py verify          # is the data on this machine the listed data?
+```
+
+## Template updates
+
+```bash
+copier update
+```
+
+`.copier-answers.yml` records the template version and your answers. Keep it in git.

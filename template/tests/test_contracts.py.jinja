@@ -1,0 +1,89 @@
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from {{ package_name }}.contracts import (
+    FrozenConfigError,
+    Outcome,
+    RunConfig,
+    load_frozen,
+)
+
+from battery import FILE_CASES
+
+
+def test_valid_config_parses() -> None:
+    cfg = RunConfig(config_id="abc", unit_id="u1", seed=0, params={"n": 4})
+    assert cfg.params["n"] == 4
+
+
+@pytest.mark.adversarial
+def test_unknown_field_is_rejected() -> None:
+    with pytest.raises(ValidationError) as exc:
+        RunConfig(config_id="abc", unit_id="u1", seed=0, sed=1)  # type: ignore[call-arg]
+    assert "sed" in str(exc.value)
+
+
+@pytest.mark.adversarial
+def test_negative_seed_is_rejected() -> None:
+    with pytest.raises(ValidationError) as exc:
+        RunConfig(config_id="abc", unit_id="u1", seed=-1)
+    assert "seed" in str(exc.value)
+
+
+def test_outcome_holds_a_value_or_a_reason() -> None:
+    assert Outcome(value=1.5).reason is None
+    assert Outcome(reason="no input").value is None
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({}, "either a value or a reason"),
+        ({"value": 1.0, "reason": "why"}, "either a value or a reason"),
+        ({"value": float("nan")}, "value must be finite"),
+        ({"value": float("inf")}, "value must be finite"),
+        ({"reason": "  "}, "reason must not be blank"),
+    ],
+)
+def test_outcome_rejects_a_number_without_meaning(fields: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError) as exc:
+        Outcome(**fields)
+    assert message in str(exc.value)
+
+
+@pytest.mark.adversarial
+def test_frozen_config_with_todo_reports_the_key(tmp_path: Path) -> None:
+    p = tmp_path / "frozen.yaml"
+    p.write_text("threshold: 3.0\nreferences:\n  target: TODO\n  baseline:\n")
+    with pytest.raises(FrozenConfigError) as exc:
+        load_frozen(p)
+    assert "references.target" in str(exc.value)
+    assert "references.baseline" in str(exc.value)
+    assert "threshold" not in str(exc.value).split("running:")[1]
+
+
+def test_comment_that_contains_todo_does_not_block_loading(tmp_path: Path) -> None:
+    p = tmp_path / "frozen.yaml"
+    p.write_text("# A value marked TODO is unpinned.\nthreshold: 3.0\n")
+    assert load_frozen(p) == {"threshold": 3.0}
+
+
+def test_shipped_example_loads_once_its_values_are_pinned(repo_root: Path, tmp_path: Path) -> None:
+    shipped = repo_root / "docs" / "plan" / "frozen" / "example.yaml"
+    pinned = tmp_path / "example.yaml"
+    shutil.copy(shipped, pinned)
+    pinned.write_text(pinned.read_text().replace(": TODO", ": 1.0"))
+    assert load_frozen(pinned)["version"] == 1
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("case", sorted(FILE_CASES))
+def test_load_frozen_raises_on_every_file_case(case: str, tmp_path: Path) -> None:
+    with pytest.raises(FrozenConfigError) as exc:
+        load_frozen(FILE_CASES[case](tmp_path))
+    assert "frozen config" in str(exc.value)

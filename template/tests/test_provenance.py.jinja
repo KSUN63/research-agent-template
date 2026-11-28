@@ -1,0 +1,55 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from {{ package_name }}.provenance import (
+    ProvenanceError,
+    code_version,
+    frozen_hash,
+)
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_code_version_is_the_commit_and_reports_a_dirty_tree(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "a.txt").write_text("1")
+    _git(tmp_path, "add", "--", "a.txt")
+    _git(tmp_path, "commit", "-qm", "one")
+    clean = code_version(tmp_path)
+    assert len(clean) == 40
+    (tmp_path / "a.txt").write_text("2")
+    assert code_version(tmp_path) == f"{clean}-dirty"
+
+
+@pytest.mark.adversarial
+def test_code_version_raises_outside_a_repository(tmp_path: Path) -> None:
+    with pytest.raises(ProvenanceError, match="failed in"):
+        code_version(tmp_path)
+
+
+def test_frozen_hash_changes_with_content_and_with_names(tmp_path: Path) -> None:
+    (tmp_path / "a.yaml").write_text("x: 1\n")
+    first = frozen_hash(tmp_path)
+    assert frozen_hash(tmp_path) == first
+    (tmp_path / "a.yaml").write_text("x: 2\n")
+    second = frozen_hash(tmp_path)
+    assert second != first
+    (tmp_path / "a.yaml").rename(tmp_path / "b.yaml")
+    assert frozen_hash(tmp_path) != second
+
+
+@pytest.mark.adversarial
+def test_frozen_hash_raises_on_an_absent_or_empty_directory(tmp_path: Path) -> None:
+    with pytest.raises(ProvenanceError, match="absent"):
+        frozen_hash(tmp_path / "nowhere")
+    with pytest.raises(ProvenanceError, match="holds no file"):
+        frozen_hash(tmp_path)

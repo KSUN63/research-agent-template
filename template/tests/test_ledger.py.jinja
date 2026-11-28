@@ -1,0 +1,56 @@
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from {{ package_name }}.contracts import (
+    LedgerRow,
+    Outcome,
+)
+from {{ package_name }}.ledger import (
+    Ledger,
+    TruncatedLedgerError,
+)
+
+
+def _row(i: int, code_version: str = "abc123", frozen_hash: str = "def456") -> LedgerRow:
+    return LedgerRow(
+        row_id=f"r{i}",
+        config_id="c1",
+        unit_id="u1",
+        seed=i,
+        call_index=i,
+        outcome=Outcome(value=9.9),
+        cost_seconds=1.5,
+        cost_other={"tokens": 100.0},
+        code_version=code_version,
+        frozen_hash=frozen_hash,
+    )
+
+
+def test_append_and_read_roundtrip(tmp_path: Path) -> None:
+    led = Ledger(tmp_path / "runs.jsonl")
+    for i in range(3):
+        led.append(_row(i))
+    assert led.count() == 3
+    assert [r.row_id for r in led.read()] == ["r0", "r1", "r2"]
+
+
+@pytest.mark.adversarial
+def test_truncated_tail_raises_rather_than_skipping(tmp_path: Path) -> None:
+    path = tmp_path / "runs.jsonl"
+    led = Ledger(path)
+    led.append(_row(0))
+    with path.open("a") as fh:  # a writer that stopped during an append
+        fh.write('{"row_id": "r1", "config')
+    with pytest.raises(TruncatedLedgerError) as exc:
+        list(led.read())
+    assert "partial row" in str(exc.value)
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("field", ["code_version", "frozen_hash"])
+def test_blank_provenance_is_rejected(field: str) -> None:
+    with pytest.raises(ValidationError) as exc:
+        _row(0, **{field: ""})
+    assert field in str(exc.value)

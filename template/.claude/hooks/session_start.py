@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""SessionStart: state where the project stands. Non-blocking.
+
+Reports the end goal, unpinned frozen values, uncommitted source, the review records, and
+the most recent attempts that did not work, so that a session starts from what earlier
+sessions learned.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from _common import (
+    BadEvent,
+    changed_under,
+    context,
+    phase,
+    placeholders_in,
+    project_dir,
+    read_event,
+)
+
+MAX = 9000
+
+
+def main() -> None:
+    try:
+        event = read_event()
+    except BadEvent:
+        event = {}
+    root = project_dir(event)
+    lines: list[str] = []
+
+    claude_md = root / "CLAUDE.md"
+    if claude_md.exists():
+        text = claude_md.read_text(errors="replace")
+        if "## The end goal" in text:
+            after = text.split("## The end goal", 1)[1].split("\n## ", 1)[0]
+            quoted = [ln.lstrip("> ").strip() for ln in after.splitlines() if ln.startswith(">")]
+            goal = " ".join(" ".join(quoted).split())[:400]
+            if goal:
+                lines.append(f"End goal of this project: {goal}")
+
+    name, missing = phase(root)
+    sessions = {
+        "setup": "This is a setup session. /onboard records the machine, the scheduler and "
+        "the resources that the user allows.",
+        "planning": "This is a planning session. /plan-project writes docs/plan/PLAN.md, "
+        "and the user approves it. Edits under src/ are denied until then.",
+        "implementation": "This is an implementation session. /work takes the next open "
+        "step of docs/plan/PLAN.md.",
+    }
+    lines.append(
+        f"Phase: {name}. {sessions[name]}"
+        + (f" Still open: {'; '.join(missing)}." if missing else "")
+    )
+
+    todos: list[str] = []
+    frozen = root / "docs" / "plan" / "frozen"
+    if frozen.is_dir():
+        for f in sorted(frozen.rglob("*.y*ml")):
+            n = placeholders_in(f.read_text(errors="replace"))
+            if n:
+                todos.append(f"{f.relative_to(root)} ({n})")
+    if todos:
+        lines.append(
+            "Frozen values that are still TODO: " + ", ".join(todos) + ". load_frozen() "
+            "refuses to run while any remain. The maintainer supplies these values."
+        )
+
+    changed = changed_under(root)
+    if changed is None:
+        lines.append(
+            "git could not report the state of src/ (no repository, or git failed). "
+            "Whether src/ holds unreviewed changes is not-verified."
+        )
+    elif changed:
+        lines.append(
+            f"{len(changed)} uncommitted or untracked files under src/: "
+            + ", ".join(changed[:10])
+            + ". The Stop hook requires a review record for this state."
+        )
+
+    log = root / "memory" / "attempts.jsonl"
+    if log.is_file():
+        entries = []
+        for raw in log.read_text(errors="replace").splitlines():
+            try:
+                entries.append(json.loads(raw))
+            except json.JSONDecodeError:
+                continue
+        superseded = {e.get("supersedes") for e in entries}
+        not_worked = [
+            e for e in entries if e.get("outcome") != "worked" and e.get("id") not in superseded
+        ]
+        summary = f"memory/attempts.jsonl holds {len(entries)} recorded attempts"
+        if not_worked:
+            summary += f"; {len(not_worked)} did not work. The most recent of those:"
+            for e in not_worked[-5:]:
+                summary += (
+                    f"\n- {e.get('id')} [{e.get('outcome')}] {str(e.get('goal'))[:120]} "
+                    f"Lesson: {str(e.get('lesson'))[:160]}"
+                )
+        summary += "\n`python3 tools/memory.py search <terms>` lists prior attempts on a topic."
+        lines.append(summary)
+
+    reviews = root / ".claude" / "reviews"
+    n_rev = len(list(reviews.glob("*.md"))) if reviews.is_dir() else 0
+    lines.append(f"Review records so far: {n_rev}.")
+
+    context("SessionStart", "\n\n".join(lines)[:MAX])
+
+
+if __name__ == "__main__":
+    main()

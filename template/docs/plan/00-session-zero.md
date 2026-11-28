@@ -1,0 +1,56 @@
+# Session zero
+
+Answer these before any code is written. `/onboard` asks them in the setup session.
+
+Answers that hold for one machine (Group C, and the paths of Group B) are recorded in the
+untracked file `.local/environment.json`. Answers that hold for the project are recorded in
+`docs/plan/README.md` under **Session zero answers**.
+
+Questions marked **BLOCKING** stop work until answered. The rest shape the work and can be
+asked alongside the inventory.
+
+## Group A — the code
+
+- [ ] **BLOCKING** — Where is the existing code, and how do I reach it? Repo, branch,
+      access method; is it reachable from the compute environment?
+- [ ] **BLOCKING** — Which components already exist? State the file and function for each.
+      The build list assumes things get written; some will already be here under another
+      name.
+- [ ] **BLOCKING** — What is the single command that runs the core operation today?
+- [ ] Where does it write output, in what format, and is there a result schema already?
+- [ ] Is there any existing run ledger, results database or experiment tracker — even a CSV?
+- [ ] Are there test fixtures with hand-checked expected values? These are worth more than
+      the code they test: they are acceptance tests that cannot be invented.
+
+## Group B — the data
+
+- [ ] **BLOCKING** — Where is the input data, and may it be used here?
+- [ ] Were prior intermediate outputs retained, or only summary numbers? Retained
+      intermediates can turn a re-run into a query. Ask before costing anything.
+- [ ] Is any of it unreleased, embargoed or licence-restricted?
+
+## Group C — compute
+
+- [ ] **BLOCKING** — Which submission script does the user already use on this cluster? Its
+      path, so that new scripts are derived from it.
+- [ ] **BLOCKING** — Which machine or cluster, what scheduler, and may the agent submit?
+- [ ] **BLOCKING** — Which partitions, which GPU types, how many concurrent jobs? The user
+      selects; nothing is inferred.
+- [ ] Shared filesystem between scheduler and working environment? Where do outputs go?
+- [ ] Per-job walltime limit. Storage budget and retention policy.
+
+## Group D — conventions and access
+
+- [ ] Environment manager; is there an existing environment to extend?
+- [ ] Test runner; existing CI?
+- [ ] Branch and push permissions — may the agent push, or hand back a diff?
+- [ ] Network access from compute nodes?
+- [ ] Credentials needed and how supplied. **Never** ask for a secret in chat.
+- [ ] Is anyone else working in this repo concurrently? Frozen files need somewhere a
+      collaborator will not edit mid-run.
+
+## Deliverable
+
+A three-column build list — *exists and reusable* (file and function), *exists but needs
+changing* (what changes), *must be written* — plus the schedule recomputed against real
+throughput. Hand it back and wait for confirmation before writing code.

@@ -1,0 +1,111 @@
+# Working Method
+
+Rule 4. How work is built, because Rules 1 to 3 have each been satisfied on paper and broken
+in fact. Applies to all work here, not only to endpoints.
+
+## 4.1 — one input shape, one output shape, specified
+
+Every endpoint in a panel takes the same shape of input and returns the same shape of
+output. Callers choose between methods; a caller that must learn a different calling
+convention per method is not choosing between them, it is integrating each one separately,
+and the comparison the panel exists to make stops being cheap enough to do.
+
+The shape is written down, machine-readably, next to the code, and carries everything Rule 1
+parts 2 and 3 demand: concrete formats rather than categories, units, the orientation
+convention in words, what one output value corresponds to, every side channel, and
+abstention as a declared channel rather than an absence. Derive it from whatever file is
+already authoritative — a field copied between two files is a disagreement with a delay on
+it.
+
+A method whose nature genuinely differs says so in that one structure, in a declared field.
+**The uniform shape exists to make the differences legible, never to flatten them.** A
+contract that erases the difference between two kinds of method is worse than no contract,
+because it invites a comparison that is not valid.
+
+## 4.2 — the specification carries worked instances
+
+A schema shows the shape and hides whether anything ever had it. Every specification carries
+at least one real input and the real output it produced, for at least two methods that
+differ in kind, with the real identifiers. Pick them by a **deterministic rule in the build
+script**, not by hand, so the example cannot quietly become the one case that works.
+
+## 4.3 — stress the edges, uniformly, and define the required behaviour
+
+Every endpoint runs through the same adversarial battery, and **the battery is data, not a
+per-method special case**. The standard set, extended whenever a new way to break something
+is found:
+
+- empty input
+- a single record
+- duplicate identifiers
+- an unparseable input
+- an input that parses to nothing
+- the smallest possible valid case
+- a case far larger than anything seen in development
+- an unexpected category, or a value of a type that the method does not support
+- NaN and infinite numeric values
+- fewer records than the method's own declared minimum
+- a missing file
+- an empty file
+- a file with no usable record
+- a path that exists but is the wrong kind of thing
+- bytes that are not valid text
+
+A domain rule file in `.claude/rules/`, when the project has one, adds the cases of its
+field. `tests/battery.py` holds the file cases as data.
+
+For every case there are exactly **two** acceptable behaviours: **raise with a clear
+reason**, or **abstain with a recorded reason**. Returning a plausible number is a failure,
+and it is the specific failure the battery exists to catch — a number that looks exactly
+like a good number is the most expensive defect a project produces, because nothing
+downstream can detect it. A battery that reports such a case as a pass is itself the defect.
+
+## 4.4 — independent review
+
+Work is reviewed by a pass that did not produce it, **and that is not told the author's
+conclusion**. Handing a reviewer the hypothesis gets the hypothesis back confirmed. The
+reviewer is given the code and the question, and its job is to find what is wrong.
+
+**A verdict without a record of what was tried is not a review.** A reviewer that finds no
+defect states the inputs that it tried and the checks that it ran, and that list is the
+result. "Looks fine" with no such list is a failure of review. A reviewer is never asked to
+produce a minimum number of findings, because that request produces invented findings.
+
+Where a claim is load-bearing, review it from more than one angle — correctness, and whether
+the evidence actually supports the claim, are different reads and catch different things.
+
+**Verify the review too.** A reviewer that reports a defect states the file, the line, and
+the concrete input that triggers it; a finding that cannot be reduced to those is not yet a
+finding.
+
+## 4.5 — gap analysis, every time, before "done"
+
+Nothing is reported as finished until the gap between **four** different things has been
+stated: what is **specified**, what is **implemented**, what is **tested**, and what has
+actually been **run**. They are never the same set, and the difference is the real status.
+
+Report it as a table over every unit of work, with **three states and never two**: present,
+absent, or `not-verified` where it was not established. A blank cell and a plausible default
+are both lies. A negative carries its denominator — "no unit fails this check" means nothing
+until the reader knows how many units the check could run on at all.
+
+Do this **before** claiming completion, not when asked. A finished component in a panel of
+twenty that does not state what the other nineteen lack has reported its own status and
+concealed the project's.
+
+## 4.6 — a check that cannot fail is not a check
+
+The governing principle of all of the above, stated separately because it has been the
+finding four separate times in the project these rules came from:
+
+- a comparison that normalised away the very difference it existed to detect;
+- a check that returned 100% for every input;
+- a reader whose own normalisation hid the changes it was counting, so it reported zero;
+- a guard that read back its own configuration, because the suite gating it had overwritten
+  the file the guard sourced its baseline from.
+
+So for every check, in code or in prose: **state an input for which it fails.** If there is
+none, the check is decoration, and worse than decoration, because it is read as evidence.
+Prefer a check that can fail and is narrow over one that is broad and cannot. Treat a
+`try`/`except` around an assertion, a skip that renders like a pass, and a comparison that
+normalises both sides as defects until shown otherwise.
