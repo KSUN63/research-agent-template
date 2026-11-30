@@ -79,7 +79,7 @@ finished until it passes.
 | --- | --- |
 | Generated projects pass lint, types, registry checks, pre-commit and their tests | verified on Linux arm64, Python 3.11 to 3.13, Copier 9.19 |
 | Invalid answers are refused; `copier update` applies a change | verified |
-| Workflows on GitHub Actions | `not-verified`: never run on GitHub |
+| Workflows on GitHub Actions | verified for Template CI on 2026-11-29: [green on `main`](https://github.com/KSUN63/research-agent-template/actions/runs/46181683243) at v0.7.0, and [red on a deliberately failing test](https://github.com/KSUN63/research-agent-template/actions/runs/46351377418) in the generation step. The workflow of a generated project has not run on GitHub. |
 | Hooks and skills inside a Claude Code session | `not-verified`: the hooks are tested as subprocesses only |
 | One real project through setup, planning and one step | `not-verified` |
 | Use by a second person from this README alone | `not-verified` |
