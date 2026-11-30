@@ -3,6 +3,29 @@
 A [Copier](https://copier.readthedocs.io) template for research code that is written with an
 AI coding agent and that must remain reproducible.
 
+## How the work proceeds
+
+<p align="center">
+  <img src="docs/assets/workflow.gif" width="100%"
+       alt="Animation. One step goes around seven stages: the agent registers the expectation, you approve it, the agent works, records the result, writes the analysis with a verdict and proposes plan changes, and you accept. Next to it, hypotheses are confirmed or contradicted one after another while a gauge climbs toward the end goal.">
+</p>
+
+Every project starts from one end goal: a sentence in `CLAUDE.md` that a result could show
+to be false. The work then advances in small steps. Before each step, the agent writes what
+it expects and what each possible outcome would mean for the plan, and you approve that
+expectation before any work starts. After the work, the agent judges the result against the
+locked expectation as confirmed, contradicted or undecided, and proposes changes to the
+plan. Those changes take effect only when you accept them. A contradicted result is as
+useful as a confirmed one, because it rules out an approach and narrows the next
+hypothesis. Findings and failed attempts collect in `memory/`, and every shared report
+restates the end goal and ends with a re-evaluation against it. Only you change the end
+goal, and each change is logged in `docs/plan/README.md`.
+
+<p align="center">
+  <img src="docs/assets/hypothesis-map.png" width="100%"
+       alt="An illustrated project. Hypothesis H1 is confirmed, H2 is contradicted and ends in a dead end, a revised H2 is confirmed, and H3 is open on the way to the end goal. An exploratory finding branches off and leads to a proposed step. A chart below shows the distance to the goal falling after each accepted record.">
+</p>
+
 ## Audience
 
 Graduate students and scientists who write research code with Claude Code, alone or in a

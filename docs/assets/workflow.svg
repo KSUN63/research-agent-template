@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 740" width="960" height="740" role="img" aria-labelledby="title desc">
+  <title id="title">The research workflow of a generated project</title>
+  <desc id="desc">Every step states its expectation before the work and is judged against it afterwards. The user approves the expectation and accepts the analysis. Across steps, each accepted record either moves the evidence toward the end goal or revises the hypothesis.</desc>
+  <style>
+    svg { --bg:#fbfaf7; --ink:#1f2328; --muted:#59636e; --line:#d0d7de; --track:#e4e7eb;
+          --agent-fill:#eaf1fd; --agent-stroke:#3b6fd8; --you-fill:#fff1e2; --you-stroke:#d9822b;
+          --goal:#0f766e; --goal-fill:#e6f4f2;
+          --ok:#1a7f37; --ok-fill:#dafbe1; --bad:#cf222e; --bad-fill:#ffebe9;
+          --und:#9a6700; --und-fill:#fff8c5; --open:#59636e; --open-fill:#eef1f4; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --ink:#e6edf3; --muted:#9198a1; --line:#30363d; --track:#262c36;
+            --agent-fill:#12213b; --agent-stroke:#6ea8fe; --you-fill:#33210f; --you-stroke:#f0a35e;
+            --goal:#2dd4bf; --goal-fill:#0c2a28;
+            --ok:#3fb950; --ok-fill:#12261a; --bad:#f85149; --bad-fill:#2d1517;
+            --und:#d29922; --und-fill:#2b2111; --open:#9198a1; --open-fill:#1b2129; }
+    }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .bg { fill: var(--bg); }
+    .label { font-size: 11px; font-weight: 700; letter-spacing: 1.4px; fill: var(--goal); }
+    .h { font-size: 16px; font-weight: 650; }
+    .t { font-size: 14.5px; font-weight: 650; }
+    .b { font-size: 12px; }
+    .s { font-size: 11px; fill: var(--muted); }
+    .tag { font-size: 10.5px; fill: var(--muted); }
+    .agent { fill: var(--agent-fill); stroke: var(--agent-stroke); stroke-width: 1.5; }
+    .you { fill: var(--you-fill); stroke: var(--you-stroke); stroke-width: 1.5; }
+    .goalbox { fill: var(--goal-fill); stroke: var(--goal); stroke-width: 1.5; }
+    .card { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+    .card-open { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; }
+    .head { fill: var(--muted); }
+    .divider { stroke: var(--line); stroke-width: 1; }
+    .track { stroke: var(--track); stroke-width: 8; stroke-linecap: round; }
+    .needle { stroke: var(--goal); stroke-width: 8; stroke-linecap: round; }
+    .dot { fill: var(--goal); stroke: var(--bg); stroke-width: 3; }
+    .dot-open { fill: var(--bg); stroke: var(--goal); stroke-width: 2; stroke-dasharray: 3 2; }
+    .flag { fill: var(--goal); }
+    .pole { stroke: var(--ink); stroke-width: 2; }
+    .next { fill: var(--goal); font-size: 11px; font-weight: 600; }
+    .ok rect { fill: var(--ok-fill); } .ok text { fill: var(--ok); }
+    .bad rect { fill: var(--bad-fill); } .bad text { fill: var(--bad); }
+    .und rect { fill: var(--und-fill); } .und text { fill: var(--und); }
+    .open rect { fill: var(--open-fill); } .open text { fill: var(--open); }
+    .chip text { font-size: 10px; font-weight: 650; text-anchor: middle; }
+    .memory { fill: var(--open-fill); }
+  </style>
+  <defs>
+    <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="head"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="960" height="740" rx="18"/>
+
+  <!-- The end goal -->
+  <rect class="goalbox" x="24" y="24" width="912" height="64" rx="12"/>
+  <text class="label" x="44" y="49">END GOAL</text>
+  <text class="b" x="44" y="71">One sentence in <tspan class="mono">CLAUDE.md</tspan> that a result could show to be false. Every step and every report is judged against it.</text>
+  <text class="s" x="916" y="49" text-anchor="end">Only you change it, and each change is logged.</text>
+
+  <!-- Section A: one step -->
+  <text class="label" x="40" y="116">ONE STEP</text>
+  <text class="h" x="40" y="137">The expectation is written and approved before the work, and the result is judged against it.</text>
+
+  <!-- Top row: left to right -->
+  <rect class="agent" x="40" y="152" width="196" height="86" rx="10"/>
+  <text class="t" x="56" y="176">1 · Register</text>
+  <text class="b" x="56" y="196">expectation, assumptions,</text>
+  <text class="b" x="56" y="212">what each outcome means</text>
+  <text class="tag mono" x="56" y="229">/register-step</text>
+
+  <rect class="you" x="268" y="152" width="196" height="86" rx="10"/>
+  <text class="t" x="284" y="176">2 · Approve</text>
+  <text class="b" x="284" y="196">you lock the registration</text>
+  <text class="b" x="284" y="212">before any work starts</text>
+  <text class="tag mono" x="284" y="229">step_record.py approve</text>
+
+  <rect class="agent" x="496" y="152" width="196" height="86" rx="10"/>
+  <text class="t" x="512" y="176">3 · Work</text>
+  <text class="b" x="512" y="196">tests, independent review,</text>
+  <text class="b" x="512" y="212">gap analysis</text>
+  <text class="tag mono" x="512" y="229">/work</text>
+
+  <rect class="agent" x="724" y="152" width="196" height="86" rx="10"/>
+  <text class="t" x="740" y="176">4 · Result</text>
+  <text class="b" x="740" y="196">what was observed,</text>
+  <text class="b" x="740" y="212">with its evidence</text>
+  <text class="tag mono" x="740" y="229">/reevaluate</text>
+
+  <path class="arrow" d="M236 195 H266" marker-end="url(#arrowhead)"/>
+  <path class="arrow" d="M464 195 H494" marker-end="url(#arrowhead)"/>
+  <path class="arrow" d="M692 195 H722" marker-end="url(#arrowhead)"/>
+  <path class="arrow" d="M822 238 V298" marker-end="url(#arrowhead)"/>
+
+  <!-- Bottom row: right to left -->
+  <rect class="agent" x="704" y="300" width="216" height="86" rx="10"/>
+  <text class="t" x="716" y="324">5 · Analysis</text>
+  <g class="chip ok"><rect x="716" y="334" width="58" height="18" rx="9"/><text x="745" y="347">confirmed</text></g>
+  <g class="chip bad"><rect x="778" y="334" width="72" height="18" rx="9"/><text x="814" y="347">contradicted</text></g>
+  <g class="chip und"><rect x="854" y="334" width="58" height="18" rx="9"/><text x="883" y="347">undecided</text></g>
+  <text class="b" x="716" y="372">each assumption: held or not</text>
+
+  <rect class="agent" x="476" y="300" width="200" height="86" rx="10"/>
+  <text class="t" x="492" y="324">6 · Proposed steps</text>
+  <text class="b" x="492" y="344">what changes in the plan,</text>
+  <text class="b" x="492" y="360">written as proposals</text>
+  <text class="tag mono" x="492" y="377">docs/plan/PLAN.md</text>
+
+  <rect class="you" x="268" y="300" width="180" height="86" rx="10"/>
+  <text class="t" x="284" y="324">7 · Accept</text>
+  <text class="b" x="284" y="344">you close the record;</text>
+  <text class="b" x="284" y="360">only you change the plan</text>
+  <text class="tag mono" x="284" y="377">step_record.py accept</text>
+
+  <path class="arrow" d="M704 343 H678" marker-end="url(#arrowhead)"/>
+  <path class="arrow" d="M476 343 H450" marker-end="url(#arrowhead)"/>
+  <path class="arrow" d="M268 343 H150 Q138 343 138 331 V240" marker-end="url(#arrowhead)"/>
+  <text class="next" x="150" y="300">next step</text>
+
+  <text class="s" x="480" y="266" text-anchor="middle">Each step has one record, <tspan class="mono">docs/plan/steps/NN.md</tspan>.</text>
+  <text class="s" x="480" y="282" text-anchor="middle">Its registration is never edited after the approval.</text>
+
+  <!-- Legend -->
+  <rect class="agent" x="40" y="403" width="14" height="14" rx="3"/>
+  <text class="s" x="62" y="414">The agent writes</text>
+  <rect class="you" x="172" y="403" width="14" height="14" rx="3"/>
+  <text class="s" x="194" y="414">You decide</text>
+  <text class="s" x="920" y="414" text-anchor="end">Every shared report starts from the end goal and ends with a re-evaluation against it.</text>
+
+  <line class="divider" x1="24" y1="434" x2="936" y2="434"/>
+
+  <!-- Section B: across steps -->
+  <text class="label" x="40" y="462">ACROSS STEPS</text>
+  <text class="h" x="40" y="483">Each accepted record moves the evidence toward the goal or revises the hypothesis.</text>
+
+  <rect class="card" x="40" y="500" width="176" height="100" rx="10"/>
+  <text class="s" x="54" y="521">Step 1</text>
+  <g class="chip ok"><rect x="144" y="508" width="58" height="18" rx="9"/><text x="173" y="521">confirmed</text></g>
+  <text class="t" x="54" y="545">H1</text>
+  <text class="b" x="54" y="563">The baseline matches the</text>
+  <text class="b" x="54" y="578">published number.</text>
+  <text class="next" x="54" y="594">→ the plan holds</text>
+
+  <rect class="card" x="240" y="500" width="176" height="100" rx="10"/>
+  <text class="s" x="254" y="521">Step 2</text>
+  <g class="chip bad"><rect x="330" y="508" width="72" height="18" rx="9"/><text x="366" y="521">contradicted</text></g>
+  <text class="t" x="254" y="545">H2</text>
+  <text class="b" x="254" y="563">Method A beats the</text>
+  <text class="b" x="254" y="578">baseline everywhere.</text>
+  <text class="next" x="254" y="594">→ hypothesis revised</text>
+
+  <rect class="card" x="440" y="500" width="176" height="100" rx="10"/>
+  <text class="s" x="454" y="521">Step 3</text>
+  <g class="chip ok"><rect x="544" y="508" width="58" height="18" rx="9"/><text x="573" y="521">confirmed</text></g>
+  <text class="t" x="454" y="545">H2, revised</text>
+  <text class="b" x="454" y="563">A beats the baseline on</text>
+  <text class="b" x="454" y="578">small systems only.</text>
+  <text class="next" x="454" y="594">→ new step proposed</text>
+
+  <rect class="card-open" x="640" y="500" width="176" height="100" rx="10"/>
+  <text class="s" x="654" y="521">Step 4</text>
+  <g class="chip open"><rect x="752" y="508" width="50" height="18" rx="9"/><text x="777" y="521">open</text></g>
+  <text class="t" x="654" y="545">H3</text>
+  <text class="b" x="654" y="563">Registered and approved;</text>
+  <text class="b" x="654" y="578">the work comes next.</text>
+  <text class="s" x="654" y="594">→ in progress</text>
+
+  <path class="arrow" d="M216 550 H238" marker-end="url(#arrowhead)"/>
+  <path class="arrow" d="M416 550 H438" marker-end="url(#arrowhead)"/>
+  <path class="arrow" d="M616 550 H638" marker-end="url(#arrowhead)"/>
+  <path class="arrow" d="M816 550 H838" marker-end="url(#arrowhead)"/>
+
+  <!-- The goal flag -->
+  <line class="pole" x1="856" y1="504" x2="856" y2="600"/>
+  <path class="flag" d="M856 504 L914 518 L856 532 z"/>
+  <text class="t" x="866" y="558">End goal</text>
+  <text class="s" x="866" y="576">logged when</text>
+  <text class="s" x="866" y="591">you change it</text>
+
+  <!-- The needle -->
+  <line class="track" x1="44" y1="630" x2="912" y2="630"/>
+  <line class="needle" x1="44" y1="630" x2="528" y2="630"/>
+  <circle class="dot" cx="128" cy="630" r="8"/>
+  <circle class="dot" cx="328" cy="630" r="8"/>
+  <circle class="dot" cx="528" cy="630" r="8"/>
+  <circle class="dot-open" cx="728" cy="630" r="7"/>
+  <text class="s" x="40" y="660">The needle shows how close the evidence is to the end goal. A contradicted result also moves it,</text>
+  <text class="s" x="40" y="676">because it rules out an approach and narrows the next hypothesis.</text>
+
+  <!-- Memory -->
+  <rect class="memory" x="40" y="694" width="880" height="30" rx="8"/>
+  <text class="b" x="56" y="714"><tspan class="mono">memory/PROJECT.md</tspan> and <tspan class="mono">memory/attempts.jsonl</tspan> keep every finding and every failed attempt, so the next session starts from them.</text>
+</svg>
