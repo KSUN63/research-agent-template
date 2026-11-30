@@ -53,14 +53,16 @@ A step is closed when, in this order:
 2. it has had an independent review (4.4);
 3. its gap analysis (4.5) is written, including what was specified, implemented, tested and
    run, and the difference between them;
-4. it is committed on its own branch — **only the files this step created or changed, by
+4. its step record holds the result, the analysis and the consequence for the plan, and a
+   person accepted it (5.8);
+5. it is committed on its own branch — **only the files this step created or changed, by
    explicit path, never `git add -A`, and never anyone else's uncommitted work** — as one
    pull request per step (3.4);
-5. the plan files are updated in the same commit (tick the row, record the branch);
-6. `memory/attempts.jsonl` has an entry for the step, and one for each approach that was
-   abandoned inside it (6.1);
-7. its step record holds the result, the analysis and the consequence for the plan, and a
-   person accepted it (5.8).
+6. the plan files, the step record and `memory/PROJECT.md` are updated in the same commit
+   (tick the row, record the branch);
+7. `memory/attempts.jsonl` has an entry for the step, and one for each approach that was
+   abandoned inside it (6.1). The entry is written before item 4, because the step record
+   cites it.
 
 The PR description states what changed, why, how it was tested, and — as prominently — what
 it does **not** do or has not yet been run.
@@ -81,7 +83,8 @@ and state so; never improvise credentials.
   status, owner, branch, PR and what blocks it. Every agent reads it first and edits only its
   own row. The things only the user can decide live in it under **Open decisions**, so they
   are asked once and not rediscovered.
-- **The local plan** — one file per chunk, in that chunk's folder, for this agent only. A
+- **The local plan** — one file per chunk, `docs/plan/local/<plan row>-<short-name>.md`,
+  for this agent only. A
   chunk is a sequence of steps that share one local plan. The plan is
   written as an ordered checklist: goal, done-when, steps in the order they will be done,
   what is explicitly out of scope, and how to resume. It never contradicts the global plan;
@@ -138,7 +141,8 @@ Three properties hold:
   step.
 - **The plan changes after the analysis, and only then.** The agent writes its proposals
   under **Proposed steps** in the global plan. The next step is registered after a person
-  accepted the record. A change of the plan rows is a planning session (5.0).
+  accepted the record. A change of the plan rows is a planning session (5.0); the agent of a
+  step changes only the status and the branch of its own row.
 
 The trivial tier (3.2) needs no record. The lines `Status`, `Approved by`, `Registered` and
 `Plan reviewed by` of a record are set by a person, through the tool.

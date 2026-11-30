@@ -10,11 +10,20 @@ and one line of reason.
 
 ## Entries
 
-| Id | Claim | Source (DOI or URL) | Opened | Reported numbers, with conditions | Implementation and licence | Decision | Used by plan row |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+| Id | Claim | Source (DOI or URL) | Opened | Confirmed by | Reported numbers, with conditions | Implementation and licence | Decision | Used by plan row |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
-`Opened` is one of: full text, abstract only, repository, `not-verified`.
+`Opened` is one of: full text, abstract only, summary of the page, repository, not opened.
+`Confirmed by` is one of: lead (the planning session opened the source), scout only,
+`not-verified` (nobody opened it).
 `Decision` is one of: reuse, reproduce, background, withdrawn.
+
+## Other sources found
+
+Sources that the scouts reported and that no plan row uses. One line each.
+
+| Source (DOI or URL) | What it is about |
+| --- | --- |
 
 ## Searched
 

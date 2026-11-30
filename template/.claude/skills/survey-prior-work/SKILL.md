@@ -2,7 +2,7 @@
 name: survey-prior-work
 description: During planning, dispatch subagents to search the published literature and public code before a method is implemented or compared, and write what they find to docs/plan/prior-work.md in a fixed format. Use in /plan-project whenever the plan implements a method, compares methods, or reports a number against a baseline, and whenever the user asks whether something has been done before.
 argument-hint: "[method or comparison]"
-allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task, Agent, WebSearch, WebFetch
 ---
 
 # Survey prior work
@@ -31,6 +31,11 @@ comparison that it would make. For each, write one question that a search can an
 
 Skip a question that an entry in `prior-work.md` already answers, and say so.
 
+Group the questions before dispatching. Methods that one search covers together, such as a
+method and its direct variant, are one question. Three to five questions are the normal size
+of a survey; with more than that, state the grouping to the user before the scouts start,
+because each question costs two scouts.
+
 ## 2. Dispatch the scouts, in parallel
 
 Use the `literature-scout` agent. For each question dispatch at least two scouts with
@@ -42,23 +47,35 @@ different angles, in one message so that they run at the same time:
 | The numbers | Reported results, benchmarks, data sets, and the conditions of each number |
 | The failures | Reported limits, negative results, and comparisons in which the method lost |
 
-Give each scout the question, its angle and the end goal. **Do not give a scout the result
-that the user hopes for**, and do not give one scout the findings of another (4.4).
+Give each scout the question, its angle, and a neutral description of the project: the
+methods, the comparison and the kind of data. **Do not give a scout the end goal sentence or
+any other statement of the result that the user hopes for**, because a goal such as "method
+A is 100 times better" is that result. Do not give one scout the findings of another (4.4).
 
 When the session has no web access, do not answer from memory. Write the questions to
 `prior-work.md` under **Not searched**, tell the user, and ask for the background papers.
 
 ## 3. Check what the plan will depend on
 
-A scout reports what it read. Before an entry carries a plan row, open its source and
-confirm the claim and the number. An entry that was not opened is `not-verified`, and a plan
-row that depends on it says so.
+A scout reports what it read, and a scout may have read a summary of a page and not the
+page. Before an entry carries a plan row, open its source yourself and confirm the claim and
+the number. The column **Confirmed by** records the difference: `lead` when this session
+opened the source, `scout only` when it did not, and `not-verified` when nobody opened it. A
+plan row that depends on an entry that is not `lead` says so.
 
 ## 4. Write `docs/plan/prior-work.md`
 
-Add one row per source to the table, with the next free id (`P1`, `P2`, …). Keep the format
-of the file. Add every search query to **Searched**, including the queries that found
-nothing, because "no prior work" means nothing without the list of what was searched.
+Add one row per source to the table **Entries**, with the next free id (`P1`, `P2`, …). Keep
+the format of the file.
+
+- Several scouts report the same source. Merge their reports into one row.
+- Where two reports of one source disagree on a number, write both numbers into the row and
+  mark it `not-verified` until this session has opened the source.
+- A source that no plan row will use does not get an entry. It gets one line in the table
+  **Other sources found**, so that a later survey does not search for it again.
+
+Add every search query to **Searched**, including the queries that found nothing, because
+"no prior work" means nothing without the list of what was searched.
 
 Then state, for each method and each comparison:
 

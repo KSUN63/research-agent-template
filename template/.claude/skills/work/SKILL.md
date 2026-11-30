@@ -27,8 +27,9 @@ grep -m1 '^Status:' docs/plan/PLAN.md
 ## 2. Read before building
 
 - The global plan `docs/plan/PLAN.md`. Edit only the row of this step.
-- The local plan of the chunk; create it when it is absent: goal, done-when, ordered steps,
-  what is out of scope, how to resume.
+- The local plan of the chunk, `docs/plan/local/<plan row>-<short-name>.md`; create it when
+  it is absent: goal, done-when, ordered steps, what is out of scope, how to resume. A chunk
+  is one step unless the global plan groups several.
 - `/recall-attempts` for this step. Cite the ids in the local plan.
 - `memory/PROJECT.md` for what the project has established, the entries of
   `docs/plan/prior-work.md` that the plan row cites, and `.local/notes.md` for what is known
@@ -47,18 +48,24 @@ true. Otherwise prepare the script and give the user the command.
 
 ## 4. Register the step, and wait for the approval (5.8)
 
-For the standard and load-bearing tiers, run `/register-step`. It writes the step record in
+For the standard and load-bearing tiers, run `/plan-feature` first, because the registration
+states what will be built and the inventory decides that. The answers that the global plan
+already holds are not asked again. Then run `/register-step`. It writes the step record in
 `docs/plan/steps/`: the investigation, the assumptions, the expected outcome, and what each
 outcome will mean. Then the turn ends, and the user approves the record. The step gate
 denies an edit under `src/` until then. No run and no job submission starts before the
-approval either.
+approval either. When the record is approved, set the Status cell of the plan row to
+`in progress`; `/ship-slice` sets it to `closed`.
+
+Run a skill through the Skill tool where the session has it. Otherwise read its `SKILL.md`
+and follow it, and say so in the handoff.
 
 ## 5. Run the step to closure
 
 | Tier | Stages |
 | --- | --- |
 | Trivial | Edit, lint, commit on a branch. |
-| Standard | `/plan-feature` → `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/reevaluate` → the user accepts → `/ship-slice` |
+| Standard | `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/reevaluate` → the user accepts → `/ship-slice` |
 | Load-bearing | The Standard stages, a second review from a different angle, a run against real inputs, and approval of the pull request by a person. |
 
 **Do not start the next step until the current one is closed.** Work in parallel only inside

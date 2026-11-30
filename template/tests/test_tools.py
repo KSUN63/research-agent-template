@@ -268,7 +268,7 @@ def test_environment_check_refuses_a_path_that_does_not_exist(repo: Path) -> Non
 
 FILLED = {
     "### Investigation\n\nTODO": "### Investigation\n\nRun the scorer on 12 systems.",
-    "### Assumptions\n\nTODO": "### Assumptions\n\nA1. The reference values are in kcal/mol.",
+    "### Assumptions\n\nTODO": "### Assumptions\n\nA1. The frozen values are still `TODO`.",
     "### Expected outcome\n\nTODO": "### Expected outcome\n\nAt least 10 of 12 within 0.5.",
     "| TODO | TODO |": "| The scorer is usable | Row 4 starts |",
 }

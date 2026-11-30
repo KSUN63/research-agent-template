@@ -96,7 +96,7 @@ expensive has a check. CI is the authority; the other layers report a failure so
 | Layer | Check | Effect |
 | --- | --- | --- |
 | Claude Code | `SessionStart` | States the phase, the end goal, unpinned frozen values, uncommitted `src/` files, and the recent attempts that did not work. |
-| Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
+| Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. A shell command whose text names the folder, a heredoc included, passes only when it is a plain reader (`ls`, `cat`, `grep`, `git diff`, …); the Read tool always passes, and a script that must name the folder is written with the Write tool. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
 | Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit under `src/` until setup and planning are complete, and then until a person approved the step record of the step in work. A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. |
 | Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, a change to the four lines that a person sets, and the commands `step_record.py approve` and `accept`. Blocks on input that it cannot read. |
 | Claude Code | `PostToolUse` → `lint_after_edit.py` | Lints and format-checks an edited file; reports when no ruff was found. |
@@ -108,7 +108,8 @@ expensive has a check. CI is the authority; the other layers report a failure so
 
 Not enforced, and therefore dependent on the author and the reviewer: that an attempt entry
 exists and is true, that a review record reflects a real review, that the submitted job
-script was copied beside its output, and that the person who approved a step record read it.
+script was copied beside its output, that the person who approved a step record read it, and
+that the approval came from a person and not from another agent session.
 A registration that is changed before its first commit, by a route that the hook does not
 see, is caught only by the hash in the record.
 

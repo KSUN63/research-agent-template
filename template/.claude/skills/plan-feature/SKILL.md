@@ -10,9 +10,10 @@ You are in Phase A. **Do not write implementation code during this skill.**
 
 ## 1. Ask, in one message, then wait
 
-Send every blocking question at once. Do not explore first and ask afterwards — an hour of
-exploring produces a half-inferred layout and a guess, and the guess is nearly always
-"this does not exist yet."
+First read what is cheap to read: the plan, the machine record, the prior attempts and the
+entrypoints (`CLAUDE.md` A1). Then send every blocking question at once. Do not explore for
+long and ask afterwards — an hour of exploring produces a half-inferred layout and a guess,
+and the guess is nearly always "this does not exist yet."
 
 Cover:
 
@@ -55,4 +56,6 @@ so now. That is a finding, not a failure, and it is far cheaper now than after t
 
 ## Done when
 
-The build list is confirmed by a human. Not before.
+The build list is confirmed by a human. Not before. Inside `/work`, when the global plan
+already answers the questions, the build list goes into the local plan, and the user
+confirms it by approving the step record that `/register-step` writes next.

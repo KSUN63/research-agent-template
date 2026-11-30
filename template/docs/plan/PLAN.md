@@ -6,6 +6,20 @@ Approved by: —
 <!-- The user changes the two lines above to `Status: approved` and their name and date.
      Until then the phase gate denies edits under src/. `/plan-project` writes this file. -->
 
+## End goal and its test
+
+Which steps, once closed, make the end goal in `CLAUDE.md` true or false, and by which
+observation. `/plan-project` writes this.
+
+`not-verified`
+
+## Inventory
+
+What exists and is reusable, what exists and needs a change, and what must be written.
+
+| Component | Status | Where / what changes |
+| --- | --- | --- |
+
 ## Steps
 
 One row per step. A step is one sentence with a done-condition that is a command and its

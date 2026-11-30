@@ -26,6 +26,10 @@ is `not-verified`.
 
 No "because" in this section. The reason belongs in the analysis.
 
+An observation that a reviewer or another agent made, and that the author did not
+reproduce, is a result too. Record it with who observed it and how, so that a reader does
+not take it for the author's own run.
+
 When an approach inside the step was abandoned, add a dated entry here for that approach and
 continue the step. The registration is the same for every approach of the step.
 
@@ -89,6 +93,10 @@ the repository onto another machine?
   this GPU type, the behaviour of a partition, a module that must be loaded first.
 
 `memory/PROJECT.md` holds no partition, no account, no host name and no absolute path.
+
+Some lessons are of neither kind: how a hook, a skill or a check of this repository behaved.
+Such a lesson is a trap in the local plan and in the handoff (5.5). When it is a defect of
+the check, it is also a proposed step.
 
 ## 5. Stop and present
 

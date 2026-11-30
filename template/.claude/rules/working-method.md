@@ -54,7 +54,11 @@ is found:
 A domain rule file in `.claude/rules/`, when the project has one, adds the cases of its
 field. `tests/battery.py` holds the file cases as data.
 
-For every case there are exactly **two** acceptable behaviours: **raise with a clear
+Three cases of the list are valid inputs: a single record, the smallest possible valid
+case, and the very large case. A method that supports them returns the correct result, and
+the test states the expected value, checked by hand or from a cited source.
+
+For every other case there are exactly **two** acceptable behaviours: **raise with a clear
 reason**, or **abstain with a recorded reason**. Returning a plausible number is a failure,
 and it is the specific failure the battery exists to catch — a number that looks exactly
 like a good number is the most expensive defect a project produces, because nothing
