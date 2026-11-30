@@ -1,0 +1,5 @@
+negative control: 9 failure(s) found, expected 9 -> ["report.md lacks ['## Assumptions', '## Next steps']", 'report.md lacks the end goal line', 'report.md lacks the re-evaluation in Next steps', 'report.md lacks the exploratory label', 'writing-style.md lacks section 7', 'writing-style.md does not refer to docs/templates/report.md', 'writing-style.md lacks the exploratory label', 'docs/plan/README.md lacks the section Changes to the end goal', 'CLAUDE.md does not refer to the goal-change log']
+computational-chemistry: pass
+machine-learning: pass
+general: pass
+0 failure(s) in the negative control and 3 domains.

@@ -8,7 +8,9 @@ Working agreement for agents in this repository. Read fully before acting.
 
 If that sentence could not be false, it is a slogan, not a goal — fix it before writing
 code, because every later decision about what to measure anchors to it. Changing it is a
-decision, not an edit: record why in `docs/plan/README.md`.
+decision, not an edit. Only the user changes it. One commit changes the sentence in
+`CLAUDE.md`, `README.md` and `docs/plan/README.md`, and adds a row under **Changes to the
+end goal** in `docs/plan/README.md`. No check enforces that the three copies agree.
 
 ---
 
@@ -24,7 +26,7 @@ The rules live in `.claude/rules/` and load alongside this file.
 | `working-method.md` | **Rule 4.** Uniform input and output shape, worked instances, the adversarial battery, independent review, gap analysis, and "a check that cannot fail is not a check". |
 | `sequencing.md` | **Rule 5.** Three phases in three sessions, one step at a time, CI first, how a step is closed, two plans, the handoff, the step record (the expectation before the work, the analysis after it), and the search of prior work during planning. |
 | `memory-and-data.md` | **Rule 6.** The record of past attempts, honest entries, data outside git, the machine record, what a reproducible result records, and the two memories: the project summary and the machine notes. |
-| `writing-style.md` | Everything that a user or a developer reads. Not code. |
+| `writing-style.md` | Everything that a user or a developer reads. Not code. Section 7: a shared report is in plain English and follows `docs/templates/report.md` (summary, assumptions, findings, next steps). |
 {% if domain != 'general' -%}
 | `domain-{{ domain }}.md` | **Domain rules.** What a contract states in this field, the additional battery cases, what is never guessed, and what a result also records. |
 {% endif -%}
