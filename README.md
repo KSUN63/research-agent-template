@@ -85,7 +85,7 @@ generated project, and holds the recorded output.
 
 | Item | State |
 | --- | --- |
-| Generated projects pass lint, types, registry checks, pre-commit and their tests | verified on Linux arm64, Python 3.11 to 3.13, Copier 9.19 |
+| Generated projects pass lint, types, registry checks, pre-commit and their tests | verified on Linux arm64 and macOS arm64, Python 3.11 to 3.13, Copier 9.19 |
 | Invalid answers are refused; `copier update` applies a change | verified |
 | Step records: the tool, the guard, the gate on `src/` and the gate at the end of a turn | verified as subprocesses: `template/tests/` and the 28 decisions of `diagnostics/step-records/output.txt`, on macOS arm64 |
 | `/plan-project` with `/survey-prior-work` and the `literature-scout` agent | ran once in a live planning session on 2026-11-29: six scouts, 26 entries, a plan of 5 steps. `diagnostics/skills-trial/` holds the report and the 16 problems it found; 12 led to edits, and the edited skills have not run again. |
@@ -94,7 +94,7 @@ generated project, and holds the recorded output.
 | Hooks and skills inside a Claude Code session | `not-verified`: the hooks are tested as subprocesses only |
 | One real project through setup, planning and one step | `not-verified` |
 | Use by a second person from this README alone | `not-verified` |
-| macOS | `not-verified` |
+| macOS | `tests/test_generate.py` passes on macOS 27.2 arm64. The hooks and skills inside a Claude Code session are `not-verified` there, as on Linux. |
 | Windows | untested, not supported |
 
 ## Licence
