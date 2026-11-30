@@ -40,6 +40,18 @@
         ]
       },
       {
+        "matcher": "Write|Edit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_step_record.py"],
+            "statusMessage": "Checking the step record…",
+            "timeout": 15
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit",
         "hooks": [
           {
@@ -75,6 +87,13 @@
             "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/stop_gate.py"],
             "statusMessage": "Checking definition of done…",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/reevaluate_gate.py"],
+            "statusMessage": "Checking the step record…",
+            "timeout": 15
           }
         ]
       }

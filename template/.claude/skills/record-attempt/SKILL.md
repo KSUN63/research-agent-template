@@ -62,3 +62,9 @@ Stage `memory/attempts.jsonl` by path, in the commit of the step. When the code 
 attempt is discarded, commit the entry alone with the subject `memory: <summary>`.
 
 To correct an earlier entry, record a new one with `--supersedes <id>`. Never edit a line.
+
+## 6. Then re-evaluate
+
+An attempt entry states what happened. `/reevaluate` states what it means against the
+expectation that the step record locked before the work, and what changes in the plan. The
+Stop hook blocks once when an entry was added and the open step record holds no result.

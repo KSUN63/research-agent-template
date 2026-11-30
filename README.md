@@ -38,10 +38,13 @@ files without filling them in. Use `copier copy`.
 | --- | --- |
 | Six rules in `.claude/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data |
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
-| Eleven skills in `.claude/skills/` | `/onboard`, `/plan-project`, `/work`, and the stages of one step |
-| Hooks in `.claude/hooks/` | Phase gate, frozen-value guard, lint after edit, review record before a turn ends |
-| `tools/` | Attempts record, data manifest, large-file guard, frozen-value check, machine record |
+| Fourteen skills in `.claude/skills/` | `/onboard`, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it |
+| Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, review record and analysis before a turn ends |
+| `tools/` | Attempts record, step records, data manifest, large-file guard, frozen-value check, machine record |
+| `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, approved by the user before the work; then the result, the analysis and the proposed changes to the plan |
 | `memory/attempts.jsonl` | What was tried, what was observed, what was learned; failures included |
+| `memory/PROJECT.md` | The long-run summary of the project, kept apart from notes on one machine (`.local/notes.md`); a deliverable |
+| `docs/plan/prior-work.md` | What is already published or implemented, found by subagents during planning and cited by the plan rows |
 | `data/manifest.jsonl` | Size, SHA-256 and source of each data file; the files themselves stay out of git |
 | `contracts/` | A generated registry of what each endpoint takes, returns and does on failure |
 | CI and pre-commit | Every check also runs outside Claude Code |
@@ -51,8 +54,8 @@ files without filling them in. Use `copier copy`.
 | Session | Skill | Result |
 | --- | --- | --- |
 | Setup | `/onboard` | `.local/environment.json`: the machine, the scheduler, and the resources that the user allowed. Untracked. |
-| Planning | `/plan-project` | `docs/plan/PLAN.md`, which the user approves |
-| Implementation | `/work` | One step, one reviewed pull request |
+| Planning | `/plan-project` | `docs/plan/prior-work.md` from a literature search by subagents, and `docs/plan/PLAN.md`, which the user approves |
+| Implementation | `/work` | One step, one reviewed pull request. The user approves the expectation of the step before the work, and accepts its analysis after it. |
 
 ## Updating a project
 
@@ -73,12 +76,19 @@ versions, runs each project's own checks, checks that invalid answers are refuse
 checks that `copier update` applies a change. A change to `template/` or `copier.yml` is not
 finished until it passes.
 
+A new feature is tried in `diagnostics/<feature>/` before it is merged into `template/`, and
+the folder stays so that the run can be repeated. `diagnostics/step-records/` walks one step
+through registration, approval, a contradicted result, analysis and acceptance in a
+generated project, and holds the recorded output.
+
 ## Status
 
 | Item | State |
 | --- | --- |
 | Generated projects pass lint, types, registry checks, pre-commit and their tests | verified on Linux arm64, Python 3.11 to 3.13, Copier 9.19 |
 | Invalid answers are refused; `copier update` applies a change | verified |
+| Step records: the tool, the guard, the gate on `src/` and the gate at the end of a turn | verified as subprocesses: `template/tests/` and the 28 decisions of `diagnostics/step-records/output.txt`, on macOS arm64 |
+| The skills `/register-step`, `/reevaluate` and `/survey-prior-work`, and the `literature-scout` agent | `not-verified`: written, never run in a Claude Code session |
 | Workflows on GitHub Actions | verified for Template CI on 2026-11-29: [green on `main`](https://github.com/KSUN63/research-agent-template/actions/runs/46181683243) at v0.7.0, and [red on a deliberately failing test](https://github.com/KSUN63/research-agent-template/actions/runs/46351377418) in the generation step. The workflow of a generated project has not run on GitHub. |
 | Hooks and skills inside a Claude Code session | `not-verified`: the hooks are tested as subprocesses only |
 | One real project through setup, planning and one step | `not-verified` |

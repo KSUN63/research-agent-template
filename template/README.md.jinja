@@ -65,6 +65,9 @@ and prepares one pull request. You review and merge.
 | From which input files? | `data/manifest.jsonl`, with a SHA-256 per file |
 | In which Python environment? | `uv.lock` |
 | What was tried before, and what failed? | `memory/attempts.jsonl` |
+| What has the project established so far? | `memory/PROJECT.md` |
+| What was already published before the work started? | `docs/plan/prior-work.md` |
+| What did a step expect before it ran, and what did the result mean? | `docs/plan/steps/` |
 | What is specified, implemented, tested, and run? | `docs/plan/gaps-<date>.md` |
 
 ## Layout
@@ -73,16 +76,17 @@ and prepares one pull request. You review and merge.
 | --- | --- | --- |
 | `CLAUDE.md`, `.claude/rules/` | yes | How work is done here: six rules. |
 | `.claude/skills/` | yes | The procedures: `/onboard`, `/plan-project`, `/work`, and the stages of a step. |
-| `docs/plan/` | yes | The plan, the decisions, the frozen values. |
+| `docs/plan/` | yes | The plan, the step records, the decisions, the frozen values. |
 | `src/{{ package_name }}/` | yes | Implementation. One module per endpoint. |
 | `contracts/` | yes | The generated registry of endpoint contracts, and its checks. |
 | `tests/` | yes | Tests and small fixtures. |
-| `tools/` | yes | Standalone checks: attempts record, data manifest, large files, frozen values, machine record. |
+| `tools/` | yes | Standalone checks: attempts record, step records, data manifest, large files, frozen values, machine record. |
 | `memory/attempts.jsonl` | yes | What was tried, what was observed, what was learned. |
 | `data/manifest.jsonl` | yes | The list of data files, with hashes. |
 | `data/`, `tests/data_local/` | **no** | Data files and large test inputs. |
 | `runs/` | **no** | Run outputs and the ledger. |
-| `.local/` | **no** | This machine's scheduler, resources and paths. |
+| `memory/PROJECT.md` | yes | The summary of the project: findings, methods, what did not work, open questions. A deliverable. |
+| `.local/` | **no** | This machine's scheduler, resources and paths, and `notes.md` with what was learned about this machine. |
 
 ## Commands
 

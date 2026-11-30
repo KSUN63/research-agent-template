@@ -9,8 +9,8 @@ is tested. Rule 5 states the order of the work; this rule states its size.
   `CLAUDE.md`. A change with no row waits until the row exists.
 - Implement the smallest version that meets the done-condition of the step. An option, a
   parameter or an abstraction that no present caller uses is out of scope.
-- Search before writing: first `python3 tools/memory.py search`, then the repository, then
-  maintained packages.
+- Search before writing: first `python3 tools/memory.py search`, then
+  `docs/plan/prior-work.md` (5.9), then the repository, then maintained packages.
 - A problem found outside the step becomes a new row in the plan. It does not enter the
   current diff.
 - A time-boxed exploration is a **spike**. The result of a spike is an entry in
@@ -23,8 +23,8 @@ in the local plan and in the pull request. When two tiers seem to apply, choose 
 
 | Tier | Change | Required before merge |
 | --- | --- | --- |
-| **Trivial** | Comment, docstring, formatting, typo, a rename inside one file | Lint. No contract, no review record, no attempt entry. |
-| **Standard** | Behaviour of one module or one endpoint | Contract, tests (3.5), battery for an endpoint, one independent review, gap table, attempt entry, one pull request. |
+| **Trivial** | Comment, docstring, formatting, typo, a rename inside one file | Lint. No contract, no review record, no attempt entry, no step record. |
+| **Standard** | Behaviour of one module or one endpoint | An approved step record before the work (5.8). Contract, tests (3.5), battery for an endpoint, one independent review, gap table, attempt entry, the accepted analysis in the step record, one pull request. |
 | **Load-bearing** | A number that the end goal reports; a frozen value; the ledger schema; a check (CI, a hook, `selftest.py`, a tool in `tools/`) | Everything in Standard, a second review from a different angle (4.4), a run against real inputs before the word "working" is used, and approval of the pull request by a person. |
 
 A change is never placed in a lower tier to avoid a stage. A stage that does not apply is
@@ -106,8 +106,8 @@ A rule that only one tool enforces holds only for the users of that tool.
 
 | Layer | Applies to | Checks |
 | --- | --- | --- |
-| Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, lint after edit, review record before stop, denied `git add -A` |
-| pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint, format, large files, frozen diff, attempts record, registry |
+| Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, step record guard, the gate on `src/`, lint after edit, review record and analysis before stop, denied `git add -A` |
+| pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint, format, large files, frozen diff, attempts record, step records, registry |
 | CI, `.github/workflows/ci.yml` | Every pull request | All of the above, types, import boundaries, tests |
 
 CI is the authority. The two earlier layers exist to report a failure sooner.

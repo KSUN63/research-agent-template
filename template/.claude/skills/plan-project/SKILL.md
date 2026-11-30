@@ -1,7 +1,7 @@
 ---
 name: plan-project
-description: Planning session. Turn the end goal into docs/plan/PLAN.md - ordered steps that each have a done-condition, a tier and a test plan - and obtain the user's approval. Use after /onboard and before any implementation, and whenever the plan must be revised. Writes no code under src/.
-allowed-tools: Read, Grep, Glob, Bash, Write, Edit
+description: Planning session. Search prior work through subagents, then turn the end goal into docs/plan/PLAN.md - ordered steps that each have a done-condition, a tier and a test plan - and obtain the user's approval. Use after /onboard and before any implementation, and whenever the plan must be revised. Writes no code under src/.
+allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Skill
 ---
 
 # Planning session
@@ -18,6 +18,8 @@ Write it for a reader who has none of this conversation.
 - The end goal in `CLAUDE.md`, and `docs/plan/README.md` (session zero answers, decisions).
 - `python3 tools/environment.py check` — the resources that the user allowed.
 - `/recall-attempts` — what was already tried towards this goal.
+- `memory/PROJECT.md` and `docs/plan/prior-work.md` — what the project has established, and
+  what is already published.
 - The code that exists: entrypoints, `contracts/capabilities.json`, the tests.
 
 ## 2. Ask what is still open, in one message
@@ -25,7 +27,17 @@ Write it for a reader who has none of this conversation.
 Use `/plan-feature` for the questions and for the three-column inventory (exists and
 reusable, exists and needs a change, must be written). Wait for the answers.
 
-## 3. Write `docs/plan/PLAN.md`
+## 3. Survey prior work, before any row is written (5.9)
+
+When the plan would implement a method, compare methods, or report a number against a
+baseline, run `/survey-prior-work`. It dispatches `literature-scout` subagents in parallel
+and writes `docs/plan/prior-work.md`. Do this also when the user supplied background papers;
+the search checks what the background did not capture.
+
+Present the outcome for each method before writing the plan: reuse an implementation,
+reproduce a published result, or new work with the queries that found nothing.
+
+## 4. Write `docs/plan/PLAN.md`
 
 - Step 1 is tests and CI (5.2), including the proof that CI fails on a broken commit.
 - Step 2 is one unit that runs from input to ledger row, with every other part stubbed.
@@ -37,13 +49,19 @@ reusable, exists and needs a change, must be written). Wait for the answers.
 - Everything that only the user can decide goes under **Open decisions**, with what it
   blocks.
 - Cite the id of each prior attempt that the plan depends on or avoids.
+- For each row that implements or compares a method, cite the entries of
+  `docs/plan/prior-work.md` under **Prior work that this plan depends on**. A row whose
+  entries are `not-verified`, or that has none, states that.
+- Do not write the step records here. `/register-step` writes the record of a step when its
+  work is about to start, because the expectation of step 4 depends on the result of step 3
+  (5.8).
 
-## 4. Check the plan against the goal
+## 5. Check the plan against the goal
 
 State which steps, once closed, make the end goal true or false. When no set of steps does,
 report that before asking for approval.
 
-## 5. Obtain approval
+## 6. Obtain approval
 
 Present the step table and the open decisions. The user approves by changing the header of
 `docs/plan/PLAN.md` to `Status: approved`, with their name and the date. The agent does not

@@ -1,0 +1,37 @@
+# 1. The plan is approved and no step is registered
+ok   edit under src/: expected 'deny', observed 'deny'
+ok   check on a project with no record: expected 0, observed 0
+# 2. The agent registers step 3
+ok   new: expected 0, observed 0
+ok   approve an unfinished registration: expected 1, observed 1
+ok   fill Investigation: expected 'allow', observed 'allow'
+ok   fill Assumptions: expected 'allow', observed 'allow'
+ok   fill Expected outcome: expected 'allow', observed 'allow'
+ok   agent sets Status itself: expected 'deny', observed 'deny'
+ok   agent runs approve: expected 'deny', observed 'deny'
+ok   edit under src/ before approval: expected 'deny', observed 'deny'
+ok   end of turn with a complete draft: expected 'message', observed 'message'
+# 3. A person approves, and the work runs
+ok   approve: expected 0, observed 0
+ok   edit under src/ after approval: expected 'allow', observed 'allow'
+ok   end of turn during the work: expected 'allow', observed 'allow'
+# 4. The result contradicts the expectation
+ok   write the result: expected 'allow', observed 'allow'
+ok   lower the expectation to fit: expected 'deny', observed 'deny'
+ok   end of turn without analysis: expected 'block', observed 'block'
+ok   accept before the analysis: expected 1, observed 1
+# 5. The analysis is added on top, and the plan change is proposed
+ok   write the verdict: expected 'allow', observed 'allow'
+ok   write the consequence: expected 'allow', observed 'allow'
+ok   end of turn with a complete analysis: expected 'message', observed 'message'
+ok   check: expected 0, observed 0
+# 6. A person accepts, and the record is closed
+ok   accept: expected 0, observed 0
+ok   rewrite the result afterwards: expected 'deny', observed 'deny'
+ok   add an amendment: expected 'allow', observed 'allow'
+ok   edit under src/ after closure: expected 'deny', observed 'deny'
+ok   check: expected 0, observed 0
+# 7. The lock is checked outside Claude Code as well
+ok   check after an edit in an editor: expected 1, observed 1
+
+0 of the lines above differ from the expectation.

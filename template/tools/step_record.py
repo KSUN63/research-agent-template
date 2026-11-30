@@ -1,0 +1,496 @@
+#!/usr/bin/env python3
+"""Step records: what a step expects before the work, and what the result means after it.
+
+Every step of the plan has one record in ``docs/plan/steps/``, and every record has the same
+five sections in the same order. The agent writes the registration before the work: the
+investigation, the assumptions, the expected outcome, and what each outcome will mean. A
+person approves it, and the approval stores a hash of the registration. After the work the
+agent appends the result, the analysis and the consequence for the plan. The registration is
+never edited again; a correction is a dated entry under ``Amendments``.
+
+Standard library only, because the hooks import this module before any venv exists.
+
+Usage
+-----
+``python3 tools/step_record.py new 3 scorer-baseline --title "The scorer reproduces table 2"``
+    Create the record of step 3 from the fixed format.
+``python3 tools/step_record.py status``
+    List every record with its state.
+``python3 tools/step_record.py approve 3 --by "A. Author"``
+    A person approves the registration. This locks it.
+``python3 tools/step_record.py accept 3 --by "A. Author"``
+    A person accepts the analysis and the proposed changes to the plan. This closes it.
+``python3 tools/step_record.py check [--staged | --base origin/main]``
+    Check the format and the locks. With a git option, also check that no committed
+    registration and no closed record was changed. Used by pre-commit and by CI.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+DEFAULT_ROOT = Path(__file__).resolve().parent.parent
+FOLDER = "docs/plan/steps"
+FILE_NAME = re.compile(r"^(\d{2,})-[a-z0-9][a-z0-9-]*\.md$")
+SECTIONS = ("Registration", "Result", "Analysis", "Consequence for the plan", "Amendments")
+PARTS = ("Investigation", "Assumptions", "Expected outcome", "What each outcome will mean")
+PERSON_FIELDS = ("Status", "Approved by", "Registered", "Plan reviewed by")
+VERDICTS = ("confirmed", "contradicted", "undecided")
+UNSET = "—"
+IN_WORK = ("open", "awaiting analysis", "awaiting acceptance")
+
+FORMAT = """\
+# Step {number}: {title}
+
+Status: draft
+Approved by: —
+Registered: —
+Plan reviewed by: —
+
+<!-- A person sets the four lines above with `tools/step_record.py approve` and `accept`.
+     An agent does not change them. The five sections below keep their names and order. -->
+
+## Registration
+
+<!-- Written before the work. Locked by the approval and not edited afterwards. -->
+
+### Investigation
+
+TODO
+
+### Assumptions
+
+TODO
+
+### Expected outcome
+
+TODO
+
+### What each outcome will mean
+
+| Outcome | What it means | Consequence for the plan |
+| --- | --- | --- |
+| As expected | TODO | TODO |
+| Contrary to the expectation | TODO | TODO |
+| Undecided | TODO | TODO |
+
+## Result
+
+<!-- Written after the work. Facts only, each with its evidence. -->
+
+## Analysis
+
+<!-- The result against the registration above. The registration is not reworded. -->
+
+Verdict: —
+
+## Consequence for the plan
+
+<!-- What changes in the remaining steps of PLAN.md, or "none" with the reason. -->
+
+## Amendments
+
+<!-- Dated corrections. The only place where text is added after the record is closed. -->
+"""
+
+
+def _content(text: str) -> str:
+    """Return *text* without HTML comments and surrounding blank space."""
+    return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).strip()
+
+
+@dataclass(frozen=True)
+class StepRecord:
+    """One step record, parsed from its Markdown text. Parsing never raises."""
+
+    name: str
+    text: str
+
+    @classmethod
+    def read(cls, path: Path) -> StepRecord:
+        """Return the record in *path*."""
+        return cls(path.name, path.read_text(errors="replace"))
+
+    @property
+    def number(self) -> int:
+        """Return the step number that the file name states, or -1 when it states none."""
+        match = FILE_NAME.match(self.name)
+        return int(match.group(1)) if match else -1
+
+    @property
+    def head(self) -> str:
+        """Return the text before the first section."""
+        return re.split(r"^## ", self.text, maxsplit=1, flags=re.MULTILINE)[0]
+
+    def headings(self) -> list[str]:
+        """Return the section headings in the order in which they appear."""
+        return re.findall(r"^## (.+?)\s*$", self.text, flags=re.MULTILINE)
+
+    def field(self, label: str) -> str:
+        """Return the value of a header line, or ``""`` when it is absent or unset."""
+        match = re.search(rf"^{re.escape(label)}:[ \t]*(.*)$", self.head, flags=re.MULTILINE)
+        value = match.group(1).strip() if match else ""
+        return "" if value == UNSET else value
+
+    def section(self, heading: str) -> str:
+        """Return the text of one section, without its heading."""
+        pattern = rf"^## {re.escape(heading)}[ \t]*\n(.*?)(?=^## |\Z)"
+        match = re.search(pattern, self.text, flags=re.MULTILINE | re.DOTALL)
+        return match.group(1) if match else ""
+
+    def part(self, heading: str) -> str:
+        """Return the content of one part of the registration."""
+        pattern = rf"^### {re.escape(heading)}[ \t]*\n(.*?)(?=^### |\Z)"
+        match = re.search(pattern, self.section("Registration"), flags=re.MULTILINE | re.DOTALL)
+        return _content(match.group(1)) if match else ""
+
+    @property
+    def approved(self) -> bool:
+        """Return whether a person approved the registration."""
+        return self.field("Status").lower().startswith("approved")
+
+    @property
+    def verdict(self) -> str:
+        """Return the verdict of the analysis, or ``""`` when it is not one of the three."""
+        match = re.search(r"^Verdict:[ \t]*(\S+)", self.section("Analysis"), flags=re.MULTILINE)
+        word = match.group(1).lower() if match else ""
+        return word if word in VERDICTS else ""
+
+    def person_fields(self) -> tuple[str, ...]:
+        """Return the values of the four lines that only a person sets."""
+        status = "approved" if self.approved else "draft"
+        return (status, *(self.field(label) for label in PERSON_FIELDS[1:]))
+
+    def registration_hash(self) -> str:
+        """Return the hash that locks the title and the registration."""
+        title = self.text.split("\n", 1)[0].strip()
+        lines = [line.rstrip() for line in self.section("Registration").strip().splitlines()]
+        return hashlib.sha256("\n".join([title, *lines]).encode()).hexdigest()[:16]
+
+    def before_amendments(self) -> str:
+        """Return the text that a closed record does not change."""
+        return re.split(r"^## Amendments", self.text, maxsplit=1, flags=re.MULTILINE)[0]
+
+    def unfinished_parts(self) -> list[str]:
+        """Return the parts of the registration that are empty or still hold ``TODO``."""
+        return [p for p in PARTS if not self.part(p) or "TODO" in self.part(p)]
+
+    @property
+    def state(self) -> str:
+        """Return the state: draft, open, awaiting analysis, awaiting acceptance or closed."""
+        if not self.approved:
+            return "draft"
+        if self.field("Plan reviewed by"):
+            return "closed"
+        if not _content(self.section("Result")):
+            return "open"
+        if self.verdict and _content(self.section("Consequence for the plan")):
+            return "awaiting acceptance"
+        return "awaiting analysis"
+
+    def problems(self) -> list[str]:
+        """Return every way in which this record breaks the format or its own lock."""
+        found = []
+        if self.number < 0:
+            found.append("the file name is not `<two digits>-<lowercase-name>.md`")
+        if not re.match(r"^# Step \d+: \S", self.text):
+            found.append("the first line is not `# Step <number>: <one sentence>`")
+        if self.headings() != list(SECTIONS):
+            found.append("the sections are not exactly, in order: " + ", ".join(SECTIONS))
+        if self.approved:
+            if self.unfinished_parts():
+                found.append("approved with an unfinished registration")
+            if self.field("Registered") != self.registration_hash():
+                found.append(
+                    "the registration differs from the one that was approved "
+                    f"(recorded {self.field('Registered') or 'nothing'}, "
+                    f"present {self.registration_hash()})"
+                )
+        else:
+            later = ("Result", "Consequence for the plan")
+            if any(_content(self.section(s)) for s in later) or self.verdict:
+                found.append("holds a result or an analysis, and the registration is not approved")
+            if any(self.field(label) for label in PERSON_FIELDS[1:]):
+                found.append("a draft holds an approval, a hash or a plan review")
+        analysed = self.verdict and _content(self.section("Consequence for the plan"))
+        if self.field("Plan reviewed by") and self.approved and not analysed:
+            found.append("closed without a verdict and a consequence for the plan")
+        return found
+
+    def with_field(self, label: str, value: str) -> StepRecord:
+        """Return a copy in which one header line holds *value*."""
+        pattern = rf"^{re.escape(label)}:.*$"
+        head = re.sub(pattern, f"{label}: {value}", self.head, count=1, flags=re.MULTILINE)
+        return StepRecord(self.name, head + self.text[len(self.head) :])
+
+
+def locked_change(before: StepRecord, after: StepRecord | None) -> str | None:
+    """Return the reason why *after* breaks a lock that *before* holds, or ``None``."""
+    if not before.approved:
+        return None
+    if after is None:
+        return "an approved record was deleted"
+    if before.registration_hash() != after.registration_hash() or not after.approved:
+        return (
+            "the registration of an approved record changed. The expectation stays as it "
+            "was written; a correction is a dated entry under Amendments"
+        )
+    if before.state == "closed" and before.before_amendments() != after.before_amendments():
+        return "a closed record changed above Amendments"
+    return None
+
+
+def agent_change(before: StepRecord | None, after: StepRecord) -> str | None:
+    """Return the reason why an agent may not turn *before* into *after*, or ``None``."""
+    held = before.person_fields() if before else ("draft", "", "", "")
+    if after.person_fields() != held:
+        return (
+            "the lines " + ", ".join(PERSON_FIELDS) + " are set by a person, with "
+            "`python3 tools/step_record.py approve` and `accept`"
+        )
+    return locked_change(before, after) if before else None
+
+
+class StepRecords:
+    """The step records of one repository."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.folder = root / FOLDER
+
+    def all(self) -> list[StepRecord]:
+        """Return every record, ordered by file name. ``README.md`` is not a record."""
+        if not self.folder.is_dir():
+            return []
+        paths = sorted(p for p in self.folder.glob("*.md") if p.name != "README.md")
+        return [StepRecord.read(p) for p in paths]
+
+    def in_work(self) -> list[StepRecord]:
+        """Return the records that are approved and not closed."""
+        return [r for r in self.all() if r.state in IN_WORK]
+
+    def find(self, number: int) -> StepRecord:
+        """Return the record of step *number*.
+
+        Raises
+        ------
+        LookupError
+            No record, or more than one record, has that number.
+        """
+        hits = [r for r in self.all() if r.number == number]
+        if len(hits) != 1:
+            raise LookupError(f"{len(hits)} records in {FOLDER}/ have the number {number:02d}")
+        return hits[0]
+
+    def write(self, record: StepRecord) -> None:
+        """Write *record* to its file."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / record.name).write_text(record.text)
+
+    def problems(self) -> list[str]:
+        """Return the problems of every record, and of the set as a whole."""
+        records = self.all()
+        found = [f"{FOLDER}/{r.name}: {p}" for r in records for p in r.problems()]
+        numbers = [r.number for r in records if r.number >= 0]
+        for number in sorted({n for n in numbers if numbers.count(n) > 1}):
+            found.append(f"{FOLDER}/: more than one record has the number {number:02d}")
+        in_work = [r.name for r in records if r.state in IN_WORK]
+        if len(in_work) > 1:
+            found.append(
+                f"{FOLDER}/: {len(in_work)} records are approved and not closed "
+                f"({', '.join(in_work)}). One step is in work at a time"
+            )
+        return found
+
+
+class History:
+    """Reads earlier versions of the step records from git."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def _git(self, *args: str) -> str | None:
+        done = subprocess.run(
+            ["git", *args], cwd=self.root, capture_output=True, text=True, check=False
+        )
+        return done.stdout if done.returncode == 0 else None
+
+    def merge_base(self, ref: str) -> str | None:
+        """Return the commit that *ref* and ``HEAD`` share, or ``None``."""
+        out = self._git("merge-base", ref, "HEAD")
+        return out.strip() if out else None
+
+    def has_commit(self) -> bool:
+        """Return whether the repository has a first commit."""
+        return self._git("rev-parse", "--verify", "-q", "HEAD") is not None
+
+    def records_at(self, ref: str) -> list[StepRecord] | None:
+        """Return the records at *ref*, or ``None`` when git cannot list them."""
+        listing = self._git("ls-tree", "-r", "--name-only", ref, "--", FOLDER)
+        if listing is None:
+            return None
+        records = []
+        for path in listing.splitlines():
+            name = Path(path).name
+            text = self._git("show", f"{ref}:{path}")
+            if name != "README.md" and name.endswith(".md") and text is not None:
+                records.append(StepRecord(name, text))
+        return records
+
+    def record_at(self, ref: str, name: str) -> StepRecord | None:
+        """Return one record at *ref*. The empty ref is the index."""
+        text = self._git("show", f"{ref}:{FOLDER}/{name}")
+        return None if text is None else StepRecord(name, text)
+
+
+def cmd_new(records: StepRecords, number: int, name: str, title: str) -> int:
+    """Create one record from the fixed format."""
+    file_name = f"{number:02d}-{name}.md"
+    if not FILE_NAME.match(file_name) or not title.strip():
+        print(
+            "FAIL the name is lowercase letters, digits and hyphens, and the title is one sentence"
+        )
+        return 1
+    if any(r.number == number for r in records.all()):
+        print(f"FAIL a record with the number {number:02d} exists in {FOLDER}/")
+        return 1
+    records.write(StepRecord(file_name, FORMAT.format(number=number, title=title.strip())))
+    print(f"{FOLDER}/{file_name} was created. Its registration is written before the work.")
+    return 0
+
+
+def cmd_status(records: StepRecords) -> int:
+    """Print every record with its state."""
+    found = records.all()
+    print(f"{len(found)} step records in {FOLDER}/")
+    for record in found:
+        verdict = f"  verdict: {record.verdict}" if record.verdict else ""
+        print(f"  {record.number:02d}  {record.state:<20}{record.name}{verdict}")
+    in_work = records.in_work()
+    print(
+        f"In work: {in_work[0].name}"
+        if in_work
+        else "No record is approved and open, so the step gate denies edits under src/."
+    )
+    return 0
+
+
+def cmd_approve(records: StepRecords, number: int, by: str) -> int:
+    """Lock the registration of one record, in the name of a person."""
+    try:
+        record = records.find(number)
+    except LookupError as exc:
+        print(f"FAIL {exc}")
+        return 1
+    blockers = [f"{r.name} is {r.state}" for r in records.in_work()]
+    if record.state != "draft":
+        blockers.append(f"{record.name} is {record.state}; only a draft is approved")
+    if record.unfinished_parts():
+        blockers.append("unfinished in the registration: " + ", ".join(record.unfinished_parts()))
+    blockers += [p for p in record.problems() if "sections" in p or "first line" in p]
+    if not by.strip():
+        blockers.append("--by states who approves")
+    if blockers:
+        print("FAIL the registration was not approved:\n  " + "\n  ".join(blockers))
+        return 1
+    approved = (
+        record.with_field("Status", "approved")
+        .with_field("Approved by", f"{by.strip()}, {date.today().isoformat()}")
+        .with_field("Registered", record.registration_hash())
+    )
+    records.write(approved)
+    print(f"{record.name} is approved and locked as {approved.field('Registered')}.")
+    return 0
+
+
+def cmd_accept(records: StepRecords, number: int, by: str) -> int:
+    """Close one record, in the name of a person who read its analysis."""
+    try:
+        record = records.find(number)
+    except LookupError as exc:
+        print(f"FAIL {exc}")
+        return 1
+    problems = record.problems()
+    if record.state != "awaiting acceptance" or problems or not by.strip():
+        reason = "; ".join(problems) or (
+            f"it is {record.state}. A record is accepted when it holds a result, a verdict "
+            "and a consequence for the plan, and --by states who accepts"
+        )
+        print(f"FAIL {record.name} was not accepted: {reason}")
+        return 1
+    records.write(
+        record.with_field("Plan reviewed by", f"{by.strip()}, {date.today().isoformat()}")
+    )
+    print(f"{record.name} is closed. The next step may be registered and approved.")
+    return 0
+
+
+def cmd_check(records: StepRecords, staged: bool, base: str | None) -> int:
+    """Check the format, the locks and, with a git option, the history."""
+    problems = records.problems()
+    history = History(records.root)
+    earlier: list[StepRecord] | None = []
+    after_ref = "HEAD"
+    if staged:
+        after_ref = ""
+        earlier = history.records_at("HEAD") if history.has_commit() else []
+    elif base is not None:
+        shared = history.merge_base(base)
+        earlier = history.records_at(shared) if shared else None
+    if earlier is None:
+        print("FAIL git could not read the earlier step records", file=sys.stderr)
+        return 2
+    for before in earlier:
+        reason = locked_change(before, history.record_at(after_ref, before.name))
+        if reason:
+            problems.append(f"{FOLDER}/{before.name}: {reason}")
+    print(f"{len(records.all())} step records; {len(earlier)} compared with an earlier version")
+    for problem in problems:
+        print(f"  FAIL {problem}", file=sys.stderr)
+    return 1 if problems else 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    ap.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="repository root")
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    new = sub.add_parser("new", help="create a record from the fixed format")
+    new.add_argument("number", type=int, help="the number of the plan row")
+    new.add_argument("name", help="a short name, lowercase with hyphens")
+    new.add_argument("--title", required=True, help="the step in one sentence")
+
+    sub.add_parser("status", help="list every record with its state")
+
+    for command, text in (("approve", "lock a registration"), ("accept", "close a record")):
+        person = sub.add_parser(command, help=f"{text}; a person runs this")
+        person.add_argument("number", type=int)
+        person.add_argument("--by", required=True, help="the name of the person")
+
+    check = sub.add_parser("check", help="check the format and the locks")
+    mode = check.add_mutually_exclusive_group()
+    mode.add_argument("--staged", action="store_true", help="compare the index with HEAD")
+    mode.add_argument("--base", help="compare HEAD with the merge base of this ref")
+
+    args = ap.parse_args()
+    records = StepRecords(args.root.resolve())
+    if args.command == "new":
+        return cmd_new(records, args.number, args.name, args.title)
+    if args.command == "status":
+        return cmd_status(records)
+    if args.command == "approve":
+        return cmd_approve(records, args.number, args.by)
+    if args.command == "accept":
+        return cmd_accept(records, args.number, args.by)
+    return cmd_check(records, args.staged, args.base)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

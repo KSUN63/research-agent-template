@@ -18,36 +18,18 @@ environment and records the decision in ``docs/plan/README.md``.
 from __future__ import annotations
 
 import os
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _common import BadEvent, emit, project_dir, read_event
+from _common import BadEvent, emit, project_dir, read_event, shell_may_write
 
 GUARDED = Path("docs") / "plan" / "frozen"
-READ_ONLY = {"cat", "ls", "head", "tail", "grep", "rg", "wc", "diff", "sha256sum", "stat", "file"}
-READ_ONLY_GIT = {"diff", "log", "show", "status", "blame"}
 
 
 def block(reason: str) -> None:
     print(reason, file=sys.stderr)
     raise SystemExit(2)
-
-
-def shell_may_write(command: str) -> bool:
-    """Return whether a shell command that mentions the frozen folder may write to it."""
-    if ">" in command:
-        return True
-    for part in re.split(r"&&|\|\||[;|\n]", command):
-        words = part.split()
-        if not words or GUARDED.as_posix() not in part:
-            continue
-        if words[0] == "git" and len(words) > 1 and words[1] in READ_ONLY_GIT:
-            continue
-        if words[0] not in READ_ONLY:
-            return True
-    return False
 
 
 def main() -> None:
@@ -64,7 +46,7 @@ def main() -> None:
         command = tool_input.get("command")
         if not isinstance(command, str):
             block("guard_frozen received a Bash call with no command text, so it blocks.")
-        if GUARDED.as_posix() not in command or not shell_may_write(command):
+        if GUARDED.as_posix() not in command or not shell_may_write(command, GUARDED):
             return
         rel = GUARDED
     else:

@@ -1,0 +1,109 @@
+---
+name: reevaluate
+description: After a piece of work has a result, append the result to the step record, analyse it against the registration that was locked before the work, and propose the changes to the remaining plan - without rewording the assumptions or the expectation. Use when a step has produced its result, when an approach inside a step is abandoned, when the Stop hook reports a record without analysis, and before /ship-slice.
+argument-hint: "[plan row]"
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash
+---
+
+# Re-evaluate after the result
+
+`.claude/rules/sequencing.md` 5.8 is the authority.
+
+The registration of the step is locked. This skill adds three sections below it, in this
+order, and changes nothing above them. The order matters: the result is written before it is
+interpreted, and the plan changes only after the interpretation.
+
+```bash
+python3 tools/step_record.py status
+```
+
+## 1. Result: what was observed
+
+Write facts only, each with evidence that a reader can open: the command and the file that
+holds its output, ledger row ids, the commit, the CI run, the id of the entry in
+`memory/attempts.jsonl`. Give numbers with their denominators. A value that was not measured
+is `not-verified`.
+
+No "because" in this section. The reason belongs in the analysis.
+
+When an approach inside the step was abandoned, add a dated entry here for that approach and
+continue the step. The registration is the same for every approach of the step.
+
+## 2. Analysis: the result against the registration
+
+Read the registration again before writing. Then state:
+
+1. **The verdict**, on the line `Verdict:`. Use the table "What each outcome will mean" as it
+   was written.
+
+   | Verdict | Use when |
+   | --- | --- |
+   | `confirmed` | The observation is the expected outcome, within the stated tolerance |
+   | `contradicted` | The observation is the outcome that the registration called contrary |
+   | `undecided` | The result does not decide between the two, or it was not obtained |
+
+2. **Each assumption**, by its number: held, did not hold, or not tested, with the
+   observation that shows it. An assumption that nothing tested is `not tested`, never
+   `held`.
+3. **The difference** between the expected and the observed outcome, as a number where there
+   is one.
+4. **The published number**, when `docs/plan/prior-work.md` holds one for this step: the
+   observed value beside it, with the difference in conditions.
+5. **What the result does not show.**
+
+A contradicted expectation is a result, and it is reported with the same detail as a
+confirmed one. When the registration itself now looks wrong — an assumption was badly
+stated, the expectation used the wrong unit — say so in the analysis and add a dated entry
+under **Amendments**. Do not edit the registration; `guard_step_record.py` denies the edit,
+and `tools/step_record.py check` fails in pre-commit and in CI.
+
+## 3. Consequence for the plan
+
+Read `docs/plan/PLAN.md` again. For each remaining step, decide whether the result leaves it
+as it is, changes it, removes it, or requires a new step before it. Write the outcome in the
+section **Consequence for the plan** as a table:
+
+| Plan row | Proposal | Reason, from the analysis above |
+| --- | --- | --- |
+| 4 | keep | … |
+| 5 | change the done-condition to … | … |
+| new | add before row 5: … | … |
+
+Then write each proposed change or addition under **Proposed steps** in `PLAN.md`. Do not
+edit the rows of other steps. "None: the remaining steps stand" is a valid consequence when
+the reason is stated.
+
+A verdict of `contradicted` or `undecided` usually changes the plan. When it changes
+nothing, state why the plan did not depend on the outcome.
+
+## 4. Update the two memories (6.8)
+
+Sort what this step taught by one question: would it be true for a collaborator who clones
+the repository onto another machine?
+
+- **Yes**: add it to `memory/PROJECT.md`, in the section where it belongs — the finding with
+  its verdict, the state of the method, the approach that was dropped, the convention that
+  was decided, the question that opened. Each line cites this step record or an attempt id.
+  This file is a deliverable of the project and is committed with the step.
+- **No**: add it to the untracked file `.local/notes.md` with the date — the memory use on
+  this GPU type, the behaviour of a partition, a module that must be loaded first.
+
+`memory/PROJECT.md` holds no partition, no account, no host name and no absolute path.
+
+## 5. Stop and present
+
+Run `python3 tools/step_record.py check`, then give the user the verdict in one sentence, the
+proposals, and this command:
+
+```text
+python3 tools/step_record.py accept <plan row> --by "<name>"
+```
+
+End the turn. The user accepts the record, or asks for a change to the analysis or the
+proposals. The agent does not run the command. A change of the plan rows themselves is a
+planning session (5.0).
+
+## Done when
+
+`python3 tools/step_record.py status` reports the record as `closed`. The next step does not
+start before that.

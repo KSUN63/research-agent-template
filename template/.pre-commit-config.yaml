@@ -34,6 +34,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^memory/
+      - id: step-records
+        name: step records keep their format and their locked registration
+        entry: python3 tools/step_record.py check --staged
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: contract-registry
         name: contracts/capabilities.json is current
         entry: uv run python contracts/build.py --check

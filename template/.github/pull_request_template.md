@@ -5,6 +5,7 @@
 <!-- One sentence, and the done-condition as a command with its expected result. -->
 
 - Plan row:
+- Step record: `docs/plan/steps/…`, verdict confirmed / contradicted / undecided
 - Tier: trivial / standard / load-bearing
 
 ## Changes
@@ -27,5 +28,6 @@
 - [ ] `contracts/capabilities.json` was regenerated when a contract changed.
 - [ ] Review record: `.claude/reviews/…` (standard and load-bearing tiers).
 - [ ] Attempt entries: `memory/attempts.jsonl` ids … (failed attempts included).
+- [ ] Step record: approved before the work, registration unchanged, analysis accepted.
 - [ ] No frozen value changed, or the decision log has the entry.
 - [ ] No data file, run output or unrelated formatting.

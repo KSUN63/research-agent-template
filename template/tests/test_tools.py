@@ -264,3 +264,128 @@ def test_environment_check_refuses_a_path_that_does_not_exist(repo: Path) -> Non
     path.write_text(json.dumps(data))
     done = tool("environment.py", repo, "check")
     assert done.returncode == 1 and "is not a directory" in done.stderr
+
+
+FILLED = {
+    "### Investigation\n\nTODO": "### Investigation\n\nRun the scorer on 12 systems.",
+    "### Assumptions\n\nTODO": "### Assumptions\n\nA1. The reference values are in kcal/mol.",
+    "### Expected outcome\n\nTODO": "### Expected outcome\n\nAt least 10 of 12 within 0.5.",
+    "| TODO | TODO |": "| The scorer is usable | Row 4 starts |",
+}
+RECORD = "docs/plan/steps/03-scorer.md"
+
+
+def register(repo: Path) -> Path:
+    done = tool("step_record.py", repo, "new", "3", "scorer", "--title", "The scorer runs")
+    assert done.returncode == 0, done.stdout
+    record = repo / RECORD
+    text = record.read_text()
+    for old, new in FILLED.items():
+        text = text.replace(old, new)
+    record.write_text(text)
+    return record
+
+
+def replace(record: Path, old: str, new: str) -> None:
+    assert old in record.read_text()
+    record.write_text(record.read_text().replace(old, new))
+
+
+def test_step_record_runs_from_registration_to_closure(repo: Path) -> None:
+    record = register(repo)
+    assert tool("step_record.py", repo, "check").returncode == 0
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+    assert "open" in tool("step_record.py", repo, "status").stdout
+
+    early = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")
+    assert early.returncode == 1 and "it is open" in early.stdout
+
+    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    assert "awaiting analysis" in tool("step_record.py", repo, "status").stdout
+    replace(record, "Verdict: —", "Verdict: contradicted\n\nA1 held.")
+    replace(record, "## Amendments", "| 4 | change | 9 of 12 |\n\n## Amendments")
+    assert "awaiting acceptance" in tool("step_record.py", repo, "status").stdout
+
+    assert tool("step_record.py", repo, "accept", "3", "--by", "A. Author").returncode == 0
+    assert "closed" in tool("step_record.py", repo, "status").stdout
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+@pytest.mark.adversarial
+def test_step_record_approval_refuses_an_unfinished_registration(repo: Path) -> None:
+    tool("step_record.py", repo, "new", "3", "scorer", "--title", "The scorer runs")
+    done = tool("step_record.py", repo, "approve", "3", "--by", "A. Author")
+    assert done.returncode == 1 and "Expected outcome" in done.stdout
+    assert tool("step_record.py", repo, "approve", "9", "--by", "A").returncode == 1
+
+
+@pytest.mark.adversarial
+def test_step_record_allows_one_step_in_work(repo: Path) -> None:
+    register(repo)
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A").returncode == 0
+    tool("step_record.py", repo, "new", "4", "next", "--title", "The next step")
+    second = repo / "docs" / "plan" / "steps" / "04-next.md"
+    text = second.read_text()
+    for old, new in FILLED.items():
+        text = text.replace(old, new)
+    second.write_text(text)
+    done = tool("step_record.py", repo, "approve", "4", "--by", "A")
+    assert done.returncode == 1 and "03-scorer.md is open" in done.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("At least 10 of 12", "At least 6 of 12", "differs from the one that was approved"),
+        ("## Analysis", "## Discussion", "sections are not exactly"),
+        ("## Result\n", "## Notes\n\nExtra.\n\n## Result\n", "sections are not exactly"),
+        ("# Step 3: The scorer runs", "# The scorer", "first line"),
+    ],
+)
+def test_step_record_check_fails_on_a_changed_lock_or_format(
+    repo: Path, old: str, new: str, message: str
+) -> None:
+    record = register(repo)
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A").returncode == 0
+    replace(record, old, new)
+    done = tool("step_record.py", repo, "check")
+    assert done.returncode == 1 and message in done.stderr
+
+
+@pytest.mark.adversarial
+def test_step_record_check_fails_on_a_result_that_was_never_registered(repo: Path) -> None:
+    record = register(repo)
+    replace(record, "## Result\n", "## Result\n\n12 of 12.\n")
+    done = tool("step_record.py", repo, "check")
+    assert done.returncode == 1 and "not approved" in done.stderr
+
+
+@pytest.mark.adversarial
+def test_step_record_history_check_catches_a_relocked_registration(repo: Path) -> None:
+    """Changing the expectation and the hash together passes the plain check, not this one."""
+    record = register(repo)
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A").returncode == 0
+    git(repo, "add", "--", RECORD)
+    git(repo, "commit", "-qm", "register step 3")
+    assert tool("step_record.py", repo, "check", "--staged").returncode == 0
+
+    replace(record, "Status: approved", "Status: draft")
+    replace(record, "At least 10 of 12", "At least 6 of 12")
+    for line in ("Approved by", "Registered"):
+        text = record.read_text()
+        start = text.index(f"{line}:")
+        record.write_text(text[:start] + f"{line}: —" + text[text.index("\n", start) :])
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+    git(repo, "add", "--", RECORD)
+    staged = tool("step_record.py", repo, "check", "--staged")
+    assert staged.returncode == 1 and "registration of an approved record changed" in staged.stderr
+    git(repo, "commit", "-qm", "relock")
+    based = tool("step_record.py", repo, "check", "--base", "HEAD~1")
+    assert based.returncode == 1
+
+    git(repo, "rm", "-q", "--", RECORD)
+    assert "deleted" in tool("step_record.py", repo, "check", "--staged").stderr
+    assert tool("step_record.py", repo, "check", "--base", "no-such-ref").returncode == 2
