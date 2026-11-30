@@ -137,3 +137,36 @@ Create an account.
 ## 6. Charts
 
 Do not use ASCII art for a chart in a plan or an explanation. Use HTML.
+
+## 7. Shared reports
+
+A shared report is any document that the agent writes for people to read or to pass on:
+a Claude Artifact, a result write-up, or a status report.
+
+**Write a shared report in plain English**, as sections 1 to 5 of this rule describe.
+
+**Start every shared report with the end goal**, copied word for word from `CLAUDE.md` on
+the date of the report. A reader then judges the findings against the goal, and a later
+reader sees which goal the report was written for.
+
+**Use the structure of `docs/templates/report.md`.** It has four sections, always in this
+order:
+
+| Section | Contents |
+| --- | --- |
+| Summary | The question, the answer with its main number, what the answer means for the end goal, and the decision that the reader is asked to make |
+| Assumptions | Each assumption that the findings depend on, its source, and what changes if it is false |
+| Findings | Each result with its number, unit, comparison and source, and what was not tested |
+| Next steps | First, the re-evaluation: whether the end goal, the plan and the assumptions still hold. Then each action, who does it, when, and what it depends on |
+
+**Label an exploratory finding.** A finding is exploratory when its analysis is not in the
+approved plan or in the approved registration of a step record (5.8). Start it with
+"Exploratory:". An exploratory finding can lead to a proposed step. It does not count as a
+test of an expectation.
+
+A reader who reads only the Summary knows the answer and what is asked of them. If a section
+has no content, keep the heading and write "None." under it.
+
+This structure does not replace the formats that have their own rules: a step record in
+`docs/plan/steps/`, the project summary in `memory/PROJECT.md`, and a reply in the
+conversation.
