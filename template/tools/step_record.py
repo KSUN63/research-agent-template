@@ -44,6 +44,9 @@ PARTS = ("Investigation", "Assumptions", "Expected outcome", "What each outcome 
 PERSON_FIELDS = ("Status", "Approved by", "Registered", "Plan reviewed by")
 VERDICTS = ("confirmed", "contradicted", "undecided")
 UNSET = "—"
+# A placeholder of the format: a line that is only `TODO`, or a table cell that is only
+# `TODO`. The word inside a sentence is text, because a registration may write about it.
+PLACEHOLDER = re.compile(r"^[ \t]*TODO[ \t]*$|\|[ \t]*TODO[ \t]*(?=\|)", re.MULTILINE)
 IN_WORK = ("open", "awaiting analysis", "awaiting acceptance")
 
 FORMAT = """\
@@ -179,8 +182,8 @@ class StepRecord:
         return re.split(r"^## Amendments", self.text, maxsplit=1, flags=re.MULTILINE)[0]
 
     def unfinished_parts(self) -> list[str]:
-        """Return the parts of the registration that are empty or still hold ``TODO``."""
-        return [p for p in PARTS if not self.part(p) or "TODO" in self.part(p)]
+        """Return the parts of the registration that are empty or hold a ``TODO`` placeholder."""
+        return [p for p in PARTS if not self.part(p) or PLACEHOLDER.search(self.part(p))]
 
     @property
     def state(self) -> str:

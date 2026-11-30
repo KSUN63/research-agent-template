@@ -23,6 +23,7 @@ python3 tools/step_record.py status
 python3 tools/step_record.py new <plan row> <short-name> --title "<the step in one sentence>"
 ```
 
+The short name is the one that the branch of the step uses (`step/<plan row>-<short-name>`).
 When another record is approved and not closed, stop. That step is closed first (5.1).
 
 The file has a fixed format: four header lines, and the sections Registration, Result,
@@ -43,8 +44,14 @@ Write each part for a reader who has none of this conversation.
 State also what the step does **not** show, in the Investigation part. A step that passes on
 three test systems does not show the behaviour on the fourth.
 
+A design choice is not an assumption, because no observation makes it false. "The endpoint
+abstains on an empty list" is a choice. State the choices in a table in the Investigation
+part, and keep the Assumptions for what could turn out to be untrue.
+
 Take the values of thresholds and references from `docs/plan/frozen/`. A threshold that is
-not frozen there is an open decision, not a number to choose now.
+not frozen there is an open decision, not a number to choose now. When the plan row itself
+fixes a reference that is not frozen yet, follow the plan row, and state the gap and the
+open decision in the Investigation part.
 
 ## 3. Check the record against these questions
 
@@ -55,7 +62,10 @@ not frozen there is an open decision, not a number to choose now.
   its conditions, is the expected outcome or is compared with it. When the step implements
   or compares a method and the file has no entry for it, stop: the survey belongs in a
   planning session (5.9).
-- Would the user learn something from the result that the user does not know now?
+- Would the user learn something from the result that the user does not know now? For a
+  step that builds one unit with a known answer the honest reply is "little". Write that in
+  one sentence. The record is still needed, because the step can still fail, and the
+  failure is what the user would learn.
 
 ## 4. Stop and present
 

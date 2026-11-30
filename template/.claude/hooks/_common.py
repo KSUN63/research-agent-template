@@ -107,12 +107,15 @@ def shell_may_write(
 ) -> bool:
     """Return whether a shell command that mentions *folder* may write to it.
 
-    A redirection anywhere in the command counts as a write, and so does every program
-    that is not in the short list of readers. *git_allowed* holds the git subcommands that
-    the caller accepts.
+    A redirection whose target names *folder* counts as a write, and so does every program
+    that is not in the short list of readers. A redirection to another place, such as
+    ``2>/dev/null``, does not. *git_allowed* holds the git subcommands that the caller
+    accepts.
     """
-    if ">" in command:
+    name = folder.as_posix()
+    if any(name in target for target in re.findall(r">+[ \t]*(\S+)", command)):
         return True
+    command = re.sub(r"\d*>+[ \t]*&?\S+", " ", command)
     for part in re.split(r"&&|\|\||[;|\n]", command):
         words = part.split()
         if not words or folder.as_posix() not in part:

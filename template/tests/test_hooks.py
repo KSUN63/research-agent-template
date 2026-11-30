@@ -90,6 +90,8 @@ def test_guard_blocks_on_input_that_it_cannot_read(project: Path, stdin: str) ->
         {"tool_name": "Bash", "tool_input": {"command": f"cat {FROZEN}"}},
         {"tool_name": "Bash", "tool_input": {"command": f"git diff -- {FROZEN}"}},
         {"tool_name": "Bash", "tool_input": {"command": "ls src"}},
+        {"tool_name": "Bash", "tool_input": {"command": "ls -la docs/plan/frozen 2>/dev/null"}},
+        {"tool_name": "Bash", "tool_input": {"command": f"cat {FROZEN} > /tmp/copy.yaml"}},
     ],
 )
 def test_guard_allows_reads_and_other_paths(project: Path, event: dict[str, object]) -> None:
@@ -310,6 +312,7 @@ def test_record_guard_allows_the_draft_the_result_and_the_staging(working: Path)
         edit("Verdict: —", "Verdict: contradicted"),
         bash(f"git add -- {STEP}"),
         bash("python3 tools/step_record.py status"),
+        bash("ls -la docs/plan docs/plan/steps 2>/dev/null"),
         bash("python3 tools/step_record.py new 4 accept-rule --title T"),
         write_source(),
     ):

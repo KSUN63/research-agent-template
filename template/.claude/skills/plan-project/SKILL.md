@@ -1,7 +1,7 @@
 ---
 name: plan-project
 description: Planning session. Search prior work through subagents, then turn the end goal into docs/plan/PLAN.md - ordered steps that each have a done-condition, a tier and a test plan - and obtain the user's approval. Use after /onboard and before any implementation, and whenever the plan must be revised. Writes no code under src/.
-allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Skill
+allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill
 ---
 
 # Planning session
@@ -25,7 +25,9 @@ Write it for a reader who has none of this conversation.
 ## 2. Ask what is still open, in one message
 
 Use `/plan-feature` for the questions and for the three-column inventory (exists and
-reusable, exists and needs a change, must be written). Wait for the answers.
+reusable, exists and needs a change, must be written). Wait for the answers. Inside this
+session the inventory is written into `PLAN.md`, and the user confirms it by approving the
+plan in step 6; `/plan-feature` does not stop for a separate confirmation here.
 
 ## 3. Survey prior work, before any row is written (5.9)
 
@@ -34,11 +36,15 @@ baseline, run `/survey-prior-work`. It dispatches `literature-scout` subagents i
 and writes `docs/plan/prior-work.md`. Do this also when the user supplied background papers;
 the search checks what the background did not capture.
 
-Present the outcome for each method before writing the plan: reuse an implementation,
-reproduce a published result, or new work with the queries that found nothing.
+The outcome for each method — reuse an implementation, reproduce a published result, or new
+work with the queries that found nothing — goes into `PLAN.md` under **Prior work that this
+plan depends on**, and the user reads it with the plan in step 6. Do not wait for the user
+here. A choice that the survey opens and that only the user can make, such as a licence, is
+an open decision.
 
 ## 4. Write `docs/plan/PLAN.md`
 
+- Fill **End goal and its test** and **Inventory** at the top of the file.
 - Step 1 is tests and CI (5.2), including the proof that CI fails on a broken commit.
 - Step 2 is one unit that runs from input to ledger row, with every other part stubbed.
 - Each later step is one sentence, with a done-condition that is a command and its expected
@@ -69,5 +75,8 @@ change that line.
 
 ## Done when
 
-`docs/plan/PLAN.md` has `Status: approved`, and it is committed on a branch named
-`plan/<date>`. Implementation is a separate session (`/work`).
+The agent's part is done when `docs/plan/PLAN.md` and `docs/plan/prior-work.md` are written
+with `Status: draft`, `python3 tools/step_record.py check` passes, and the plan is presented.
+The user then sets `Status: approved` and commits both files on a branch named
+`plan/<date>`, or asks the agent to commit after the approval. Implementation is a separate
+session (`/work`).

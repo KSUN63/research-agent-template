@@ -27,6 +27,10 @@ evidence is `not-verified` and the outcome cannot be `worked`.
 | `abandoned` | The approach was stopped before a result; the entry states the reason |
 | `inconclusive` | There is a result, and it does not decide the question |
 
+The outcome states whether the done-condition was met and what the evidence shows. It does
+not wait for the commit or for the acceptance of the step record, which come later in
+`/work`.
+
 ## 3. Record
 
 ```bash
