@@ -1,0 +1,75 @@
+---
+name: register-step
+description: Before the work of a step starts, write its step record - the investigation, the assumptions, the expected outcome, and what each possible outcome will mean for the plan - and stop for the user's approval. Use at the start of every standard and load-bearing step, before any code, any run and any job submission, and whenever the user asks what a step is expected to show.
+argument-hint: "[plan row]"
+allowed-tools: Read, Write, Edit, Grep, Glob, Bash
+---
+
+# Register the step
+
+`.claude/rules/sequencing.md` 5.8 is the authority.
+
+A result is read against what was expected before it existed. An expectation that is written
+after the result agrees with the result every time, and so it shows nothing. This skill
+writes the expectation first, for a person to examine, and the approval locks it.
+
+**Do not write code under `src/` and do not start a run during this skill.** The step gate
+denies an edit under `src/` until the record is approved.
+
+## 1. Create the record
+
+```bash
+python3 tools/step_record.py status
+python3 tools/step_record.py new <plan row> <short-name> --title "<the step in one sentence>"
+```
+
+When another record is approved and not closed, stop. That step is closed first (5.1).
+
+The file has a fixed format: four header lines, and the sections Registration, Result,
+Analysis, Consequence for the plan, and Amendments. Keep every heading as it is. Every
+record has the same format so that a reader finds the same thing in the same place.
+
+## 2. Fill the four parts of the registration
+
+Write each part for a reader who has none of this conversation.
+
+| Part | What it states | It is too weak when |
+| --- | --- | --- |
+| **Investigation** | What will be done, on which inputs, with which command, and what will be measured. The done-condition of the plan row is here. | A reader could not repeat it. |
+| **Assumptions** | A numbered list (A1, A2, …). Each assumption states what is taken as true, where that comes from (a file, an attempt id, an entry of `docs/plan/prior-work.md` such as `P3`, or `not-verified`), and what observation would show that it is false. | An assumption has no way to turn out false, or one that the work depends on is missing. |
+| **Expected outcome** | The predicted result as something that can be observed: a number with its unit and tolerance, a file, a row count, an exit code. State the reason for the prediction in one sentence. | No result would contradict it (4.6). "The scorer works" is not an expectation. |
+| **What each outcome will mean** | The table of three rows: as expected, contrary to the expectation, undecided. For each row, the conclusion that will be drawn and what happens to the remaining plan. | Every row leads to the same next step. Then the step decides nothing, and the plan needs a different step. |
+
+State also what the step does **not** show, in the Investigation part. A step that passes on
+three test systems does not show the behaviour on the fourth.
+
+Take the values of thresholds and references from `docs/plan/frozen/`. A threshold that is
+not frozen there is an open decision, not a number to choose now.
+
+## 3. Check the record against these questions
+
+- Is there an observation that would make the expectation false? Name it.
+- Does an assumption repeat the expectation in other words? Then it is not an assumption.
+- Did `/recall-attempts` find an attempt that already answers this? Cite its id.
+- Does `docs/plan/prior-work.md` hold a published number for this? Then that number, with
+  its conditions, is the expected outcome or is compared with it. When the step implements
+  or compares a method and the file has no entry for it, stop: the survey belongs in a
+  planning session (5.9).
+- Would the user learn something from the result that the user does not know now?
+
+## 4. Stop and present
+
+Run `python3 tools/step_record.py check`, then give the user the path of the record, the
+expectation in one sentence, and this command:
+
+```text
+python3 tools/step_record.py approve <plan row> --by "<name>"
+```
+
+End the turn. The user reads the record and runs the command. The agent does not run it, and
+`guard_step_record.py` denies the attempt. When the user asks for a change, edit the draft
+and present it again.
+
+## Done when
+
+`python3 tools/step_record.py status` reports the record as `open`.

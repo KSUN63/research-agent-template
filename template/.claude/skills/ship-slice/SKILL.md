@@ -1,6 +1,6 @@
 ---
 name: ship-slice
-description: Close a step in order - tests and battery, independent review, gap analysis, attempt entry, commit on its own branch by explicit path, plan updated in the same commit, pull request text. Use before committing or merging, and when deciding whether a piece of work is finished.
+description: Close a step in order - tests and battery, independent review, gap analysis, attempt entry, accepted step record, commit on its own branch by explicit path, plan updated in the same commit, pull request text. Use before committing or merging, and when deciding whether a piece of work is finished.
 argument-hint: "[step-name]"
 allowed-tools: Read, Write, Grep, Glob, Bash, Task
 ---
@@ -36,15 +36,18 @@ git diff --stat
 3. **Gap analysis** (4.5) — `/gap-analysis`.
 4. **Attempt entry** (6.1) — `/record-attempt`, for the step and for each approach that was
    abandoned inside it.
-5. **Commit on its own branch**, staging only the files of this step, by explicit path:
+5. **Step record** (5.8) — `/reevaluate`, and the acceptance by the user.
+   `python3 tools/step_record.py status` reports the record of this step as `closed`.
+6. **Commit on its own branch**, staging only the files of this step, by explicit path. The
+   step record is one of them:
    ```bash
    git switch -c step/<plan row>-<short-name>
    git add -- <path> <path>
    git commit -m "<type>(<scope>): <summary>"
    ```
    `git add -A`, `git add .` and `git commit -a` are denied in `.claude/settings.json`.
-6. **Update the plan in the same commit** — the status of the row, the branch.
-7. **Write the pull request text** from `.github/pull_request_template.md`. The section
+7. **Update the plan in the same commit** — the status of the row, the branch.
+8. **Write the pull request text** from `.github/pull_request_template.md`. The section
    "Not done, not run" is required.
 
 ## What is committed as what
@@ -68,6 +71,8 @@ record the compare URL in the global plan, and state so. Never improvise credent
 - [ ] Review record holds the present `reviewed-state`; CRITICALs fixed, MAJORs answered in writing
 - [ ] Gap analysis written, with denominators
 - [ ] Attempt entries recorded, failed approaches included
+- [ ] Step record closed: the registration is unchanged, and the analysis is accepted
+- [ ] `memory/PROJECT.md` updated and staged; machine details are in `.local/notes.md` only
 - [ ] Staged by explicit path; plan updated in the same commit
 - [ ] No frozen value changed, or the decision log has the entry
 - [ ] No data file, no run output

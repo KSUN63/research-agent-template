@@ -1,0 +1,35 @@
+# Step records
+
+One file per step of `PLAN.md`, named `<plan row>-<short-name>.md`. `.claude/rules/sequencing.md`
+5.8 states the rule, and `tools/step_record.py` creates and checks the files.
+
+Every record has the same format, so that a reader finds the same thing in the same place.
+
+| Section | Written | By | Changes afterwards |
+| --- | --- | --- | --- |
+| Header: `Status`, `Approved by`, `Registered`, `Plan reviewed by` | At approval and at acceptance | A person, through the tool | No |
+| **Registration**: Investigation, Assumptions, Expected outcome, What each outcome will mean | Before the work | The agent, `/register-step` | No, once approved |
+| **Result** | After the work | The agent, `/reevaluate` | Until the record is closed |
+| **Analysis**, with `Verdict: confirmed`, `contradicted` or `undecided` | After the result | The agent, `/reevaluate` | Until the record is closed |
+| **Consequence for the plan** | After the analysis | The agent, `/reevaluate` | Until the record is closed |
+| **Amendments** | When a correction is needed | Anyone, with a date | Additions only |
+
+## The states of a record
+
+| State | Meaning | What moves it on |
+| --- | --- | --- |
+| `draft` | The registration is being written | `python3 tools/step_record.py approve <row> --by "<name>"`, run by a person |
+| `open` | Approved and locked; the work may run | The result is written |
+| `awaiting analysis` | A result exists | The verdict and the consequence for the plan are written |
+| `awaiting acceptance` | The analysis and the proposals are complete | `python3 tools/step_record.py accept <row> --by "<name>"`, run by a person |
+| `closed` | A person accepted it | — |
+
+One record is approved and not closed at a time.
+
+## Commands
+
+```bash
+python3 tools/step_record.py new 3 scorer-baseline --title "The scorer reproduces table 2"
+python3 tools/step_record.py status
+python3 tools/step_record.py check            # the format and the locks
+```

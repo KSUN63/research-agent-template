@@ -29,6 +29,7 @@ CHECKS = [
     ["python3", "tools/check_large_files.py", "--all"],
     ["python3", "tools/data_manifest.py", "verify", "--allow-missing"],
     ["python3", "tools/memory.py", "validate"],
+    ["python3", "tools/step_record.py", "check"],
     ["uv", "run", "pytest", "-q", "-m", "not compute and not local_data"],
     ["uv", "run", "pre-commit", "run", "--all-files"],
 ]

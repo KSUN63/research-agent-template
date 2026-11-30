@@ -28,7 +28,8 @@ revised, and the user approves it again.
 Define the next step as the smallest piece that can be finished, tested, reviewed and merged
 on its own. **If it cannot be stated in one sentence with a done-condition, it is two
 steps.** Do not start the next step until the current one is closed (5.3). Parallelism
-happens inside a step (5.6), never across open steps.
+happens inside a step (5.6), never across open steps. Before its work starts, a step states
+what it expects, and a person approves that statement (5.8).
 
 ## 5.2 — step 1 of every plan is tests and CI, for every repository the plan touches
 
@@ -57,7 +58,9 @@ A step is closed when, in this order:
    pull request per step (3.4);
 5. the plan files are updated in the same commit (tick the row, record the branch);
 6. `memory/attempts.jsonl` has an entry for the step, and one for each approach that was
-   abandoned inside it (6.1).
+   abandoned inside it (6.1);
+7. its step record holds the result, the analysis and the consequence for the plan, and a
+   person accepted it (5.8).
 
 The PR description states what changed, why, how it was tested, and — as prominently — what
 it does **not** do or has not yet been run.
@@ -89,7 +92,8 @@ and state so; never improvise credentials.
 Every closed chunk leaves the next agent what it needs, written as if the reader has none of
 this conversation: what exists and what is verified versus `not-verified` (with numbers and
 their source); the exact commands, including which interpreter; the traps that already cost
-time, each with the id of its entry in `memory/attempts.jsonl`; and the first action of the next step. **A number in a handoff cites the file it came
+time, each with the id of its entry in `memory/attempts.jsonl`; and the first action of the next step. The long-run summary
+of the project is `memory/PROJECT.md` (6.8); the handoff does not repeat it. **A number in a handoff cites the file it came
 from; a claim that something works states what exercised it.**
 
 ## 5.6 — parallelise inside a step, with named ownership
@@ -106,3 +110,56 @@ A batch scheduler copies the batch script at submission. Editing the script afte
 even while the job is held — changes nothing; the source files that script calls are read
 when it runs. A fix to a job script therefore needs a resubmission, and **a result is read
 against the script that actually ran, not the one now on disk.**
+
+## 5.8 — state the expectation before the work, analyse after it, then change the plan
+
+A result means something only against what was expected before it existed. An expectation
+that is written after the result agrees with the result every time. So every step in the
+standard and load-bearing tiers has a **step record** in `docs/plan/steps/`, and every record
+has the same format (`docs/plan/steps/README.md`). The work of a step runs in this order:
+
+| Order | What is written | By | Skill |
+| --- | --- | --- | --- |
+| 1 | **The registration**: the investigation, the assumptions, the expected outcome, and what each possible outcome will mean for the plan | The agent | `/register-step` |
+| 2 | **The approval**, which locks the registration with a hash | A person | `tools/step_record.py approve` |
+| 3 | The work of the step | The agent | `/work` |
+| 4 | **The result**: what was observed, with evidence | The agent | `/reevaluate` |
+| 5 | **The analysis**: the verdict against the registration, and each assumption as held, not held or not tested | The agent | `/reevaluate` |
+| 6 | **The consequence for the plan**: what changes in the remaining steps, written as proposals | The agent | `/reevaluate` |
+| 7 | **The acceptance**, which closes the record | A person | `tools/step_record.py accept` |
+
+Three properties hold:
+
+- **The registration is not edited after the approval.** The assumptions and the expectation
+  stay as they were written, also when the result shows that they were wrong. The analysis
+  is written on top of them. A correction is a dated entry under **Amendments**.
+- **An expectation states a result that would contradict it** (4.6). A registration in which
+  every outcome leads to the same next step decides nothing, and the plan needs a different
+  step.
+- **The plan changes after the analysis, and only then.** The agent writes its proposals
+  under **Proposed steps** in the global plan. The next step is registered after a person
+  accepted the record. A change of the plan rows is a planning session (5.0).
+
+The trivial tier (3.2) needs no record. The lines `Status`, `Approved by`, `Registered` and
+`Plan reviewed by` of a record are set by a person, through the tool.
+
+## 5.9 — search what is published before a method is planned
+
+A plan that implements a method, compares methods, or reports a number against a baseline
+starts with a search of the literature and of public code. The search runs **in the planning
+session**, through subagents (`/survey-prior-work`), also when the user supplied background
+papers, because the background may not hold the one source that matters.
+
+The result is `docs/plan/prior-work.md`, and it has three uses:
+
+- a method that already has a usable implementation is reused, not written again;
+- a published number becomes the expected outcome of the step that reproduces it (5.8);
+- a statement that nothing exists carries the list of the queries that support it.
+
+The implementation sessions receive files, not the planning conversation (5.0). A finding
+that is not in `prior-work.md`, and that no plan row cites, does not reach the step that
+needs it, and the work is done twice. So each plan row that implements or compares a method
+cites its entries, and the step record of that row cites the same ids.
+
+A citation, a number or a quotation is never written from memory. An entry whose source was
+not opened is `not-verified`.

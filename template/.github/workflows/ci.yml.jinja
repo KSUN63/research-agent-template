@@ -67,6 +67,14 @@ jobs:
       - name: Frozen value changes carry a decision-log entry
         if: github.event_name == 'pull_request'
         run: python3 tools/check_frozen.py --base "origin/${{ github.base_ref }}"
+
+      - name: Step records keep their locked registration
+        if: github.event_name == 'pull_request'
+        run: python3 tools/step_record.py check --base "origin/${{ github.base_ref }}"
+
+      - name: Step records keep their format
+        if: github.event_name != 'pull_request'
+        run: python3 tools/step_record.py check
 {% endraw %}
       - name: Tests, CI-safe subset
         run: uv run pytest -m "not compute and not local_data" -q

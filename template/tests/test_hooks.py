@@ -189,10 +189,181 @@ def test_phase_gate_denies_src_until_setup_and_planning_are_complete(project: Pa
     assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
 
     plan.write_text("# Global plan\n\nStatus: approved\nApproved by: A, 2026-01-01\n")
-    assert phase_gate(project, "src/pkg/a.py") == ""
+    assert phase_gate(project, "src/pkg/a.py") == ""  # the step-record tool is absent here
 
 
 def test_session_start_states_the_phase(project: Path) -> None:
     done = run_hook("session_start.py", project, json.dumps({"hook_event_name": "SessionStart"}))
     text = json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
     assert text.startswith("Phase: setup.")
+
+
+TOOLS = Path(__file__).parent.parent / "tools"
+STEP = "docs/plan/steps/03-scorer.md"
+FILLED = {
+    "### Investigation\n\nTODO": "### Investigation\n\nRun the scorer on 12 systems.",
+    "### Assumptions\n\nTODO": "### Assumptions\n\nA1. The reference values are in kcal/mol (P3).",
+    "### Expected outcome\n\nTODO": "### Expected outcome\n\nAt least 10 of 12 systems within 0.5.",
+    "| TODO | TODO |": "| The scorer is usable | Row 4 starts |",
+}
+
+
+def step_tool(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(TOOLS / "step_record.py"), "--root", str(project), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.fixture
+def working(project: Path) -> Path:
+    """A project in the implementation phase, with the tool and one registered draft."""
+    (project / "tools").mkdir()
+    (project / "tools" / "step_record.py").write_text((TOOLS / "step_record.py").read_text())
+    (project / ".local").mkdir()
+    (project / ".local" / "environment.json").write_text("{}")
+    (project / "docs" / "plan" / "PLAN.md").write_text("# Global plan\n\nStatus: approved\n")
+    assert step_tool(project, "new", "3", "scorer", "--title", "The scorer runs").returncode == 0
+    record = project / STEP
+    text = record.read_text()
+    for old, new in FILLED.items():
+        text = text.replace(old, new)
+    record.write_text(text)
+    return project
+
+
+def approve(project: Path) -> None:
+    done = step_tool(project, "approve", "3", "--by", "A. Author")
+    assert done.returncode == 0, done.stdout
+
+
+def record_guard(project: Path, event: dict[str, object]) -> str:
+    done = run_hook("guard_step_record.py", project, json.dumps(event))
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def edit(old: str, new: str) -> dict[str, object]:
+    return {
+        "tool_name": "Edit",
+        "tool_input": {"file_path": STEP, "old_string": old, "new_string": new},
+    }
+
+
+def test_step_gate_denies_src_until_a_person_approved_the_record(working: Path) -> None:
+    denied = json.loads(phase_gate(working, "src/pkg/a.py"))
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert "03-scorer.md is draft" in denied["hookSpecificOutput"]["permissionDecisionReason"]
+    assert phase_gate(working, ".scratchpad/try.py") == ""
+
+    approve(working)
+    assert phase_gate(working, "src/pkg/a.py") == ""
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("At least 10 of 12 systems", "At least 6 of 12 systems"),
+        ("A1. The reference values are in kcal/mol (P3).", "A1. Units are unknown."),
+        ("Status: approved", "Status: draft"),
+        ("Plan reviewed by: —", "Plan reviewed by: A. Author, 2026-01-01"),
+        ("# Step 3: The scorer runs", "# Step 3: The scorer runs on most systems"),
+    ],
+)
+def test_record_guard_denies_a_change_to_what_was_approved(
+    working: Path, old: str, new: str
+) -> None:
+    approve(working)
+    out = json.loads(record_guard(working, edit(old, new)))
+    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def bash(command: str) -> dict[str, object]:
+    return {"tool_name": "Bash", "tool_input": {"command": command}}
+
+
+def write_source() -> dict[str, object]:
+    return {"tool_name": "Write", "tool_input": {"file_path": "src/pkg/a.py", "content": "X = 1\n"}}
+
+
+@pytest.mark.adversarial
+def test_record_guard_denies_an_agent_that_approves_or_writes_by_shell(working: Path) -> None:
+    for event in (
+        edit("Status: draft", "Status: approved"),
+        bash("python3 tools/step_record.py approve 3 --by A"),
+        bash("python3 tools/step_record.py accept --by A 3"),
+        bash(f"sed -i s/10/6/ {STEP}"),
+        bash(f"rm {STEP}"),
+    ):
+        out = json.loads(record_guard(working, event))
+        assert out["hookSpecificOutput"]["permissionDecision"] == "deny", event
+
+
+def test_record_guard_allows_the_draft_the_result_and_the_staging(working: Path) -> None:
+    assert record_guard(working, edit("At least 10 of 12", "At least 11 of 12")) == ""
+    approve(working)
+    for event in (
+        edit("## Result\n", "## Result\n\n9 of 12 systems within 0.5 (runs/a.txt).\n"),
+        edit("Verdict: —", "Verdict: contradicted"),
+        bash(f"git add -- {STEP}"),
+        bash("python3 tools/step_record.py status"),
+        bash("python3 tools/step_record.py new 4 accept-rule --title T"),
+        write_source(),
+    ):
+        assert record_guard(working, event) == "", event
+
+
+@pytest.mark.adversarial
+def test_record_guard_blocks_on_input_that_it_cannot_read(working: Path) -> None:
+    for stdin in ("", "not json", '{"tool_name": "Write"}'):
+        assert run_hook("guard_step_record.py", working, stdin).returncode == 2
+
+
+def reevaluate(project: Path) -> dict[str, str]:
+    (project / ".claude" / ".reevaluate_gate_state").unlink(missing_ok=True)
+    done = run_hook("reevaluate_gate.py", project, json.dumps({"hook_event_name": "Stop"}))
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout) if done.stdout else {}
+
+
+def test_reevaluate_gate_blocks_a_result_without_analysis(working: Path) -> None:
+    assert "approve 3" in reevaluate(working)["systemMessage"]
+    approve(working)
+    assert reevaluate(working) == {}
+
+    record = working / STEP
+    record.write_text(
+        record.read_text().replace("## Result\n", "## Result\n\n9 of 12 within 0.5.\n")
+    )
+    out = reevaluate(working)
+    assert out["decision"] == "block" and "03-scorer.md" in out["reason"]
+    again = run_hook("reevaluate_gate.py", working, json.dumps({"hook_event_name": "Stop"}))
+    assert "does not block again" in json.loads(again.stdout)["systemMessage"]
+
+    text = record.read_text().replace("Verdict: —", "Verdict: contradicted")
+    text = text.replace("## Amendments", "| 4 | change | 9 of 12 |\n\n## Amendments")
+    record.write_text(text)
+    assert "accept 3" in reevaluate(working)["systemMessage"]
+
+
+@pytest.mark.adversarial
+def test_reevaluate_gate_blocks_an_attempt_that_the_open_record_does_not_report(
+    working: Path,
+) -> None:
+    approve(working)
+    (working / "memory").mkdir()
+    (working / "memory" / "PROJECT.md").write_text("# Project summary\n")
+    (working / "memory" / "attempts.jsonl").write_text("")
+    assert reevaluate(working) == {}  # an untracked folder with no entry is not an attempt
+    (working / "memory" / "attempts.jsonl").write_text('{"id": "a-1"}\n')
+    out = reevaluate(working)
+    assert out["decision"] == "block" and "holds no result" in out["reason"]
+
+
+def test_session_start_reports_the_step_records(working: Path) -> None:
+    done = run_hook("session_start.py", working, json.dumps({"hook_event_name": "SessionStart"}))
+    text = json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "03-scorer.md is draft" in text and "edits under src/ are denied" in text

@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task, Skill
 
 # Work item
 
-`.claude/rules/sequencing.md` 5.0, 5.1 and 5.4, and `.claude/rules/change-scope.md` are the
+`.claude/rules/sequencing.md` 5.0, 5.1, 5.4 and 5.8, and `.claude/rules/change-scope.md` are the
 authority.
 
 ## 1. Check the phase
@@ -30,6 +30,9 @@ grep -m1 '^Status:' docs/plan/PLAN.md
 - The local plan of the chunk; create it when it is absent: goal, done-when, ordered steps,
   what is out of scope, how to resume.
 - `/recall-attempts` for this step. Cite the ids in the local plan.
+- `memory/PROJECT.md` for what the project has established, the entries of
+  `docs/plan/prior-work.md` that the plan row cites, and `.local/notes.md` for what is known
+  about this machine.
 
 ## 3. State the step and its tier
 
@@ -42,21 +45,32 @@ For a step that needs a scheduler, an accelerator or a data file: run
 reference script in `.local/submit/`, and submit only when `scheduler.agent_may_submit` is
 true. Otherwise prepare the script and give the user the command.
 
-## 4. Run the step to closure
+## 4. Register the step, and wait for the approval (5.8)
+
+For the standard and load-bearing tiers, run `/register-step`. It writes the step record in
+`docs/plan/steps/`: the investigation, the assumptions, the expected outcome, and what each
+outcome will mean. Then the turn ends, and the user approves the record. The step gate
+denies an edit under `src/` until then. No run and no job submission starts before the
+approval either.
+
+## 5. Run the step to closure
 
 | Tier | Stages |
 | --- | --- |
 | Trivial | Edit, lint, commit on a branch. |
-| Standard | `/plan-feature` → `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/ship-slice` |
+| Standard | `/plan-feature` → `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/reevaluate` → the user accepts → `/ship-slice` |
 | Load-bearing | The Standard stages, a second review from a different angle, a run against real inputs, and approval of the pull request by a person. |
 
 **Do not start the next step until the current one is closed.** Work in parallel only inside
 a step, and only where the parts have disjoint files and independent verification (5.6).
 
 When an approach is abandoned for another inside the step, run `/record-attempt` before the
-next approach starts.
+next approach starts, and add the approach to the Result section of the step record.
 
-## 5. Leave a handoff (5.5)
+`/reevaluate` writes the result, the analysis and the proposals for the remaining plan, and
+then the turn ends. The next step is not registered until the user accepted the record.
+
+## 6. Leave a handoff (5.5)
 
 At the end of each chunk, written for a reader who has none of this conversation: what
 exists, what is verified and what is `not-verified` with numbers and their source, the exact

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -95,6 +96,48 @@ def state_of(root: Path, paths: list[str]) -> str:
         digest.update(rel.encode())
         digest.update(target.read_bytes() if target.is_file() else b"<absent>")
     return digest.hexdigest()[:16]
+
+
+READ_ONLY = {"cat", "ls", "head", "tail", "grep", "rg", "wc", "diff", "sha256sum", "stat", "file"}
+READ_ONLY_GIT = frozenset({"diff", "log", "show", "status", "blame"})
+
+
+def shell_may_write(
+    command: str, folder: Path, git_allowed: frozenset[str] = READ_ONLY_GIT
+) -> bool:
+    """Return whether a shell command that mentions *folder* may write to it.
+
+    A redirection anywhere in the command counts as a write, and so does every program
+    that is not in the short list of readers. *git_allowed* holds the git subcommands that
+    the caller accepts.
+    """
+    if ">" in command:
+        return True
+    for part in re.split(r"&&|\|\||[;|\n]", command):
+        words = part.split()
+        if not words or folder.as_posix() not in part:
+            continue
+        if words[0] == "git" and len(words) > 1 and words[1] in git_allowed:
+            continue
+        if words[0] not in READ_ONLY:
+            return True
+    return False
+
+
+def step_records(root: Path) -> Any:
+    """Return the ``StepRecords`` of the project, or ``None`` when the tool is absent.
+
+    The parser lives in ``tools/step_record.py`` so that the hooks, pre-commit and CI read
+    a record in the same way.
+    """
+    tools = root / "tools"
+    if not (tools / "step_record.py").is_file():
+        return None
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import step_record
+
+    return step_record.StepRecords(root)
 
 
 def placeholders_in(text: str) -> int:

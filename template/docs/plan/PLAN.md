@@ -19,11 +19,16 @@ own step.
 
 Status is one of: open, in progress, closed, dropped.
 
+Each step in the standard and load-bearing tiers has a step record in `docs/plan/steps/`,
+written when its work is about to start (`.claude/rules/sequencing.md` 5.8). The record
+states the expectation before the work and the analysis after it.
+
 ## Proposed steps
 
-Work that was requested or discovered and is not yet approved as a step.
+Work that was requested or discovered and is not yet approved as a step. `/reevaluate`
+writes here what the result of a step changes in the remaining steps.
 
-| Proposed | By | Reason |
+| Proposed | By | Reason, with the step record when a result led to it |
 | --- | --- | --- |
 
 ## Open decisions
@@ -31,6 +36,14 @@ Work that was requested or discovered and is not yet approved as a step.
 Decisions that only the user can take. Each is asked once.
 
 | Decision | Blocks step | Needed by | Answer |
+| --- | --- | --- | --- |
+
+## Prior work that this plan depends on
+
+Ids from `docs/plan/prior-work.md`, for each row that implements or compares a method
+(`.claude/rules/sequencing.md` 5.9).
+
+| Plan row | Entries | Decision (reuse, reproduce, new) | What the row takes from them |
 | --- | --- | --- | --- |
 
 ## Prior attempts that this plan depends on

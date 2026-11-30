@@ -12,6 +12,8 @@ Every file in this directory traces to that sentence.
 | --- | --- |
 | `00-session-zero.md` | The setup questions. `/onboard` asks them. |
 | `PLAN.md` | The global plan: every step, its status, the open decisions. `/plan-project` writes it; the user approves it. |
+| `prior-work.md` | What is already published or implemented, found by `/survey-prior-work` during planning. Plan rows and step records cite its entries. |
+| `steps/` | One record per step: the expectation before the work, the result, the analysis, and the consequence for the plan. `/register-step` and `/reevaluate` write them. |
 | `ci.md` | What CI runs, and the proof that CI fails on a broken commit. |
 | `frozen/` | Values that must not change during a run. |
 | `gaps-<date>.md` | Output of `/gap-analysis`, one per checkpoint. |

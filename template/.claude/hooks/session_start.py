@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """SessionStart: state where the project stands. Non-blocking.
 
-Reports the end goal, unpinned frozen values, uncommitted source, the review records, and
-the most recent attempts that did not work, so that a session starts from what earlier
-sessions learned.
+Reports the end goal, unpinned frozen values, the step records, uncommitted source, the
+review records, and the most recent attempts that did not work, so that a session starts
+from what earlier sessions learned.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from _common import (
     placeholders_in,
     project_dir,
     read_event,
+    step_records,
 )
 
 MAX = 9000
@@ -71,6 +72,20 @@ def main() -> None:
             "refuses to run while any remain. The maintainer supplies these values."
         )
 
+    records = step_records(root)
+    if records is not None and name == "implementation":
+        found = records.all()
+        summary = f"Step records in docs/plan/steps/: {len(found)}."
+        for record in found:
+            if record.state != "closed":
+                summary += f"\n- {record.name} is {record.state}."
+        if not records.in_work():
+            summary += (
+                "\nNo record is approved and open, so edits under src/ are denied. "
+                "/register-step writes the record of the next step, and the user approves it."
+            )
+        lines.append(summary)
+
     changed = changed_under(root)
     if changed is None:
         lines.append(
@@ -106,6 +121,19 @@ def main() -> None:
                 )
         summary += "\n`python3 tools/memory.py search <terms>` lists prior attempts on a topic."
         lines.append(summary)
+
+    summary_file = root / "memory" / "PROJECT.md"
+    if summary_file.is_file():
+        notes = root / ".local" / "notes.md"
+        lines.append(
+            "memory/PROJECT.md holds what the project has established, and it is true on "
+            "every machine. "
+            + (
+                ".local/notes.md holds what was learned about this machine."
+                if notes.is_file()
+                else ".local/notes.md, for what is learned about this machine, does not exist yet."
+            )
+        )
 
     reviews = root / ".claude" / "reviews"
     n_rev = len(list(reviews.glob("*.md"))) if reviews.is_dir() else 0

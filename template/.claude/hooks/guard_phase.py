@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse: refuse an edit under ``src/`` before setup and planning are complete.
+"""PreToolUse: refuse an edit under ``src/`` before the work is planned and registered.
 
 The work has three phases, each in its own session: setup, planning, implementation.
 ``_common.phase`` reads the phase from files. Implementation starts when
@@ -7,6 +7,11 @@ The work has three phases, each in its own session: setup, planning, implementat
 
 A person who needs to edit ``src/`` earlier starts the session with ``SKIP_PHASE_GATE=1``.
 Exploratory code belongs in ``.scratchpad/``, which this gate does not cover.
+
+In the implementation phase the gate also needs one step record in ``docs/plan/steps/`` that
+a person approved and that is not closed (Rule 5.8). The expectation of a step is written
+and examined before its code. A person who needs an edit outside a step, such as a typo in a
+comment, starts the session with ``SKIP_STEP_GATE=1``.
 
 This gate is advisory about order and does not protect a result, so it fails open: input
 that it cannot read lets the tool call proceed.
@@ -19,7 +24,31 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _common import BadEvent, emit, phase, project_dir, read_event
+from _common import BadEvent, emit, phase, project_dir, read_event, step_records
+
+
+def step_gate(root: Path, rel: Path) -> None:
+    """Deny the edit when no step record is approved and open."""
+    records = step_records(root)
+    if records is None or os.environ.get("SKIP_STEP_GATE") == "1" or records.in_work():
+        return
+    states = ", ".join(f"{r.name} is {r.state}" for r in records.all()) or "there is no record"
+    emit(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": (
+                    f"{rel} is implementation, and no step record in docs/plan/steps/ is "
+                    f"approved and open: {states}. /register-step writes the investigation, "
+                    "the assumptions, the expected outcome and what each outcome will mean. "
+                    "The user reads the record and approves it with "
+                    "`python3 tools/step_record.py approve <number> --by <name>`. "
+                    "Exploratory code goes in .scratchpad/."
+                ),
+            }
+        }
+    )
 
 
 def main() -> None:
@@ -46,6 +75,7 @@ def main() -> None:
 
     name, missing = phase(root)
     if name == "implementation":
+        step_gate(root, rel)
         return
     emit(
         {

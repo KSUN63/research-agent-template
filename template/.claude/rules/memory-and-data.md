@@ -134,3 +134,31 @@ A number is reportable when another person can produce it again from what was re
 | What was tried before | `memory/attempts.jsonl` | `tools/memory.py validate` |
 
 A result that lacks one of these is reported with that gap stated, as `not-verified`.
+
+## 6.8 — two memories: the project and the machine
+
+What a session learns is of two kinds, and they are kept apart, because the first is a
+result of the project and the second is true for one machine only.
+
+| Kind | Examples | File | In git |
+| --- | --- | --- | --- |
+| **Project** | A finding and its verdict; the state of each method; an approach that was dropped and why; a convention that was decided; an open question | `memory/PROJECT.md`, with details in `memory/attempts.jsonl` and `docs/plan/steps/` | yes |
+| **Machine** | The memory that a job needs on one GPU type; the walltime that a partition allows in practice; a module that must be loaded first; how a tool behaves under one scheduler | `.local/notes.md`, with the declared values in `.local/environment.json` | no |
+
+The test for a line: **would it be true for a collaborator who clones the repository onto
+another machine?** When it would, it is project memory. When it would not, it is a machine
+note. A line that mixes both is split: "the method needs about 20 GiB of GPU memory at batch
+size 8" is project memory, and "use the partition with the 40 GiB cards" is a machine note.
+
+- `memory/PROJECT.md` is a deliverable. It is the long-run summary of the project, and a
+  reader with none of the conversations starts from it. `/reevaluate` updates it when a
+  step record is closed, and `/ship-slice` commits it with the step.
+- Every line of `memory/PROJECT.md` cites a step record, an attempt id, a prior work entry
+  or a commit. It holds no partition, no account, no host name and no absolute path.
+- `.local/notes.md` is written when something about the machine cost time. A value that the
+  user selected goes into `.local/environment.json` through `/onboard`, not into the notes.
+- An attempt entry (6.2) states a machine detail only as a condition of the observation:
+  "on one 40 GiB GPU" is a condition, and the name of a partition is not needed.
+
+That a line is in the right file is **not enforced**. It depends on the author and the
+reviewer.

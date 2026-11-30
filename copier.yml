@@ -1,6 +1,6 @@
-# copier-research-agent — a Copier template for research code written with an AI coding agent.
+# research-agent-template — a Copier template for research code written with an AI coding agent.
 #
-#   copier copy gh:<owner>/copier-research-agent <new-project-folder>
+#   copier copy gh:KSUN63/research-agent-template <new-project-folder>
 #
 # The template has no tasks, so `--trust` is not required.
 
