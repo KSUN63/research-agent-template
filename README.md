@@ -63,7 +63,7 @@ files without filling them in. Use `copier copy`.
 copier update
 ```
 
-Updates need a tagged release of this repository. Tag each release (`v0.7.0`, …).
+Updates need a tagged release of this repository. Tag each release (`v0.0.1`, …).
 
 ## Developing the template
 
@@ -90,7 +90,7 @@ generated project, and holds the recorded output.
 | Step records: the tool, the guard, the gate on `src/` and the gate at the end of a turn | verified as subprocesses: `template/tests/` and the 28 decisions of `diagnostics/step-records/output.txt`, on macOS arm64 |
 | `/plan-project` with `/survey-prior-work` and the `literature-scout` agent | ran once in a live planning session on 2026-11-29: six scouts, 26 entries, a plan of 5 steps. `diagnostics/skills-trial/` holds the report and the 16 problems it found; 12 led to edits, and the edited skills have not run again. |
 | `/work` with `/register-step`, the gate on `src/` and `/reevaluate` | ran once in a live implementation session on 2026-11-29, on one step of a trial project, with an agent session approving in place of the user. The trial found two defects in the tool and the guards, which are fixed and tested. `reevaluate_gate.py` had no reason to block there, so its block is verified as a subprocess only. The skills as edited after the trial have not run again. |
-| Workflows on GitHub Actions | verified for Template CI on 2026-11-29: [green on `main`](https://github.com/KSUN63/research-agent-template/actions/runs/46181683243) at v0.7.0, and [red on a deliberately failing test](https://github.com/KSUN63/research-agent-template/actions/runs/46351377418) in the generation step. The workflow of a generated project has not run on GitHub. |
+| Workflows on GitHub Actions | verified for Template CI on 2026-11-29: [green on `main`](https://github.com/KSUN63/research-agent-template/actions/runs/46181683243) at commit `511e182`, and [red on a deliberately failing test](https://github.com/KSUN63/research-agent-template/actions/runs/46351377418) in the generation step. The workflow of a generated project has not run on GitHub. |
 | Hooks and skills inside a Claude Code session | `not-verified`: the hooks are tested as subprocesses only |
 | One real project through setup, planning and one step | `not-verified` |
 | Use by a second person from this README alone | `not-verified` |
