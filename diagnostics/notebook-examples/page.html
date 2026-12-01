@@ -1,0 +1,109 @@
+<title>Trial Research Notebooks</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a lab notebook. A narrow reading column; per project an end goal, an index of steps,
+   then one entry per step with its summary open and its eight sections folded. */
+:root {
+  --bg: #f1f2ee; --paper: #fafaf8; --ink: #11151a; --muted: #5d6771; --rule: #dcdfd8;
+  --teal: #0b7d6d; --wash: #e3f7f3; --peri: #4462b8;
+  --ok: #2f7f4f; --ok-wash: #e3f2e8; --bad: #b8473b; --bad-wash: #f8e6e3; --open: #8a6a14; --open-wash: #f6efd9;
+  --display: "Manrope", "Avenir Next", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", Menlo, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1413; --paper: #161d1c; --ink: #e4e9e7; --muted: #98a3a9; --rule: #2a3533;
+  --teal: #3cc4ae; --wash: #15332f; --peri: #8fa6ec;
+  --ok: #6cc28d; --ok-wash: #183324; --bad: #ee8a7e; --bad-wash: #3a1f1b; --open: #e0bd5c; --open-wash: #352c12;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0f1413; --paper: #161d1c; --ink: #e4e9e7; --muted: #98a3a9; --rule: #2a3533;
+  --teal: #3cc4ae; --wash: #15332f; --peri: #8fa6ec;
+  --ok: #6cc28d; --ok-wash: #183324; --bad: #ee8a7e; --bad-wash: #3a1f1b; --open: #e0bd5c; --open-wash: #352c12;
+  color-scheme: dark; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--body); }
+.wrap { max-width: 860px; margin: 0 auto; padding-block: 2.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 1.75rem; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+h1 { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.01em; }
+.lede { color: var(--muted); max-width: 65ch; margin: .4rem 0 0; }
+.eyebrow { font: 600 .72rem/1 var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--teal); }
+.tabs { display: flex; gap: .5rem; flex-wrap: wrap; }
+.tab { font: 600 .9rem var(--display); text-transform: capitalize; color: var(--muted); text-decoration: none;
+  padding: .45rem .9rem; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); }
+.tab[aria-current="true"] { color: var(--teal); border-color: var(--teal); background: var(--wash); }
+.tab:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--peri); outline-offset: 2px; }
+.notebook { display: grid; gap: 1.25rem; }
+.goal { border-left: 3px solid var(--teal); padding: .2rem 0 .2rem 1rem; }
+.goal p { font: 500 1.08rem/1.5 var(--display); margin: .35rem 0 0; max-width: 65ch; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; vertical-align: top; padding: .45rem .6rem; border-bottom: 1px solid var(--rule); }
+th { font-weight: 600; color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; }
+.index a { color: var(--ink); text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.index a:hover { text-decoration-color: var(--teal); }
+td.num { font-family: var(--mono); color: var(--muted); width: 3.5rem; }
+.chip { display: inline-block; font: 600 .74rem/1 var(--body); letter-spacing: .04em; text-transform: uppercase;
+  padding: .32rem .55rem; border-radius: 4px; white-space: nowrap; }
+.v-confirmed { color: var(--ok); background: var(--ok-wash); }
+.v-contradicted { color: var(--bad); background: var(--bad-wash); }
+.v-undecided, .v-not-set { color: var(--open); background: var(--open-wash); }
+.entry { background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 1.4rem; display: grid; gap: 1rem; min-width: 0; }
+.entry-head { display: grid; gap: .6rem; justify-items: start; }
+.entry-head h3 { font-size: 1.2rem; font-weight: 700; line-height: 1.35; }
+.facts { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; margin: 0; font-size: .82rem; }
+.facts div { min-width: 0; }
+.facts dt { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+.facts dd { margin: 0; }
+.summary { font-size: 1rem; }
+details { border-top: 1px solid var(--rule); }
+summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .6rem; padding: .7rem 0;
+  font: 600 .95rem var(--display); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "+"; font-family: var(--mono); color: var(--teal); width: 1ch; }
+details[open] > summary::before { content: "−"; }
+.tag { font: 500 .7rem var(--body); color: var(--peri); border: 1px solid var(--rule); border-radius: 4px; padding: .1rem .4rem; }
+.prose { min-width: 0; }
+.prose > :first-child { margin-top: 0; }
+.prose p, .prose li { max-width: 72ch; }
+.prose h3, .prose h4 { font-size: 1rem; margin: 1.2rem 0 .4rem; }
+.prose blockquote { margin: .6rem 0; padding: .1rem 0 .1rem 1rem; border-left: 2px solid var(--rule); color: var(--muted); }
+.prose code { font: .85em var(--mono); background: var(--wash); padding: .05rem .3rem; border-radius: 3px; overflow-wrap: anywhere; }
+.prose pre { background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: .8rem 1rem; overflow-x: auto; }
+.prose pre code { background: none; padding: 0; overflow-wrap: normal; }
+.prose a { color: var(--teal); }
+footer { color: var(--muted); font-size: .82rem; max-width: 65ch; }
+@media (max-width: 520px) { .entry { padding: 1rem; } h1 { font-size: 1.5rem; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<main class="wrap">
+  <header>
+    <span class="eyebrow">research-agent-template · trial of 2026-11-30 to 2026-12-01</span>
+    <h1>Trial research notebooks</h1>
+    <p class="lede">Each entry records one closed step of a trial project: the locked expectation, the commands as run, the results with their sources, the verdict, and what it changes in the plan. The entries were written by agents from the project files alone. The Markdown files are the source; this page is a view of them.</p>
+  </header>
+  <nav class="tabs" aria-label="Notebooks">{{TABS}}</nav>
+  {{BODY}}
+  <footer>Blocks marked “from the records” are generated from the step record and git and are checked against them. Everything else was written by the agent and cites a log, a ledger row or a command. Approvals and acceptances in this trial were given by a Claude session standing in for the user.</footer>
+</main>
+
+<script>
+(() => {
+  const books = [...document.querySelectorAll(".notebook")];
+  const tabs = [...document.querySelectorAll(".tab")];
+  function show() {
+    const id = location.hash.slice(1);
+    const target = document.getElementById(id);
+    const book = target ? (target.closest(".notebook") || books[0]) : books[0];
+    books.forEach(b => { b.hidden = b !== book; });
+    tabs.forEach(t => t.setAttribute("aria-current", String(t.getAttribute("href") === "#" + book.id)));
+    if (target && target !== book) target.scrollIntoView();
+  }
+  addEventListener("hashchange", show);
+  show();
+})();
+</script>
