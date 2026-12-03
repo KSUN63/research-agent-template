@@ -21,8 +21,9 @@ grep -m1 '^Status:' docs/plan/PLAN.md
   its own.
 - `docs/plan/PLAN.md` is absent or is not `Status: approved`: stop. `/plan-project` is a
   session of its own.
-- The request is not a row of the plan: add the row under **Proposed steps** and ask the
-  user. Work that has no row does not start (3.1).
+- The user asked for work that is not a row of the plan: add the row under **Proposed
+  steps** and ask the user. Work that has no row does not start (3.1).
+- An idea of your own that is not a row: add it to the task queue (3.7) and continue.
 
 ## 2. Read before building
 
@@ -77,7 +78,16 @@ next approach starts, and add the approach to the Result section of the step rec
 `/reevaluate` writes the result, the analysis and the proposals for the remaining plan, and
 then the turn ends. The next step is not registered until the user accepted the record.
 
-## 6. Leave a handoff (5.5)
+## 6. Keep the step at its planned size (3.7)
+
+Each time something outside the done-condition comes up — a review finding, a cleaner
+design, a test that would be nice, a question that the result opens — add it with
+`python3 tools/task_queue.py add` and return to the step. Tell the user only about an item
+that blocks the step or that shows something broken that worked before. End each turn that
+added items with the line from `python3 tools/task_queue.py summary`, and nothing more about
+them.
+
+## 7. Leave a handoff (5.5)
 
 At the end of each chunk, written for a reader who has none of this conversation: what
 exists, what is verified and what is `not-verified` with numbers and their source, the exact

@@ -51,7 +51,8 @@ Start with the re-evaluation against the end goal, in two to four sentences:
   change to it;
 - whether the plan still leads to the end goal, or which plan row should change;
 - whether an assumption above was shown to be false.
-A proposed change to the plan goes under "Proposed steps" in docs/plan/PLAN.md (rule 5.8).
+A change that a result forces on the plan goes under "Proposed steps" in docs/plan/PLAN.md
+(rule 5.8); other ideas of work go into docs/plan/queue.md (rule 3.7).
 Only the user changes the end goal or the plan rows.
 
 Then one bullet per step. For each step, state:

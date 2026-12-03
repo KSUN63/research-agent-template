@@ -75,6 +75,9 @@ jobs:
       - name: Step records keep their format
         if: github.event_name != 'pull_request'
         run: python3 tools/step_record.py check
+
+      - name: The task queue keeps its format
+        run: python3 tools/task_queue.py check
 {% endraw %}
       - name: Tests, CI-safe subset
         run: uv run pytest -m "not compute and not local_data" -q

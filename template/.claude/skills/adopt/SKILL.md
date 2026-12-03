@@ -1,0 +1,97 @@
+---
+name: adopt
+description: Setup for an existing folder that the template was added to. Decide with the user which parts to read when the folder is large, read the code and the documents to rebuild the goal and the roadmap that already exist, have an independent critic comment on what is weak, then agree with the user on the goal, the fixes that come first and the next parts. Use from /onboard when tools/survey_folder.py reports work from before the template.
+allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearch, WebFetch
+---
+
+# Adopting an existing folder
+
+The folder holds the user's work, and that work may already have a goal, a roadmap and
+results. A new plan that ignores them repeats work or contradicts it; a plan that copies
+them unread inherits whatever in them is broken. This skill rebuilds what exists, has it
+criticised, and agrees with the user on what comes next.
+
+The rules of asking in `/onboard` hold here: plain text, one question per message, no answer
+taken from the files. This skill writes only `docs/plan/adoption.md`, `docs/plan/README.md`,
+`docs/plan/prior-work.md` and `docs/plan/queue.md`. It changes no file of the user's, and it
+runs no training, no job and no command that writes outside `.scratchpad/`.
+
+## 1. Decide what to read
+
+```bash
+python3 tools/survey_folder.py
+```
+
+- **The survey says the folder is small enough to read completely**: read all of its code
+  and documents in step 2.
+- **The survey says the folder is too large**: do not read it end to end. Show the user the
+  table of parts and the documents that may hold a goal or a roadmap, and ask one question:
+  which parts should be read? Offer two ways in one line each: the parts that the user names,
+  or the plan and handover documents first and then only the code that they point to. Read
+  only what the user chose, and list every part that was not read under **Not read** in
+  `adoption.md`.
+
+## 2. Read, and rebuild the goal and the roadmap
+
+Read in this order, and stop following a thread once it has answered the question in hand:
+the README and the top-level documents; the plan, roadmap and handover documents; the
+entrypoints and the tests; result files by name and size, without loading data. For each
+claim keep the path and the commit it came from.
+
+Write the draft of `docs/plan/adoption.md` with these sections:
+
+| Section | Content |
+| --- | --- |
+| Read and not read | The parts that were read, and the parts that were not, with the user's choice |
+| The goal as found | The goal in the folder's own words, with its path; whether a result could show it false |
+| The roadmap as found | Each item with its source path and its state: done (with the evidence: a commit, a test, a result file), open, abandoned, or `not-verified`. A result that a document reports is "reported", not "reproduced" |
+| What looks broken | Tests that fail, scripts that name missing files, documents that contradict the code, each with its evidence |
+| Earlier results | The results that later work may depend on, with their files |
+| Critique | Filled in step 3 |
+| Agreed with the user | Filled in step 4 |
+
+When the folder has no roadmap, rebuild one from the history
+(`git log --reverse --date=short --format='%h %ad %s'`), group the commits into the parts that
+the work went through, and mark the section "rebuilt from the history".
+
+Running the folder's own tests shows what is broken better than reading does. Ask the user
+before running them, and say how long they are expected to take and whether they need data
+or compute.
+
+## 3. An independent critique
+
+Dispatch the `roadmap-critic` agent with the path of the draft, the parts that were read,
+and the goal in the user's own words from `/onboard`. Do not give it your reasoning or your
+conclusions beyond what the draft states.
+
+Write each of its comments under **Critique**, with your answer: accepted, and what changed
+in the draft; or disputed, and the evidence. Run one round. Run a second round only when the
+first returned a CRITICAL comment that changed the roadmap; there is no third. Comments that
+ask for work the goal does not need go into the task queue.
+
+## 4. Discuss with the user, one topic per message
+
+1. **The goal.** Show the goal as found beside the user's own words and, when they differ or
+   cannot be shown false, one proposed wording. The user decides.
+2. **What is broken.** List each broken thing with its evidence, the proposed fix and its
+   rough size. Ask which fixes come first; a project that is broken is fixed before new work
+   starts. Fixes that the user does not choose go into the queue.
+3. **The roadmap and the next parts.** Show what is done and what is open, the critic's main
+   comments, and three to six proposed next parts, each one sentence with what it will show
+   and the observation that will show it. Ask whether the parts make sense, and revise until
+   the user confirms them.
+4. **Context.** When the next parts implement or compare a method, ask whether the user
+   wants a literature search first; when yes, run steps 2 to 4 of part 1 of `/onboard`.
+
+## 5. Record
+
+Complete **Agreed with the user** in `adoption.md`: the goal, the fixes in the chosen order,
+and the next parts, with the user's name and the date. Copy the goal and the parts under
+**Goal and parts** in `docs/plan/README.md`. `/plan-project` reads both: the accepted fixes
+become the first steps after step 1, and the next parts follow them.
+
+## Done when
+
+`docs/plan/adoption.md` holds the five sections and the user's confirmation, every part that
+was not read is listed, and every comment of the critic has an answer. Return to part 3 of
+`/onboard`.

@@ -200,6 +200,24 @@ def test_session_start_states_the_phase(project: Path) -> None:
     assert text.startswith("Phase: setup.")
 
 
+def test_session_start_reports_the_task_queue(project: Path) -> None:
+    (project / "tools").mkdir()
+    (project / "tools" / "task_queue.py").write_text((TOOLS / "task_queue.py").read_text())
+    queue = project / "docs" / "plan" / "queue.md"
+    queue.write_text(
+        "| Id | Task | Found in | Blocks | Status |\n| --- | --- | --- | --- | --- |\n"
+        "| Q1 | Cache inputs | step 2 | none | queued |\n"
+        "| Q2 | Parser drops row 1 | step 3 | step 3 | raised |\n"
+    )
+    event = json.dumps({"hook_event_name": "SessionStart"})
+    text = json.loads(run_hook("session_start.py", project, event).stdout)
+    context = text["hookSpecificOutput"]["additionalContext"]
+    assert "Task queue: 2 open items" in context and "1 block current work (Q2)" in context
+    queue.write_text("no table here\n")
+    text = json.loads(run_hook("session_start.py", project, event).stdout)
+    assert "The task queue cannot be read" in text["hookSpecificOutput"]["additionalContext"]
+
+
 TOOLS = Path(__file__).parent.parent / "tools"
 STEP = "docs/plan/steps/03-scorer.md"
 FILLED = {

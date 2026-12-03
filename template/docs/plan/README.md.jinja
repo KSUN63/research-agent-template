@@ -22,12 +22,21 @@ old goal, and the next report states in its re-evaluation that the goal changed.
 | --- | --- |
 | `00-session-zero.md` | The setup questions. `/onboard` asks them. |
 | `PLAN.md` | The global plan: every step, its status, the open decisions. `/plan-project` writes it; the user approves it. |
+| `queue.md` | Work that was found or thought of and that no current step needs. Agents add to it; the user promotes or drops each item in a planning session. |
+| `adoption.md` | For a folder that existed before the template: what was read, the goal and roadmap as found, the critique, and what the user agreed. `/adopt` writes it. |
 | `prior-work.md` | What is already published or implemented, found by `/survey-prior-work` during planning. Plan rows and step records cite its entries. |
 | `local/` | The local plan of a chunk: goal, done-when, ordered steps, what is out of scope, how to resume. `/work` writes it. |
 | `steps/` | One record per step: the expectation before the work, the result, the analysis, and the consequence for the plan. `/register-step` and `/reevaluate` write them. |
 | `ci.md` | What CI runs, and the proof that CI fails on a broken commit. |
 | `frozen/` | Values that must not change during a run. |
 | `gaps-<date>.md` | Output of `/gap-analysis`, one per checkpoint. |
+
+## Goal and parts
+
+The goal in the user's own words and the parts that the user confirmed in `/onboard`.
+`/plan-project` cuts these parts into steps.
+
+`not-verified`
 
 ## Session zero answers
 
@@ -41,6 +50,7 @@ Answers that hold for the whole project. Machine-specific answers are in the unt
 | May the agent push branches and open pull requests? | `not-verified` | — |
 | Who else works in this repository? | `not-verified` | — |
 | Where is the ledger under `runs/` backed up? | `not-verified` | — |
+| Which literature tools can this project use (a search service, a command-line tool, a connector)? | `not-verified` | — |
 
 ## Never guess, in this project
 

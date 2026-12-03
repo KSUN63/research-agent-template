@@ -22,6 +22,7 @@ from _common import (
     project_dir,
     read_event,
     step_records,
+    task_queue_summary,
 )
 
 MAX = 9000
@@ -133,6 +134,13 @@ def main() -> None:
                 if notes.is_file()
                 else ".local/notes.md, for what is learned about this machine, does not exist yet."
             )
+        )
+
+    queue_line = task_queue_summary(root)
+    if queue_line:
+        lines.append(
+            queue_line + " Work that the current step does not need goes there "
+            "(change-scope.md 3.7); raise only an item that blocks."
         )
 
     reviews = root / ".claude" / "reviews"

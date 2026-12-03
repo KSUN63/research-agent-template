@@ -55,15 +55,26 @@ domain, the author, the Python version and the licence.
 The "Use this template" button of GitHub does not work for this repository. It copies the
 files without filling them in. Use `copier copy`.
 
+For a folder that already holds work, commit that work first, then add the template on a
+branch, resolve the conflicts with your own `README.md`, `CLAUDE.md` and `.gitignore`, and
+commit. `/onboard` then detects the earlier work and runs `/adopt`.
+
+```bash
+cd my-existing-folder
+git switch -c chore/adopt-research-agent-template
+uvx copier copy gh:KSUN63/research-agent-template .
+```
+
 ## Contents of a generated project
 
 | Part | Purpose |
 | --- | --- |
 | Six rules in `.claude/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data |
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
-| Fourteen skills in `.claude/skills/` | `/onboard`, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it |
+| Fifteen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it |
 | Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, review record and analysis before a turn ends |
-| `tools/` | Attempts record, step records, data manifest, large-file guard, frozen-value check, machine record |
+| `tools/` | Attempts record, step records, task queue, folder survey, data manifest, large-file guard, frozen-value check, machine record |
+| `docs/plan/queue.md` | Work that an agent found or thought of and that no current step needs; the user promotes or drops each item in a planning session, and only an item that blocks is raised at once |
 | `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, approved by the user before the work; then the result, the analysis and the proposed changes to the plan |
 | `memory/attempts.jsonl` | What was tried, what was observed, what was learned; failures included |
 | `memory/PROJECT.md` | The long-run summary of the project, kept apart from notes on one machine (`.local/notes.md`); a deliverable |
@@ -76,7 +87,7 @@ files without filling them in. Use `copier copy`.
 
 | Session | Skill | Result |
 | --- | --- | --- |
-| Setup | `/onboard` | `.local/environment.json`: the machine, the scheduler, and the resources that the user allowed. Untracked. |
+| Setup | `/onboard`, with `/adopt` for an existing folder | The goal and three to six parts that the user confirmed, one question at a time, after a parallel literature search, in `docs/plan/README.md`; for an existing folder, `docs/plan/adoption.md` with the goal and roadmap as found, an independent critique and the fixes that come first; and `.local/environment.json` with the machine, the scheduler and the resources that the user allowed, untracked |
 | Planning | `/plan-project` | `docs/plan/prior-work.md` from a literature search by subagents, and `docs/plan/PLAN.md`, which the user approves |
 | Implementation | `/work` | One step, one reviewed pull request. The user approves the expectation of the step before the work, and accepts its analysis after it. |
 

@@ -11,8 +11,8 @@ is tested. Rule 5 states the order of the work; this rule states its size.
   parameter or an abstraction that no present caller uses is out of scope.
 - Search before writing: first `python3 tools/memory.py search`, then
   `docs/plan/prior-work.md` (5.9), then the repository, then maintained packages.
-- A problem found outside the step becomes a new row in the plan. It does not enter the
-  current diff.
+- Work found or thought of outside the step goes into the task queue (3.7). It does not
+  enter the current diff, and it is not proposed in the conversation.
 - A time-boxed exploration is a **spike**. The result of a spike is an entry in
   `memory/attempts.jsonl` (Rule 6). The code of a spike is not merged.
 
@@ -106,8 +106,29 @@ A rule that only one tool enforces holds only for the users of that tool.
 
 | Layer | Applies to | Checks |
 | --- | --- | --- |
-| Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, step record guard, the gate on `src/`, lint after edit, review record and analysis before stop, denied `git add -A` |
-| pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint, format, large files, frozen diff, attempts record, step records, registry |
+| Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, step record guard, the gate on `src/`, lint after edit, review record and analysis before stop, denied `git add -A`, the queue counts at session start |
+| pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint, format, large files, frozen diff, attempts record, step records, task queue, registry |
 | CI, `.github/workflows/ci.yml` | Every pull request | All of the above, types, import boundaries, tests |
 
 CI is the authority. The two earlier layers exist to report a failure sooner.
+
+## 3.7 — the task queue
+
+An agent always sees more work than the step needs: a cleaner design, a faster path, a test
+that would be nice, a related question. Each such idea, done or proposed at once, makes the
+step larger than the plan says it is, and a step that keeps growing is never closed. So the
+idea goes into `docs/plan/queue.md` with `tools/task_queue.py add`, and the step continues as
+it was planned.
+
+- **What goes in.** Every idea of work that the done-condition of the current step does not
+  need, including review findings outside that done-condition and follow-ups that a result
+  suggests.
+- **When the user hears of it.** Only when the item blocks: the current step cannot reach its
+  done-condition without it, or something that worked before is now broken. Such an item is
+  added with `--blocks` and raised in the same turn, in one sentence with the evidence.
+  Every other item is not mentioned, except as the count that `task_queue.py summary` prints.
+- **The assessment at each iteration.** When a step produces its result (`/reevaluate`), when
+  a review returns, and before a session ends, the agent reads the open items again and asks
+  of each one whether it now blocks the next step. One that does is raised; the others stay.
+- **Who decides.** The user, in a planning session: promote an item to a plan row, or drop
+  it. An agent never promotes, drops or starts a queued item on its own.

@@ -46,6 +46,11 @@ it. Reproduce at least the CRITICALs yourself before acting on them.
 Fix every CRITICAL. Close or accept every MAJOR **in writing, with a reason**. When a fix
 changed behaviour, dispatch the reviewer again on the changed files.
 
+A finding that the done-condition of the step does not need — a refactoring, a further
+case, a feature — is answered "queued as Q<n>" and added with `python3 tools/task_queue.py
+add --found-in "review of <component>"`. It is not fixed in this step (`change-scope.md`
+3.7).
+
 Then write the record to `.claude/reviews/<component>-<date>.md`:
 
 ```bash
