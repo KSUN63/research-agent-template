@@ -61,12 +61,19 @@ never ASCII art.
 
 | Phase | Skill | Ends when |
 | --- | --- | --- |
-| Setup | `/onboard` | `.local/environment.json` records the machine, the scheduler and the resources that the user allowed |
+| Setup | `/onboard`, with `/adopt` for an existing folder | The user confirmed the goal and its parts, recorded in `docs/plan/README.md`, and `.local/environment.json` records the machine, the scheduler and the resources that the user allowed |
 | Planning | `/plan-project`, with `/survey-prior-work` | `docs/plan/prior-work.md` holds what is published, and `docs/plan/PLAN.md` has `Status: approved`, set by the user |
 | Implementation | `/work` | One step per session is the normal size |
 
 Each phase is a separate session. A file carries the result to the next session; the
 conversation does not. The SessionStart hook states the present phase.
+
+### Keep each step at its planned size (3.7)
+
+Work that the current step does not need goes into `docs/plan/queue.md` with
+`python3 tools/task_queue.py add`, and the step continues. Tell the user about a queued item
+only when it blocks the current step or shows that something which worked before is broken.
+The user promotes or drops queued items in a planning session.
 
 ### The stages of one step
 
@@ -95,7 +102,7 @@ expensive has a check. CI is the authority; the other layers report a failure so
 
 | Layer | Check | Effect |
 | --- | --- | --- |
-| Claude Code | `SessionStart` | States the phase, the end goal, unpinned frozen values, uncommitted `src/` files, and the recent attempts that did not work. |
+| Claude Code | `SessionStart` | States the phase, the end goal, unpinned frozen values, uncommitted `src/` files, the recent attempts that did not work, and the counts of the task queue. |
 | Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. A shell command whose text names the folder, a heredoc included, passes only when it is a plain reader (`ls`, `cat`, `grep`, `git diff`, …); the Read tool always passes, and a script that must name the folder is written with the Write tool. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
 | Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit under `src/` until setup and planning are complete, and then until a person approved the step record of the step in work. A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. |
 | Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, a change to the four lines that a person sets, and the commands `step_record.py approve` and `accept`. Blocks on input that it cannot read. |
@@ -103,7 +110,7 @@ expensive has a check. CI is the authority; the other layers report a failure so
 | Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files under `src/` have no review record that holds the hash of that state. |
 | Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Shows the user the command when a record waits for a person. |
 | Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
-| pre-commit | `.pre-commit-config.yaml` | Lint, format, large files and data files, frozen diff, attempts record, step records, contract registry. |
+| pre-commit | `.pre-commit-config.yaml` | Lint, format, large files and data files, frozen diff, attempts record, step records, task queue, contract registry. |
 | CI | `.github/workflows/ci.yml` | All of the above, types, import boundaries, the lock file, and the CI-safe tests. |
 
 Not enforced, and therefore dependent on the author and the reviewer: that an attempt entry
@@ -206,6 +213,8 @@ cost of designing the wrong thing exceeds the cost of reviewing the design.
 - Mark something done because the happy path works.
 - Infer a location, an identifier, or a reference that was supposed to be supplied.
 - Build breadth before one unit runs end to end.
+- Do work that the current step does not need, or propose it in the conversation, instead of
+  adding it to the task queue.
 - Report success for work that was not independently reviewed.
 - Omit a failed attempt from `memory/attempts.jsonl`, or record a success without evidence.
 - Edit the assumptions or the expected outcome of a step after its result is known, or

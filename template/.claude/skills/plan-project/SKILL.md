@@ -21,6 +21,10 @@ Write it for a reader who has none of this conversation.
 - `memory/PROJECT.md` and `docs/plan/prior-work.md` — what the project has established, and
   what is already published.
 - The code that exists: entrypoints, `contracts/capabilities.json`, the tests.
+- The goal and its parts that the user confirmed in `/onboard`, under **Goal and parts** in
+  `docs/plan/README.md`, and for an adopted folder `docs/plan/adoption.md`. The plan follows
+  those parts; a part that the plan splits further keeps its name.
+- The open items of `docs/plan/queue.md`. This is the session where the user decides them.
 
 ## 2. Ask what is still open, in one message
 
@@ -54,6 +58,10 @@ an open decision.
   agent submits the job.
 - Everything that only the user can decide goes under **Open decisions**, with what it
   blocks.
+- Write only the steps that the end goal needs. A step that would be useful but that no part
+  of the goal needs goes into the task queue (`change-scope.md` 3.7), not into the plan.
+- For an adopted folder, the fixes that `docs/plan/adoption.md` lists as accepted by the user
+  come right after step 1, before any new work.
 - Cite the id of each prior attempt that the plan depends on or avoids.
 - For each row that implements or compares a method, cite the entries of
   `docs/plan/prior-work.md` under **Prior work that this plan depends on**. A row whose
@@ -69,7 +77,9 @@ report that before asking for approval.
 
 ## 6. Obtain approval
 
-Present the step table and the open decisions. The user approves by changing the header of
+Present the step table and the open decisions. Then list the open items of the task queue
+and ask the user to promote or drop each one; an item the user does not decide stays
+queued. The user approves by changing the header of
 `docs/plan/PLAN.md` to `Status: approved`, with their name and the date. The agent does not
 change that line.
 

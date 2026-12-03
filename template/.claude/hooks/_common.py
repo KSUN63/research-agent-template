@@ -143,6 +143,25 @@ def step_records(root: Path) -> Any:
     return step_record.StepRecords(root)
 
 
+def task_queue_summary(root: Path) -> str | None:
+    """Return the one-line summary of ``docs/plan/queue.md``, or ``None`` when it cannot.
+
+    The parser lives in ``tools/task_queue.py``, so that pre-commit, CI and this hook read the
+    table in the same way. A table that does not parse is reported as such.
+    """
+    tools = root / "tools"
+    if not (tools / "task_queue.py").is_file():
+        return None
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import task_queue
+
+    try:
+        return str(task_queue.TaskQueue(root).summary())
+    except task_queue.QueueError as exc:
+        return f"The task queue cannot be read: {exc}"
+
+
 def placeholders_in(text: str) -> int:
     """Count the YAML values in *text* that are still ``TODO``. Comments are not values."""
     count = 0

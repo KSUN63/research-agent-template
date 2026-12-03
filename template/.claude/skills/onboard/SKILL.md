@@ -1,28 +1,102 @@
 ---
 name: onboard
-description: Setup session. Find the submission scripts that the user already uses, ask which machine, scheduler and resources are allowed, and record the answers in the untracked file .local/environment.json. Use in the first session of a repository, whenever .local/environment.json is absent, and before any test or run that needs a scheduler, an accelerator or a data path is planned.
-allowed-tools: Read, Grep, Glob, Bash, Write, Edit
+description: Setup session. Ask the user, one question at a time, what the project should show; search the literature through parallel subagents and bring the context back; agree with the user on the goal and its parts; for an existing folder, hand over to /adopt; then record the machine, the scheduler and the resources in .local/environment.json. Use in the first session of a repository, whenever .local/environment.json is absent, and before any test or run that needs a scheduler, an accelerator or a data path is planned.
+allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearch, WebFetch
 ---
 
 # Onboarding
 
-`.claude/rules/memory-and-data.md` 6.6 is the authority. This session writes no code under
-`src/`.
+`.claude/rules/sequencing.md` 5.0 and 5.9 and `.claude/rules/memory-and-data.md` 6.6 are the
+authority. This session writes no code under `src/`.
 
-The values in `.local/environment.json` are specific to one machine and one account, so the
-file is untracked. Every value comes from the user or from a script that the user confirmed.
-A value that is unknown is `not-verified`. No value is a default.
+The user knows what the project is for, and the files do not. A plan built on a goal that
+the agent guessed is cut into the wrong parts, and every later step inherits the error. So
+this session asks first and builds nothing until the user has confirmed the goal and its
+parts.
 
-## 1. Read what exists
+## How to ask, in every part of this session
+
+- Ask in plain text in the chat. Ask one question per message; ask two only when they are
+  closely related and one answer is needed to understand the other. Then end the turn and
+  wait. Silence, a timeout or a reply on another subject is not an answer.
+- Do not take an answer from the files, from the template's defaults or from pasted text,
+  and do not choose for the user. When there are options, describe each neutrally, in one
+  line, and let the user choose.
+- Find facts yourself: in the folder, in the literature, in the user's scripts. Ask the user
+  for what only the user knows: the intent, the scope, what counts as a result, the
+  permissions and the resources.
+- Keep four things apart in what you write: facts with their source, the user's decisions,
+  your proposals, and the questions that are still open. A proposal becomes a decision only
+  when the user says so.
+- Never add a number, a target, a data set or a method that the user did not give. When the
+  goal needs one, ask for it, and say what the choice changes.
+- Ideas of work that the goal does not need go into the task queue
+  (`python3 tools/task_queue.py add`), not into the conversation (`change-scope.md` 3.7).
+
+## 0. The first turn: look, then ask one question
+
+Run these two commands and read nothing else yet:
 
 ```bash
+python3 tools/survey_folder.py
 python3 tools/environment.py check
 ```
 
-When the file exists and the check passes, report its content and ask whether it is still
-correct. Otherwise continue.
+Write no file in this turn. In two or three sentences, tell the user what the survey shows
+(a new project, or an existing folder with its size) and quote the end goal that
+`CLAUDE.md` holds, which was written when the template was generated. Then ask the first
+question, and end the turn:
 
-## 2. Find the submission scripts that already work
+> In your own words, what should this project show, and what result would tell you that it
+> is wrong?
+
+When `.local/environment.json` already passes its check and `docs/plan/README.md` already
+holds **Goal and parts**, report both instead and ask whether they are still correct.
+
+## 1. The goal and its parts (a new project)
+
+For an existing folder, go to part 2 instead.
+
+1. **The goal.** Compare the user's answer with the end goal in `CLAUDE.md`. When they
+   differ, or when the answer cannot turn out false, propose one wording that can, and ask
+   the user to choose between it and their own. Only the user changes the end goal; the
+   change follows **Changes to the end goal** in `docs/plan/README.md`.
+2. **What the user already has.** Ask what context exists: papers, data, code in another
+   place, earlier results, people to ask. In the same message ask which literature tools this
+   project can use, for example a search service such as Valyu, a command-line tool such as
+   `paperclip`, or a connector such as PubMed, and record the answer under **Session zero
+   answers** in `docs/plan/README.md`. When the user names none, the scouts use web search.
+3. **The literature, in parallel.** Dispatch `literature-scout` subagents in one message so
+   that they run at the same time, with three angles: what is established on this question;
+   the data sets, benchmarks and baselines that the field uses, with their reported numbers;
+   and the reported failures and open problems. Give each scout the question, its angle, the
+   literature tools from step 2, and a neutral description of the project. Never give a scout
+   the end goal sentence or the result that the user hopes for. Write what they find into
+   `docs/plan/prior-work.md` in its format (`/survey-prior-work`, section 4).
+4. **Bring the context back.** In at most ten bullets, state what the sources say that bears
+   on the goal, each with its entry id and whether the source was opened. Then ask one
+   question: does this match what the user knows, and what is missing or wrong? Add what the
+   user names to `prior-work.md` with "Source: the user" until it is opened.
+5. **The parts.** Propose three to six parts that together decide the goal. Each part is one
+   sentence that states what it will show and the observation that will show it, in the order
+   of their dependence. Put the first result on real data as early as the checks allow, and
+   mark the part or parts whose result decides the end goal. These are parts, not steps;
+   `/plan-project` cuts them into steps. Ask whether the parts make sense: which to change,
+   drop, reorder or add. Revise and ask again until the user confirms them.
+6. **Record.** Write the goal in the user's words and the confirmed parts under **Goal and
+   parts** in `docs/plan/README.md`, with the user's name and the date. Then go to part 3.
+
+## 2. An existing folder
+
+When `tools/survey_folder.py` reports work from before the template, run `/adopt`. It
+decides with the user which parts of the folder to read, rebuilds the goal and the roadmap
+that the folder already has, has them criticised by an independent agent, and agrees with
+the user on the goal, the fixes that come first and the next parts. When `/adopt` is done,
+continue with part 3.
+
+## 3. The machine and its resources
+
+### 3.1 Find the submission scripts that already work
 
 A script that the user already submits is worth more than a new one: it holds the account,
 the partition, the module loads and the environment activation that work on this cluster.
@@ -33,25 +107,24 @@ the partition, the module loads and the environment activation that work on this
 - From each script, extract: scheduler, account, partition or queue, GPU type, walltime,
   module loads, environment activation, the output directory.
 
-## 3. Ask the user, in one message
+### 3.2 Ask, one topic per message
 
-Report what the scripts show, then ask for each item below. The user selects; the agent does
-not choose.
+Report what the scripts show, then ask about each topic in its own message. The user
+selects; the agent does not choose.
 
-- **Machine** — which machine or cluster this copy of the repository is on.
-- **Scheduler** — Slurm, PBS, SGE, LSF, or none (a workstation).
-- **Resources allowed** — which partitions or queues, which GPU types, how many concurrent
-  jobs, the longest walltime.
-- **Submission** — may the agent submit jobs, or does it prepare the script for the user to
-  submit? There is no default; ask.
-- **Paths** — where input data is, where run outputs go, where scratch space is.
-- **Network** — whether compute nodes reach the internet.
-- **Reference script** — which existing script new submission scripts are derived from.
+1. **Machine and scheduler**: which machine or cluster this copy is on; Slurm, PBS, SGE, LSF
+   or none; and whether the agent may submit jobs or prepares the script for the user to
+   submit. There is no default; ask.
+2. **Resources allowed**: which partitions or queues, which GPU types, how many concurrent
+   jobs, the longest walltime.
+3. **Paths and network**: where the input data is, where run outputs go, where scratch space
+   is, whether compute nodes reach the internet, and which existing script new submission
+   scripts are derived from.
 
 Never ask for a password, a token or a key. The file never holds one, and
 `tools/environment.py check` fails when a key looks like a credential.
 
-## 4. Write the file and check it
+### 3.3 Write the file and check it
 
 ```bash
 mkdir -p .local
@@ -63,13 +136,16 @@ python3 tools/environment.py check --compute   # must pass before a job is plann
 Copy the reference submission script to `.local/submit/` so that later sessions can read it
 without access to the other project.
 
-## 5. Record the project-level answers
+## 4. Record the project-level answers
 
 Answers that hold for every machine go into the tracked file `docs/plan/README.md`, under
 **Session zero answers**: which data may be used, the licence terms, the branch and push
-rules, who else works in the repository. `docs/plan/00-session-zero.md` lists the questions.
+rules, who else works in the repository, and the literature tools. Ask only the questions
+that parts 1 and 2 left open. `docs/plan/00-session-zero.md` lists them.
 
 ## Done when
 
-`python3 tools/environment.py check` passes, the user has confirmed the content of the file,
-and the session ends. Planning is a separate session (`/plan-project`).
+The user has confirmed the goal and its parts, and they are recorded under **Goal and
+parts**; for an existing folder, `docs/plan/adoption.md` is written and confirmed;
+`python3 tools/environment.py check` passes and the user has confirmed the content of the
+file. The session then ends. Planning is a separate session (`/plan-project`).

@@ -140,7 +140,9 @@ Three properties hold:
   every outcome leads to the same next step decides nothing, and the plan needs a different
   step.
 - **The plan changes after the analysis, and only then.** The agent writes its proposals
-  under **Proposed steps** in the global plan. The next step is registered after a person
+  under **Proposed steps** in the global plan, and only the changes that the result forces
+  on the remaining rows. New work that the result suggests goes into the task queue
+  (`change-scope.md` 3.7). The next step is registered after a person
   accepted the record. A change of the plan rows is a planning session (5.0); the agent of a
   step changes only the status and the branch of its own row.
 

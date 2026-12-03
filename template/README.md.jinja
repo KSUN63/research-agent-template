@@ -38,10 +38,22 @@ reproducible.
 
 ### 1. Setup session — `/onboard`
 
-The agent looks for the job submission scripts that you already use, and asks which machine,
-scheduler, partitions, GPU types and paths it may use, and whether it may submit jobs. It
-records your answers in `.local/environment.json`. That file stays on this machine and is
-not in git. The agent never asks for a password or a token.
+The agent first asks you, one question at a time, what the project should show and what
+result would show that it is wrong. It then searches the literature through several
+subagents in parallel, brings back what bears on the goal, and asks what is missing. It
+proposes three to six parts that together decide the goal and revises them until you
+confirm them; they are recorded in `docs/plan/README.md`.
+
+When the folder held work before the template was added, `/adopt` runs instead of the
+literature step. When the folder is large, the agent asks which parts to read. It rebuilds
+the goal and the roadmap that the folder already has, has an independent agent criticise
+them, and asks you which broken things to fix first and which parts come next. The result
+is `docs/plan/adoption.md`.
+
+Last, the agent looks for the job submission scripts that you already use, and asks which
+machine, scheduler, partitions, GPU types and paths it may use, and whether it may submit
+jobs. It records your answers in `.local/environment.json`. That file stays on this machine
+and is not in git. The agent never asks for a password or a token.
 
 ### 2. Planning session — `/plan-project`
 
@@ -55,6 +67,11 @@ tests it needs and the resource it uses. Read the plan. When you agree, change i
 One step per session. For each step the agent writes the contract, the code and the tests,
 has the code reviewed by a separate agent, states what is not yet done, records the attempt,
 and prepares one pull request. You review and merge.
+
+Work that the agent finds or thinks of and that the step does not need goes into
+`docs/plan/queue.md`. You hear about a queued item only when it blocks the step or shows
+that something which worked before is broken. In the next planning session you promote each
+item to a plan row or drop it.
 
 ## What keeps the work reproducible
 

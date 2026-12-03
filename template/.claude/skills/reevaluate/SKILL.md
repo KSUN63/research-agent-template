@@ -73,9 +73,22 @@ section **Consequence for the plan** as a table:
 | 5 | change the done-condition to … | … |
 | new | add before row 5: … | … |
 
-Then write each proposed change or addition under **Proposed steps** in `PLAN.md`. Do not
-edit the rows of other steps. "None: the remaining steps stand" is a valid consequence when
-the reason is stated.
+Propose a change or a new step only when a remaining step cannot reach its done-condition
+as it is written. Write each such proposal under **Proposed steps** in `PLAN.md`. Do not edit
+the rows of other steps. "None: the remaining steps stand" is a valid consequence when the
+reason is stated.
+
+Follow-ups that the result suggests and that no remaining step needs — a further check, a
+second data set, a cleaner method — go into the task queue with
+`python3 tools/task_queue.py add`, not into the table above (`change-scope.md` 3.7).
+
+## 3a. Assess the queue
+
+Read the open items: `python3 tools/task_queue.py list --open`. For each, ask one question:
+does the next step fail to reach its done-condition without it, or does it show something
+broken that worked before? An item for which the answer is now yes is raised: change its
+Blocks cell to the step it blocks and its status to `raised`, and name it in step 5 below.
+Leave every other item as it is, and do not list it.
 
 A verdict of `contradicted` or `undecided` usually changes the plan. When it changes
 nothing, state why the plan did not depend on the outcome.
@@ -100,8 +113,9 @@ the check, it is also a proposed step.
 
 ## 5. Stop and present
 
-Run `python3 tools/step_record.py check`, then give the user the verdict in one sentence, the
-proposals, and this command:
+Run `python3 tools/step_record.py check` and `python3 tools/task_queue.py check`, then give
+the user the verdict in one sentence, the proposals, the raised queue items with their
+evidence, the line that `python3 tools/task_queue.py summary` prints, and this command:
 
 ```text
 python3 tools/step_record.py accept <plan row> --by "<name>"

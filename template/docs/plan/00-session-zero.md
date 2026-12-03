@@ -7,7 +7,8 @@ untracked file `.local/environment.json`. Answers that hold for the project are 
 `docs/plan/README.md` under **Session zero answers**.
 
 Questions marked **BLOCKING** stop work until answered. The rest shape the work and can be
-asked alongside the inventory.
+asked alongside the inventory. `/onboard` asks them one topic per message, after the goal
+and its parts are agreed, and skips any that the folder or an earlier answer settles.
 
 ## Group A — the code
 
@@ -40,6 +41,10 @@ asked alongside the inventory.
 - [ ] Per-job walltime limit. Storage budget and retention policy.
 
 ## Group D — conventions and access
+
+- [ ] Which literature tools can the project use: a search service such as Valyu, a
+      command-line tool such as `paperclip`, a connector such as PubMed? The scouts use them
+      before web search.
 
 - [ ] Environment manager; is there an existing environment to extend?
 - [ ] Test runner; existing CI?

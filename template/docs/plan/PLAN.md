@@ -39,8 +39,9 @@ states the expectation before the work and the analysis after it.
 
 ## Proposed steps
 
-Work that was requested or discovered and is not yet approved as a step. `/reevaluate`
-writes here what the result of a step changes in the remaining steps.
+Changes that the result of a step forces on the remaining steps, and steps that the user
+asked for. `/reevaluate` writes here. Work that an agent found or thought of, and that no
+remaining step needs, goes into `queue.md` instead (`.claude/rules/change-scope.md` 3.7).
 
 | Proposed | By | Reason, with the step record when a result led to it |
 | --- | --- | --- |
