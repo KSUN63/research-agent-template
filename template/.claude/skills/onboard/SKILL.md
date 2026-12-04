@@ -30,6 +30,11 @@ parts.
   when the user says so.
 - Never add a number, a target, a data set or a method that the user did not give. When the
   goal needs one, ask for it, and say what the choice changes.
+- Before each question, read the permanent preferences that the SessionStart hook printed
+  and search the earlier notes on its topic (`python3 tools/feedback.py search <terms>`). Do
+  not ask what a permanent preference answers; when a short-term note bears on it, say what
+  the user answered before and ask whether it still holds. Record each answer about how to
+  work with `tools/feedback.py` (`memory-and-data.md` 6.9).
 - Ideas of work that the goal does not need go into the task queue
   (`python3 tools/task_queue.py add`), not into the conversation (`change-scope.md` 3.7).
 

@@ -17,6 +17,7 @@ from _common import (
     BadEvent,
     changed_under,
     context,
+    feedback_text,
     phase,
     placeholders_in,
     project_dir,
@@ -134,6 +135,14 @@ def main() -> None:
                 if notes.is_file()
                 else ".local/notes.md, for what is learned about this machine, does not exist yet."
             )
+        )
+
+    feedback_line = feedback_text(root)
+    if feedback_line:
+        lines.append(
+            feedback_line + "\nThe permanent preferences are read before every question to "
+            "the user, and a short-term note is searched with `python3 tools/feedback.py "
+            "search <terms>` (memory-and-data.md 6.9)."
         )
 
     queue_line = task_queue_summary(root)

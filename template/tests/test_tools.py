@@ -541,3 +541,60 @@ def test_survey_refuses_a_folder_without_a_commit(tmp_path: Path, make_git: bool
     done = tool("survey_folder.py", tmp_path)
     assert done.returncode == 2
     assert "Commit the existing work first" in done.stderr
+
+
+@pytest.fixture
+def feedback_repo(tmp_path: Path) -> Path:
+    git(tmp_path, "init", "-q")
+    (tmp_path / "memory").mkdir()
+    (tmp_path / "memory" / "feedback.jsonl").write_text("")
+    return tmp_path
+
+
+def feedback(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return tool("feedback.py", repo, *args)
+
+
+def test_feedback_note_is_permanent_on_the_third_answer_and_revision_restarts(
+    feedback_repo: Path,
+) -> None:
+    feedback(
+        feedback_repo,
+        "add",
+        "Stage by path",
+        "--topic",
+        "git staging",
+        "--quote",
+        "paths",
+    )
+    assert "short-term, 2 of 3" in feedback(feedback_repo, "confirm", "F1", "--quote", "a").stdout
+    third = feedback(feedback_repo, "confirm", "F1", "--quote", "b").stdout
+    assert "permanent, given 3 times" in third and "Tell the user" in third
+    assert "- F1 (permanent" in feedback(feedback_repo, "summary").stdout
+    revised = feedback(feedback_repo, "revise", "F1", "Use add -p", "--quote", "c").stdout
+    assert "short-term, 1 of 3" in revised
+    assert feedback(feedback_repo, "match", "stage the files").stdout.startswith("F1")
+    assert feedback(feedback_repo, "match", "the weather").stdout == ""
+
+
+def test_feedback_check_fails_on_a_broken_or_edited_record(feedback_repo: Path) -> None:
+    path = feedback_repo / "memory" / "feedback.jsonl"
+    path.write_text('{"id": "F1", "kind": "confirm"}\n')
+    done = feedback(feedback_repo, "check")
+    assert done.returncode == 1 and "no earlier note" in done.stderr
+    path.write_text("")
+    feedback(
+        feedback_repo,
+        "add",
+        "Stage by path",
+        "--topic",
+        "git staging",
+        "--quote",
+        "paths",
+    )
+    git(feedback_repo, "add", "memory/feedback.jsonl")
+    git(feedback_repo, "commit", "-qm", "note")
+    assert feedback(feedback_repo, "check", "--base", "HEAD").returncode == 0
+    path.write_text(path.read_text().replace("Stage by path", "Stage anything"))
+    done = feedback(feedback_repo, "check", "--base", "HEAD")
+    assert done.returncode == 1 and "changed or removed" in done.stderr

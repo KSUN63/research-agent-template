@@ -75,6 +75,20 @@ Work that the current step does not need goes into `docs/plan/queue.md` with
 only when it blocks the current step or shows that something which worked before is broken.
 The user promotes or drops queued items in a planning session.
 
+Before the first edit, list the files and the functions in them that the change needs, with
+one line of reason each, and edit only those (3.1). A small task touches few files; choose
+the plainest change that meets the done-condition.
+
+### Remember what the user said (6.9)
+
+When the user states a preference or corrects how the work is done, record it with
+`python3 tools/feedback.py add`; when the user gives the same answer again, `confirm` it.
+The third matching answer makes it a permanent preference, which the SessionStart hook
+prints. Before each question to the user, read the permanent preferences and search the
+notes on its topic, and do not ask what they already answer. Dispute a preference only with
+evidence that you opened and state, and investigate first before a proposal that you expect
+the user to refuse.
+
 ### The stages of one step
 
 **Implementation work starts with `/work`.** It reads the plan and the prior attempts, sets
@@ -102,7 +116,8 @@ expensive has a check. CI is the authority; the other layers report a failure so
 
 | Layer | Check | Effect |
 | --- | --- | --- |
-| Claude Code | `SessionStart` | States the phase, the end goal, unpinned frozen values, uncommitted `src/` files, the recent attempts that did not work, and the counts of the task queue. |
+| Claude Code | `SessionStart` | States the phase, the end goal, unpinned frozen values, uncommitted `src/` files, the recent attempts that did not work, the user's permanent preferences, and the counts of the task queue. |
+| Claude Code | `UserPromptSubmit` → `feedback_recall.py` | Adds the notes of `memory/feedback.jsonl` whose topic the user's message mentions. Non-blocking. |
 | Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. A shell command whose text names the folder, a heredoc included, passes only when it is a plain reader (`ls`, `cat`, `grep`, `git diff`, …); the Read tool always passes, and a script that must name the folder is written with the Write tool. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
 | Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit under `src/` until setup and planning are complete, and then until a person approved the step record of the step in work. A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. |
 | Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, a change to the four lines that a person sets, and the commands `step_record.py approve` and `accept`. Blocks on input that it cannot read. |
@@ -110,7 +125,7 @@ expensive has a check. CI is the authority; the other layers report a failure so
 | Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files under `src/` have no review record that holds the hash of that state. |
 | Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Shows the user the command when a record waits for a person. |
 | Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
-| pre-commit | `.pre-commit-config.yaml` | Lint, format, large files and data files, frozen diff, attempts record, step records, task queue, contract registry. |
+| pre-commit | `.pre-commit-config.yaml` | Lint, format, large files and data files, frozen diff, attempts record, feedback record, step records, task queue, contract registry. |
 | CI | `.github/workflows/ci.yml` | All of the above, types, import boundaries, the lock file, and the CI-safe tests. |
 
 Not enforced, and therefore dependent on the author and the reviewer: that an attempt entry
@@ -134,6 +149,7 @@ uv run python contracts/route.py --have <inputs that you hold>
 ```bash
 python3 tools/memory.py search <terms>          # prior attempts
 python3 tools/memory.py record --help           # record one attempt
+python3 tools/feedback.py summary               # the user's preferences and notes
 python3 tools/data_manifest.py add <path> --source "<origin and date>"
 python3 tools/data_manifest.py verify
 python3 tools/environment.py check [--compute]  # the machine record
@@ -142,7 +158,7 @@ python3 tools/step_record.py check              # their format and their locks
 ```
 
 `data/`, `tests/data_local/`, `runs/` and `.local/` are not in git. `data/manifest.jsonl`,
-`memory/attempts.jsonl` and `memory/PROJECT.md` are.
+`memory/attempts.jsonl`, `memory/feedback.jsonl` and `memory/PROJECT.md` are.
 
 `memory/PROJECT.md` is the summary of what the project has established, and it is a
 deliverable. It holds only what is true on every machine. What was learned about one

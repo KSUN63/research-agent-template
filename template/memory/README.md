@@ -17,9 +17,13 @@ python3 tools/memory.py stats                     # counts by outcome
 sqlite3 .memory/index.db "select outcome, count(*) from attempts group by outcome"
 ```
 
-- The file is append-only. A correction is a new entry whose `supersedes` field holds the id
+`feedback.jsonl` records what the user said about how to work: short-term notes, and the
+permanent preferences that the user gave three times (Rule 6.9).
+`python3 tools/feedback.py summary` prints both.
+
+- Both files are append-only. A correction of an attempt is a new entry whose `supersedes` field holds the id
   of the earlier entry.
-- `.gitattributes` sets `merge=union` for the file, so entries from two branches merge
+- `.gitattributes` sets `merge=union` for both files, so entries from two branches merge
   without a conflict.
 - `.memory/index.db` is an untracked SQLite index. `search` rebuilds it when the file
   changes.

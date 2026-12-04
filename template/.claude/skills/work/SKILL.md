@@ -80,6 +80,11 @@ then the turn ends. The next step is not registered until the user accepted the 
 
 ## 6. Keep the step at its planned size (3.7)
 
+Before the first edit, list the files and the functions in them that the done-condition
+needs, with one line of reason each (`change-scope.md` 3.1). Edit only those, and choose the
+plainest change that meets the done-condition. A file that turns out to need a change is
+added to the list with its reason.
+
 Each time something outside the done-condition comes up — a review finding, a cleaner
 design, a test that would be nice, a question that the result opens — add it with
 `python3 tools/task_queue.py add` and return to the step. Tell the user only about an item

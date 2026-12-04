@@ -1,0 +1,23 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- ~/.cache/uv/archive-v0/UioRESTXP4cAwR_R/bin/python
+rootdir: ~/Documents/research-agent-template
+collecting ... collected 16 items
+
+diagnostics/user-feedback-memory/test_feedback.py::test_a_note_becomes_permanent_on_the_third_matching_answer PASSED [  6%]
+diagnostics/user-feedback-memory/test_feedback.py::test_a_different_answer_revises_the_note_and_restarts_the_count PASSED [ 12%]
+diagnostics/user-feedback-memory/test_feedback.py::test_the_user_quote_is_required PASSED [ 18%]
+diagnostics/user-feedback-memory/test_feedback.py::test_confirming_an_unknown_note_fails_and_writes_nothing PASSED [ 25%]
+diagnostics/user-feedback-memory/test_feedback.py::test_search_and_match PASSED [ 31%]
+diagnostics/user-feedback-memory/test_feedback.py::test_check_fails_on_a_broken_record[{"id": "F1", "kind": "maybe"}-not one of] PASSED [ 37%]
+diagnostics/user-feedback-memory/test_feedback.py::test_check_fails_on_a_broken_record[{"id": "F1", "kind": "confirm", "recorded_at": "t", "author": "a", "quote": "q", "context": "c"}-no earlier note] PASSED [ 43%]
+diagnostics/user-feedback-memory/test_feedback.py::test_check_fails_on_a_broken_record[line2-not of the form] PASSED [ 50%]
+diagnostics/user-feedback-memory/test_feedback.py::test_check_fails_on_a_broken_record[line3-needs a non-empty 'statement'] PASSED [ 56%]
+diagnostics/user-feedback-memory/test_feedback.py::test_check_fails_on_a_broken_record[line4-unknown field] PASSED [ 62%]
+diagnostics/user-feedback-memory/test_feedback.py::test_check_fails_on_a_broken_record[[1, 2]-not a JSON object] PASSED [ 68%]
+diagnostics/user-feedback-memory/test_feedback.py::test_check_fails_on_a_line_that_is_not_json PASSED [ 75%]
+diagnostics/user-feedback-memory/test_feedback.py::test_check_with_a_base_fails_when_a_committed_line_is_edited PASSED [ 81%]
+diagnostics/user-feedback-memory/test_feedback.py::test_prompt_hook_adds_matching_notes_and_nothing_else PASSED [ 87%]
+diagnostics/user-feedback-memory/test_feedback.py::test_prompt_hook_reports_an_unreadable_record PASSED [ 93%]
+diagnostics/user-feedback-memory/test_feedback.py::test_session_start_prints_the_permanent_preferences PASSED [100%]
+
+============================== 16 passed in 3.93s ==============================
