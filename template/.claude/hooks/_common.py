@@ -162,6 +162,40 @@ def task_queue_summary(root: Path) -> str | None:
         return f"The task queue cannot be read: {exc}"
 
 
+def feedback_text(root: Path, message: str | None = None) -> str | None:
+    """Return what ``memory/feedback.jsonl`` holds for the agent, or ``None`` when nothing.
+
+    Without *message*, return the summary for SessionStart. With *message*, return the notes
+    whose topic the message mentions, for UserPromptSubmit. The parser lives in
+    ``tools/feedback.py``, so that pre-commit, CI and the hooks read the record in the same
+    way. A record that does not parse is reported as such.
+    """
+    tools = root / "tools"
+    if not (tools / "feedback.py").is_file():
+        return None
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import feedback
+
+    try:
+        log = feedback.FeedbackLog(root)
+        if message is None:
+            return str(log.summary())
+        found = log.match(message)
+    except feedback.FeedbackError as exc:
+        return f"memory/feedback.jsonl cannot be read: {exc}"
+    if not found:
+        return None
+    return (
+        "memory/feedback.jsonl holds notes on what the user said before, whose topics share "
+        "words with this message:\n"
+        + "\n".join(f"- {note.line()}" for note in found)
+        + "\nWhen this message gives the same answer again, `python3 tools/feedback.py "
+        "confirm <id>` records it; when it gives a different answer, `revise` records that "
+        "(memory-and-data.md 6.9)."
+    )
+
+
 def placeholders_in(text: str) -> int:
     """Count the YAML values in *text* that are still ``TODO``. Comments are not values."""
     count = 0

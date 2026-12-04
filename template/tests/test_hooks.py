@@ -218,6 +218,25 @@ def test_session_start_reports_the_task_queue(project: Path) -> None:
     assert "The task queue cannot be read" in text["hookSpecificOutput"]["additionalContext"]
 
 
+def test_feedback_notes_reach_the_session_and_the_matching_message(
+    project: Path,
+) -> None:
+    (project / "tools").mkdir()
+    (project / "tools" / "feedback.py").write_text((TOOLS / "feedback.py").read_text())
+    (project / "memory").mkdir()
+    note = {"id": "F1", "recorded_at": "t", "author": "a", "quote": "q", "context": "c"}
+    lines = [{**note, "kind": "note", "topic": "git staging", "statement": "Stage by path"}]
+    lines += [{**note, "kind": "confirm"}] * 2
+    (project / "memory" / "feedback.jsonl").write_text(
+        "".join(json.dumps(line) + "\n" for line in lines)
+    )
+    start = run_hook("session_start.py", project, json.dumps({"hook_event_name": "SessionStart"}))
+    assert "- F1 (permanent, given 3 times) [git staging]: Stage by path" in start.stdout
+    prompt = run_hook("feedback_recall.py", project, json.dumps({"prompt": "stage these"}))
+    assert "F1 (permanent" in json.loads(prompt.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert run_hook("feedback_recall.py", project, json.dumps({"prompt": "hello"})).stdout == ""
+
+
 TOOLS = Path(__file__).parent.parent / "tools"
 STEP = "docs/plan/steps/03-scorer.md"
 FILLED = {

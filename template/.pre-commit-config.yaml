@@ -34,6 +34,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^memory/
+      - id: feedback-record
+        name: memory/feedback.jsonl keeps its format
+        entry: python3 tools/feedback.py check
+        language: system
+        pass_filenames: false
+        files: ^(memory/feedback\.jsonl|tools/feedback\.py)$
       - id: step-records
         name: step records keep their format and their locked registration
         entry: python3 tools/step_record.py check --staged

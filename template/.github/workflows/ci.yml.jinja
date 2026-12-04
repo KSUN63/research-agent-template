@@ -64,6 +64,14 @@ jobs:
         if: github.event_name != 'pull_request'
         run: python3 tools/memory.py validate
 
+      - name: The feedback record is valid and append-only
+        if: github.event_name == 'pull_request'
+        run: python3 tools/feedback.py check --base "origin/${{ github.base_ref }}"
+
+      - name: The feedback record is valid
+        if: github.event_name != 'pull_request'
+        run: python3 tools/feedback.py check
+
       - name: Frozen value changes carry a decision-log entry
         if: github.event_name == 'pull_request'
         run: python3 tools/check_frozen.py --base "origin/${{ github.base_ref }}"

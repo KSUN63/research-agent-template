@@ -9,6 +9,12 @@ is tested. Rule 5 states the order of the work; this rule states its size.
   `CLAUDE.md`. A change with no row waits until the row exists.
 - Implement the smallest version that meets the done-condition of the step. An option, a
   parameter or an abstraction that no present caller uses is out of scope.
+- Locate the change before the first edit. List the files, and the functions or sections in
+  them, that the done-condition needs, with one line of reason each, in the local plan or in
+  the turn. Edit only those. A file that turns out to need a change is added to the list with
+  its reason; a file that would merely be better changed goes into the queue (3.7). A small
+  task touches few files. A diff that spreads over many files for a small task is a sign of
+  over-complication, and it is cut back before review.
 - Search before writing: first `python3 tools/memory.py search`, then
   `docs/plan/prior-work.md` (5.9), then the repository, then maintained packages.
 - Work found or thought of outside the step goes into the task queue (3.7). It does not
@@ -106,8 +112,8 @@ A rule that only one tool enforces holds only for the users of that tool.
 
 | Layer | Applies to | Checks |
 | --- | --- | --- |
-| Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, step record guard, the gate on `src/`, lint after edit, review record and analysis before stop, denied `git add -A`, the queue counts at session start |
-| pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint, format, large files, frozen diff, attempts record, step records, task queue, registry |
+| Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, step record guard, the gate on `src/`, lint after edit, review record and analysis before stop, denied `git add -A`, the queue counts and the user's preferences at session start, earlier notes on each message |
+| pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint, format, large files, frozen diff, attempts record, feedback record, step records, task queue, registry |
 | CI, `.github/workflows/ci.yml` | Every pull request | All of the above, types, import boundaries, tests |
 
 CI is the authority. The two earlier layers exist to report a failure sooner.

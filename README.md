@@ -73,10 +73,11 @@ uvx copier copy gh:KSUN63/research-agent-template .
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
 | Fifteen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it |
 | Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, review record and analysis before a turn ends |
-| `tools/` | Attempts record, step records, task queue, folder survey, data manifest, large-file guard, frozen-value check, machine record |
+| `tools/` | Attempts record, user feedback, step records, task queue, folder survey, data manifest, large-file guard, frozen-value check, machine record |
 | `docs/plan/queue.md` | Work that an agent found or thought of and that no current step needs; the user promotes or drops each item in a planning session, and only an item that blocks is raised at once |
 | `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, approved by the user before the work; then the result, the analysis and the proposed changes to the plan |
 | `memory/attempts.jsonl` | What was tried, what was observed, what was learned; failures included |
+| `memory/feedback.jsonl` | What the user said about how to work; a note given three times becomes a permanent preference that every session reads before it asks a question |
 | `memory/PROJECT.md` | The long-run summary of the project, kept apart from notes on one machine (`.local/notes.md`); a deliverable |
 | `docs/plan/prior-work.md` | What is already published or implemented, found by subagents during planning and cited by the plan rows |
 | `data/manifest.jsonl` | Size, SHA-256 and source of each data file; the files themselves stay out of git |

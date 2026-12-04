@@ -162,3 +162,39 @@ size 8" is project memory, and "use the partition with the 40 GiB cards" is a ma
 
 That a line is in the right file is **not enforced**. It depends on the author and the
 reviewer.
+
+## 6.9 — what the user said about how to work
+
+What the user says about how the work should be done is kept, so that the user does not
+have to say it twice and a later session does not ask it again. `tools/feedback.py` keeps it
+in `memory/feedback.jsonl`, append-only and tracked in git, with the author of each entry.
+
+- **Record.** When the user states a preference, corrects the agent, or answers a question
+  about how to work, run `python3 tools/feedback.py add "<the preference>" --topic "<a few
+  words that a later message would use>" --quote "<the user's words>"`. A result of the
+  project goes to `memory/PROJECT.md` instead, and a fact about one machine to
+  `.local/notes.md`.
+- **Count.** When the user gives the same answer again, run `confirm <id>`. When the user
+  gives a different answer, run `revise <id> "<the new preference>"`, and the count starts
+  again at one. A note given the same answer three times is a **permanent preference**, and
+  the agent tells the user so in one line. Whether two answers are the same is the agent's
+  judgement; the quotes make it checkable.
+- **Recall before asking.** Before each question to the user, read the permanent preferences
+  (the SessionStart hook prints them) and search the short-term notes on the topic of the
+  question (`python3 tools/feedback.py search <terms>`). The UserPromptSubmit hook adds the
+  notes whose topic a message of the user mentions. A question that a permanent preference
+  already answers is not asked. When a short-term note bears on the question, the question
+  states the earlier answer and asks whether it still holds.
+- **Disagree with evidence.** The agent may dispute a preference, permanent or not, but only
+  with ample evidence: the files, results or sources that it opened, stated in the message,
+  and what would change its view. The user decides. A kept preference is confirmed; a
+  changed one is revised with `--evidence`.
+- **Investigate before a proposal that may be refused.** A thought that the agent expects
+  the user to accept can be asked at once. A proposal that the agent expects to meet
+  pushback, because it goes against a note, adds work or widens the scope, is investigated
+  first: the agent opens the evidence, checks the notes, and states the justification in the
+  same message as the proposal.
+
+`tools/feedback.py check` enforces the format and, with `--base`, that the record is
+append-only, in pre-commit and in CI. That a note is recorded, recalled and counted honestly
+is **not enforced**. It depends on the agent and on a reviewer who reads the quotes.
