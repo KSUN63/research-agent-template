@@ -11,6 +11,9 @@ results. A new plan that ignores them repeats work or contradicts it; a plan tha
 them unread inherits whatever in them is broken. This skill rebuilds what exists, has it
 criticised, and agrees with the user on what comes next.
 
+This skill writes plans and changes no code. When the reading or the critic finds something
+broken, the fix is agreed here and recorded, and a later step of the plan makes it.
+
 The rules of asking in `/onboard` hold here: plain text, one question per message, no answer
 taken from the files. This skill writes only `docs/plan/adoption.md`, `docs/plan/README.md`,
 `docs/plan/prior-work.md` and `docs/plan/queue.md`. It changes no file of the user's, and it
@@ -89,6 +92,13 @@ Complete **Agreed with the user** in `adoption.md`: the goal, the fixes in the c
 and the next parts, with the user's name and the date. Copy the goal and the parts under
 **Goal and parts** in `docs/plan/README.md`. `/plan-project` reads both: the accepted fixes
 become the first steps after step 1, and the next parts follow them.
+
+When the goal that the user confirmed differs from the sentence under **The end goal** in
+`CLAUDE.md`, change that sentence as **Changes to the end goal** in `docs/plan/README.md`
+states, in every copy that exists, so that the SessionStart hook gives every later session
+the confirmed goal.
+The commit at the end of `/onboard` carries these files; when the session ends before
+then, commit them as the end of `/onboard` states.
 
 ## Done when
 

@@ -7,7 +7,7 @@ allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearc
 # Onboarding
 
 `.claude/rules/sequencing.md` 5.0 and 5.9 and `.claude/rules/memory-and-data.md` 6.6 are the
-authority. This session writes no code under `src/`.
+authority. This session writes plans and records, and no code anywhere in the repository.
 
 The user knows what the project is for, and the files do not. A plan built on a goal that
 the agent guessed is cut into the wrong parts, and every later step inherits the error. So
@@ -89,7 +89,11 @@ For an existing folder, go to part 2 instead.
    `/plan-project` cuts them into steps. Ask whether the parts make sense: which to change,
    drop, reorder or add. Revise and ask again until the user confirms them.
 6. **Record.** Write the goal in the user's words and the confirmed parts under **Goal and
-   parts** in `docs/plan/README.md`, with the user's name and the date. Then go to part 3.
+   parts** in `docs/plan/README.md`, with the user's name and the date.
+   When the goal that the user confirmed differs from the sentence under **The end goal** in
+   `CLAUDE.md`, change that sentence as **Changes to the end goal** in `docs/plan/README.md`
+   states, in every copy that exists, so that the SessionStart hook gives every later session
+   the confirmed goal. Then go to part 3.
 
 ## 2. An existing folder
 
@@ -153,4 +157,13 @@ that parts 1 and 2 left open. `docs/plan/00-session-zero.md` lists them.
 The user has confirmed the goal and its parts, and they are recorded under **Goal and
 parts**; for an existing folder, `docs/plan/adoption.md` is written and confirmed;
 `python3 tools/environment.py check` passes and the user has confirmed the content of the
-file. The session then ends. Planning is a separate session (`/plan-project`).
+file.
+
+Before the session ends, commit what was agreed on the current branch, by explicit path:
+`docs/plan/README.md`, `docs/plan/adoption.md` when it exists, `docs/plan/queue.md`,
+`memory/feedback.jsonl`, and `CLAUDE.md` when the goal changed, with the subject
+`docs(plan): goal and parts agreed at setup`. `.local/` stays untracked. A later session, in
+this checkout or in another worktree, starts from that commit and not from this
+conversation. Push only when the repository's own rules allow it.
+
+The session then ends. Planning is a separate session (`/plan-project`).
