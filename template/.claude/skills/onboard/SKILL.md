@@ -164,6 +164,9 @@ Before the session ends, commit what was agreed on the current branch, by explic
 `memory/feedback.jsonl`, and `CLAUDE.md` when the goal changed, with the subject
 `docs(plan): goal and parts agreed at setup`. `.local/` stays untracked. A later session, in
 this checkout or in another worktree, starts from that commit and not from this
-conversation. Push only when the repository's own rules allow it.
+conversation. Push only when the repository's own rules allow it. When the session stops
+before this point, it writes `docs/plan/handoff.md` and commits it with the same files
+(`memory-and-data.md` 6.10); the session that completes setup deletes the handoff in this
+commit.
 
 The session then ends. Planning is a separate session (`/plan-project`).
