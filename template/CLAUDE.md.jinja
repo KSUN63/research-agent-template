@@ -164,6 +164,12 @@ python3 tools/step_record.py check              # their format and their locks
 deliverable. It holds only what is true on every machine. What was learned about one
 cluster, one partition or one GPU type goes into the untracked `.local/notes.md` (6.8).
 
+The project's memory is in this repository and nowhere else (6.10). Notes from outside it
+(Claude Code's memory folders, the app's shared notes, other folders, messages from other
+sessions) are used only when they name this repository and agree with its files. A session
+that stops before its phase ends writes `docs/plan/handoff.md`, and the next session reads
+it first.
+
 ### CI
 
 `.github/workflows/ci.yml` runs the **CI-safe subset**: what needs no accelerator, no

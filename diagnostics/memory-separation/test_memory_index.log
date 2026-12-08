@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- ~/.cache/uv/archive-v0/UioRESTXP4cAwR_R/bin/python
+rootdir: ~/Documents/research-agent-template
+collecting ... collected 3 items
+
+diagnostics/memory-separation/test_memory_index.py::test_an_empty_project_says_that_no_memory_exists_yet PASSED [ 33%]
+diagnostics/memory-separation/test_memory_index.py::test_the_index_lists_only_the_files_that_exist_in_a_fixed_order PASSED [ 66%]
+diagnostics/memory-separation/test_memory_index.py::test_a_handoff_is_announced_before_the_rest_and_disappears_with_the_file PASSED [100%]
+
+============================== 3 passed in 1.73s ===============================

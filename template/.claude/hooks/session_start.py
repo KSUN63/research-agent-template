@@ -27,6 +27,19 @@ from _common import (
 )
 
 MAX = 9000
+HANDOFF = "docs/plan/handoff.md"
+MEMORY_FILES = (
+    HANDOFF,
+    "CLAUDE.md",
+    "docs/plan/README.md",
+    "docs/plan/adoption.md",
+    "docs/plan/PLAN.md",
+    "docs/plan/steps",
+    "docs/plan/queue.md",
+    "memory/PROJECT.md",
+    "memory/attempts.jsonl",
+    "memory/feedback.jsonl",
+)
 
 
 def main() -> None:
@@ -60,6 +73,11 @@ def main() -> None:
         f"Phase: {name}. {sessions[name]}"
         + (f" Still open: {'; '.join(missing)}." if missing else "")
     )
+    if (root / HANDOFF).is_file():
+        lines.append(
+            f"{HANDOFF} exists: an earlier session stopped before its phase ended, and the "
+            "handoff states where. It is read before anything else (memory-and-data.md 6.10)."
+        )
 
     todos: list[str] = []
     frozen = root / "docs" / "plan" / "frozen"
@@ -151,6 +169,14 @@ def main() -> None:
             queue_line + " Work that the current step does not need goes there "
             "(change-scope.md 3.7); raise only an item that blocks."
         )
+
+    present = [path for path in MEMORY_FILES if (root / path).exists()]
+    lines.append(
+        "The project's memory is in these files of the repository: "
+        + ", ".join(present or ["none yet"])
+        + ". Notes from outside the repository are used only when they name it and agree "
+        "with its files (memory-and-data.md 6.10)."
+    )
 
     reviews = root / ".claude" / "reviews"
     n_rev = len(list(reviews.glob("*.md"))) if reviews.is_dir() else 0

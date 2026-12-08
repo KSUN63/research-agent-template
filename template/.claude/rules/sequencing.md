@@ -97,7 +97,8 @@ this conversation: what exists and what is verified versus `not-verified` (with 
 their source); the exact commands, including which interpreter; the traps that already cost
 time, each with the id of its entry in `memory/attempts.jsonl`; and the first action of the next step. The long-run summary
 of the project is `memory/PROJECT.md` (6.8); the handoff does not repeat it. **A number in a handoff cites the file it came
-from; a claim that something works states what exercised it.**
+from; a claim that something works states what exercised it.** A session that stops before
+its phase is done writes `docs/plan/handoff.md` (6.10).
 
 ## 5.6 — parallelise inside a step, with named ownership
 

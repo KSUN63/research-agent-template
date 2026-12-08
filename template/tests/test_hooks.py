@@ -237,6 +237,21 @@ def test_feedback_notes_reach_the_session_and_the_matching_message(
     assert run_hook("feedback_recall.py", project, json.dumps({"prompt": "hello"})).stdout == ""
 
 
+def test_session_start_lists_the_memory_files_and_puts_a_handoff_first(project: Path) -> None:
+    event = json.dumps({"hook_event_name": "SessionStart"})
+    text = json.loads(run_hook("session_start.py", project, event).stdout)
+    context = text["hookSpecificOutput"]["additionalContext"]
+    assert "memory is in these files of the repository: none yet" in context
+    assert "handoff.md exists" not in context
+    (project / "docs" / "plan" / "handoff.md").write_text("# Handoff\n")
+    (project / "memory").mkdir()
+    (project / "memory" / "PROJECT.md").write_text("# Project\n")
+    text = json.loads(run_hook("session_start.py", project, event).stdout)
+    context = text["hookSpecificOutput"]["additionalContext"]
+    assert "docs/plan/handoff.md, memory/PROJECT.md." in context
+    assert context.index("handoff.md exists") < context.index("memory is in these files")
+
+
 TOOLS = Path(__file__).parent.parent / "tools"
 STEP = "docs/plan/steps/03-scorer.md"
 FILLED = {
