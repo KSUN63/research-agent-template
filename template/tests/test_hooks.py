@@ -255,6 +255,13 @@ def test_session_start_lists_the_memory_files_and_puts_a_handoff_first(project: 
 TOOLS = Path(__file__).parent.parent / "tools"
 STEP = "docs/plan/steps/03-scorer.md"
 FILLED = {
+    "| Budget | TODO | The bound is reached |": (
+        "| Budget | 30 minutes on this machine, no job | The bound is reached |"
+    ),
+    "| TODO | TODO | TODO |": (
+        "| Which of the 12 systems runs first | Any order of the shipped list "
+        "| A system outside the list is needed |"
+    ),
     "### Investigation\n\nTODO": "### Investigation\n\nRun the scorer on 12 systems.",
     "### Assumptions\n\nTODO": "### Assumptions\n\nA1. The reference values are in kcal/mol (P3).",
     "### Expected outcome\n\nTODO": "### Expected outcome\n\nAt least 10 of 12 systems within 0.5.",

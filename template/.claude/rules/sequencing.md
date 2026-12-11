@@ -170,3 +170,86 @@ cites its entries, and the step record of that row cites the same ids.
 
 A citation, a number or a quotation is never written from memory. An entry whose source was
 not opened is `not-verified`.
+
+## 5.10 — what the agent decides alone, and where it stops
+
+The approval of 5.8 does two jobs at once. It locks the expectation, so that the result can
+contradict something, and it authorises the work. The first job needs one gate before the
+work, and one is enough. The second has been enforced continuously, by every rule that
+forbids a guess, and **a rule that forbids a guess without stating an alternative turns each
+unlisted thing into a stop.** An agent that stops at each one spends the user's time on
+decisions that the user has already taken in substance.
+
+So the registration carries a fifth part, **Discretion**, and the approval covers it. Inside
+the envelope that this part declares, the agent decides and records. It does not ask.
+
+**The envelope is the assumptions.** Every assumption of a registration states the
+observation that would show it false (5.8). While all of them hold and the budget is
+unspent, the user has already approved what happens, because the user approved the record
+that predicted it.
+
+### The step ends when the done-condition is met
+
+The done-condition is a ceiling (`change-scope.md` 3.1). When the command shows the result
+that the row requires, the step is finished, whatever the agent can still see to do. This
+stop involves nobody: the agent closes the step and runs `/reevaluate`, and the work that it
+can see from there goes into the task queue (3.7).
+
+A wide envelope makes this failure easier, which is why the budget row exists. The budget
+ends a search that the done-condition has not ended.
+
+### The three edges where the agent stops and asks
+
+The agent stops at exactly three edges, and at no other. Every other rule of this framework
+that requires a person to act is an instance of the second edge, among them a scheduler whose
+`agent_may_submit` is false (6.6) and a threshold that `docs/plan/frozen/` has not pinned.
+
+1. **The budget of the step is spent.** The agent reports what it has and what continuing
+   would cost.
+2. **A decision would change something that the step does not own**: a frozen value, the end
+   goal (the finding that the step does not serve it belongs here too), a plan row, a number
+   that has been reported, a resource that `.local/environment.json` does not allow (6.6),
+   or anything that another step depends on. It goes to **Open decisions**.
+3. **An assumption turned out false.** The expectation no longer applies, so a result
+   produced after that point would be read against a dead prediction. The agent stops, and
+   `/reevaluate` records that assumption as not held. **An input that is absent and that
+   neither the plan row nor the Discretion part anticipated is this edge**, because every
+   assumption states its source. It is not a licence to continue with `not-verified`.
+
+Everything else is decided by the agent and written into the choices table of the
+Investigation part, with the reason and the alternative that was rejected. The user reads
+them at the acceptance (5.8, row 7), which is a gate that already exists. **The review moves
+from before each decision to after all of them. It does not disappear.**
+
+### What the Discretion part states
+
+Three columns: what may be decided, the bound on it, and what turns it into a stop. **The
+first row is always the budget**, in the unit that the plan row uses.
+
+Where the step spends nothing that can be measured, such as a step whose `Resource` column
+is `none` because its work is a workflow file, the budget row states "the done-condition
+bounds this step" and no figure is written. **An invented figure is worse than no budget**,
+because a plausible value cannot be told from a measured one once it is written down
+(Rule 1, and 6.2).
+
+`python3 tools/step_record.py check` and `approve` both refuse a record whose Discretion
+part holds no budget row. **They check that the row is present; they cannot check that the
+bound is real.** A row reading "whatever the work needs" passes the tool and breaks this
+rule, and the person who reads the record before approving it is the one who catches that.
+
+| What may be decided | The bound | What makes it a stop |
+| --- | --- | --- |
+| Budget | 40 minutes of processor time on this machine, no job | The bound is reached |
+| Which inputs the comparison runs on | Any subset of the fixtures that the plan row names | The subset would fall below the size that the registration states |
+| How the baseline is implemented | Any route through the existing read-only code | A new build of the input data would be needed |
+
+A row that states no bound is not a discretion row, and "whatever the work needs" is not a
+bound. A decision that the agent cannot bound belongs in **Open decisions** of the global
+plan.
+
+### What this costs
+
+The user reviews a batch of decisions after the fact instead of approving each one before
+it. When the envelope was drawn badly, more work is wasted before the user sees the error.
+**The budget is the bound on that waste**, which is why it is the one row that every
+Discretion part holds.

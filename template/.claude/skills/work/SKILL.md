@@ -99,9 +99,27 @@ exists, what is verified and what is `not-verified` with numbers and their sourc
 commands including the interpreter, the traps with the ids of their attempt entries, and the
 first action of the next step.
 
-## Stop and ask when
+## Where the step stops (5.10)
 
-- The step shows a decision that nobody has taken. It goes to **Open decisions**.
-- The step depends on something that is absent.
-- The end goal in `CLAUDE.md` is not served by the step.
-- A resource is needed that `.local/environment.json` does not allow.
+The Discretion part of the approved step record states what this step decides alone. Decide
+those things, write each one into the choices table of the Investigation part with its
+reason and the alternative that was rejected, and continue. Do not ask.
+
+**Close the step when the done-condition is met, and ask nobody.** The done-condition is a
+ceiling (`change-scope.md` 3.1). Every improvement that is visible from there goes into the
+task queue (3.7), and the agent reports it only as the count that `task_queue.py summary`
+prints.
+
+**Stop and ask at these three edges, and at no other:**
+
+- **The budget** of the Discretion part is spent. Report what exists and what continuing
+  would cost.
+- **A decision would change something that the step does not own**: a frozen value, the end
+  goal in `CLAUDE.md` (the finding that this step does not serve it belongs here), a plan
+  row, a number that has been reported, a resource that `.local/environment.json` does not
+  allow (6.6), or anything that another step depends on. It goes to **Open decisions**.
+- **An assumption of the locked registration turned out false.** The expectation no longer
+  applies, so stop and let `/reevaluate` record that assumption as not held. An input that
+  is absent and that neither the plan row nor the Discretion part anticipated is this edge,
+  because every assumption states its source. It is not a licence to continue with
+  `not-verified`.

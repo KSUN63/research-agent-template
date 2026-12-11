@@ -31,7 +31,11 @@ own step.
 | 1 | CI runs the CI-safe subset and fails on a broken commit | `docs/plan/ci.md` records the red run and the green run | load-bearing | the workflow itself | none | open | — | — |
 | 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | standard | `not-verified` | `not-verified` | open | — | 1 |
 
-Status is one of: open, in progress, closed, dropped.
+Status is one of: open, in progress, closed, dropped. The `Resource` column carries the
+budget of the step: the unit and the amount that it may spend (`change-scope.md` 3.3). It
+reads `none` where the step spends nothing that can be measured, and the Discretion part of
+the step record then states that the done-condition bounds the step (`sequencing.md` 5.10).
+No figure is invented for a step whose cost nobody has measured.
 
 Each step in the standard and load-bearing tiers has a step record in `docs/plan/steps/`,
 written when its work is about to start (`.claude/rules/sequencing.md` 5.8). The record

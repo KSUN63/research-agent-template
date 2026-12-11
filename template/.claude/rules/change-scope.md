@@ -9,6 +9,10 @@ is tested. Rule 5 states the order of the work; this rule states its size.
   `CLAUDE.md`. A change with no row waits until the row exists.
 - Implement the smallest version that meets the done-condition of the step. An option, a
   parameter or an abstraction that no present caller uses is out of scope.
+- **The done-condition is a ceiling, not a floor.** The step ends when the command shows the
+  result that the row requires. Building past it is a defect of the same kind as stopping
+  before it, because the step then reaches a size that nobody agreed, the user cannot review
+  it, and the result cannot be read against the expectation that was locked.
 - Locate the change before the first edit. List the files, and the functions or sections in
   them, that the done-condition needs, with one line of reason each, in the local plan or in
   the turn. Edit only those. A file that turns out to need a change is added to the list with
@@ -44,6 +48,12 @@ recorded as "not applicable" with one line of reason.
   result that the command must show. "The scorer works" is not a done-condition.
   "`uv run pytest tests/test_scorer.py` passes and `route.py --have pose` lists the scorer"
   is one.
+- Every step carries a **budget** in the `Resource` column of its row: the unit and the
+  amount that the step may spend, such as minutes of processor time, node-hours or jobs. The
+  budget is what ends an exploration that the done-condition has not ended, and the step
+  record repeats it as the first row of its Discretion part (`sequencing.md` 5.10). Where
+  the step spends nothing that can be measured, the column reads `none` and the budget row
+  states that the done-condition bounds the step.
 - Split a step when it changes more than one module boundary, when its done-condition needs
   the word "and" twice, or when it cannot be reviewed in one sitting (3.4).
 - Order the steps by dependency. A step never depends on a later step.

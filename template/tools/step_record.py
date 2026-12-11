@@ -40,13 +40,22 @@ DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 FOLDER = "docs/plan/steps"
 FILE_NAME = re.compile(r"^(\d{2,})-[a-z0-9][a-z0-9-]*\.md$")
 SECTIONS = ("Registration", "Result", "Analysis", "Consequence for the plan", "Amendments")
-PARTS = ("Investigation", "Assumptions", "Expected outcome", "What each outcome will mean")
+PARTS = (
+    "Investigation",
+    "Assumptions",
+    "Expected outcome",
+    "What each outcome will mean",
+    "Discretion",
+)
 PERSON_FIELDS = ("Status", "Approved by", "Registered", "Plan reviewed by")
 VERDICTS = ("confirmed", "contradicted", "undecided")
 UNSET = "—"
 # A placeholder of the format: a line that is only `TODO`, or a table cell that is only
 # `TODO`. The word inside a sentence is text, because a registration may write about it.
 PLACEHOLDER = re.compile(r"^[ \t]*TODO[ \t]*$|\|[ \t]*TODO[ \t]*(?=\|)", re.MULTILINE)
+# The first row of the Discretion part states the budget of the step (sequencing.md 5.10).
+# This finds the row; that its bound is real is read by the person who approves the record.
+BUDGET_ROW = re.compile(r"^\|[ \t]*Budget[ \t]*\|", re.MULTILINE)
 IN_WORK = ("open", "awaiting analysis", "awaiting acceptance")
 
 FORMAT = """\
@@ -83,6 +92,19 @@ TODO
 | As expected | TODO | TODO |
 | Contrary to the expectation | TODO | TODO |
 | Undecided | TODO | TODO |
+
+### Discretion
+
+<!-- What the agent decides alone inside this step, and where it stops instead of asking
+     (`.claude/rules/sequencing.md` 5.10). The first row states the budget, in the unit that
+     the `Resource` column of the plan row uses. Where the step spends nothing that can be
+     measured, the bound reads "the done-condition bounds this step"; no figure is invented.
+     A row without a bound is not a discretion row. -->
+
+| What may be decided | The bound | What makes it a stop |
+| --- | --- | --- |
+| Budget | TODO | The bound is reached |
+| TODO | TODO | TODO |
 
 ## Result
 
@@ -210,6 +232,11 @@ class StepRecord:
         if self.approved:
             if self.unfinished_parts():
                 found.append("approved with an unfinished registration")
+            if not BUDGET_ROW.search(self.part("Discretion")):
+                found.append(
+                    "the Discretion part holds no budget row, so the step has no bound "
+                    "(sequencing.md 5.10)"
+                )
             if self.field("Registered") != self.registration_hash():
                 found.append(
                     "the registration differs from the one that was approved "
@@ -397,6 +424,10 @@ def cmd_approve(records: StepRecords, number: int, by: str) -> int:
         blockers.append(f"{record.name} is {record.state}; only a draft is approved")
     if record.unfinished_parts():
         blockers.append("unfinished in the registration: " + ", ".join(record.unfinished_parts()))
+    if not BUDGET_ROW.search(record.part("Discretion")):
+        blockers.append(
+            "the Discretion part holds no budget row, so the step has no bound (sequencing.md 5.10)"
+        )
     blockers += [p for p in record.problems() if "sections" in p or "first line" in p]
     if not by.strip():
         blockers.append("--by states who approves")

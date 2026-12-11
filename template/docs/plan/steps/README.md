@@ -8,7 +8,7 @@ Every record has the same format, so that a reader finds the same thing in the s
 | Section | Written | By | Changes afterwards |
 | --- | --- | --- | --- |
 | Header: `Status`, `Approved by`, `Registered`, `Plan reviewed by` | At approval and at acceptance | A person, through the tool | No |
-| **Registration**: Investigation, Assumptions, Expected outcome, What each outcome will mean | Before the work | The agent, `/register-step` | No, once approved |
+| **Registration**: Investigation, Assumptions, Expected outcome, What each outcome will mean, Discretion | Before the work | The agent, `/register-step` | No, once approved |
 | **Result** | After the work | The agent, `/reevaluate` | Until the record is closed |
 | **Analysis**, with `Verdict: confirmed`, `contradicted` or `undecided` | After the result | The agent, `/reevaluate` | Until the record is closed |
 | **Consequence for the plan** | After the analysis | The agent, `/reevaluate` | Until the record is closed |
@@ -25,6 +25,12 @@ Every record has the same format, so that a reader finds the same thing in the s
 | `closed` | A person accepted it | — |
 
 One record is approved and not closed at a time.
+
+The **Discretion** part states what the agent decides alone inside the step, the bound on
+each decision, and what turns it into a stop (`.claude/rules/sequencing.md` 5.10). Its first
+row states the budget, and `approve` and `check` both refuse a record without one. The
+approval therefore covers the envelope as well as the expectation, so that inside the
+envelope the agent records its decisions instead of asking. They are read at the acceptance.
 
 ## Commands
 
