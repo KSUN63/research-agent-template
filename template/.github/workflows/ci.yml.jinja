@@ -84,6 +84,9 @@ jobs:
         if: github.event_name != 'pull_request'
         run: python3 tools/step_record.py check
 
+      - name: The run report would state nothing untrue
+        run: python3 tools/report.py check
+
       - name: The task queue keeps its format
         run: python3 tools/task_queue.py check
 {% endraw %}

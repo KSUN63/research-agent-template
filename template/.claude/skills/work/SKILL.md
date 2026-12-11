@@ -104,7 +104,21 @@ that blocks the step or that shows something broken that worked before. End each
 added items with the line from `python3 tools/task_queue.py summary`, and nothing more about
 them.
 
-## 7. Leave a handoff (5.5)
+## 7. Hand the user the report of the run (5.11)
+
+When the plan has no further open row, or when the step stopped at one of the three edges of
+5.10, write the report before the turn ends:
+
+```bash
+python3 tools/report.py write
+```
+
+It is generated from the records, so there is nothing to draft. Read its Summary before you
+report to the user, and give the user the path and what the report asks of them. A refusal
+from `report.py check` names a record that would make the report untrue: fix the record,
+never the report.
+
+## 8. Leave a handoff (5.5)
 
 At the end of each chunk, written for a reader who has none of this conversation: what
 exists, what is verified and what is `not-verified` with numbers and their source, the exact
