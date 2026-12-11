@@ -22,6 +22,7 @@ python3 diagnostics/research-map/run_maps.py | tee diagnostics/research-map/outp
 | The end goal | First run took the paragraph under the goal as well. It now reads only the quoted lines, as the SessionStart hook does |
 | The page script | First version failed to load: the page was an ordinary Python string, so the `\n` in the script became a line break. The page is now a raw string, and `node --check` parses the script of all three pages |
 | Clicking a node | Checked by hand in the browser on the new-project map: the panel shows the expectation as a list, the conclusion, the facts, the evidence links and the source |
+| Plan rows from other tables | The `sar-explore` plan has assumption tables whose first column is a number. The parser now reads rows only from the `## Steps` section; the template test adds such a table and fails on the earlier parser |
 | The template test | `test_notebook_map_shows_records_and_attempts_and_flags_a_missing_citation` builds from a two-row plan, one record and one attempt, and shows that `check` fails on a missing cited log and passes once the log exists |
 
 ## Not tested

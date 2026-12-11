@@ -602,10 +602,16 @@ def test_feedback_check_fails_on_a_broken_or_edited_record(feedback_repo: Path) 
 
 MAP_PLAN = """# Global plan
 
+## Steps
+
 | # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | The loader reads one file | `pytest` passes | standard | unit | none | closed | — | — |
 | 2 | The scorer ranks two inputs | `pytest` passes | standard | unit | none | open | — | 1 |
+
+## Assumptions of row 2
+
+| 9 | A numbered row of another table | a | b | c | d | e | f | g |
 """
 
 MAP_RECORD = """# Step 1: The loader reads one file
@@ -655,6 +661,7 @@ def test_notebook_map_shows_records_and_attempts_and_flags_a_missing_citation(
     assert "The scorer ranks A above B." in page
     for node in ('data-id="step-1"', 'data-id="step-2"', 'data-id="attempt-a1"', "s-confirmed"):
         assert node in page
+    assert 'data-id="step-9"' not in page
     assert "4 nodes" in built.stdout
 
     missing = tool("notebook.py", repo, "check")

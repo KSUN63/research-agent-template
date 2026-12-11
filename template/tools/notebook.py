@@ -127,7 +127,10 @@ class ResearchMap:
         path = self.root / PLAN
         if not path.is_file():
             return {}
-        rows = re.findall(r"^\|\s*(\d+)\s*\|(.*)\|\s*$", path.read_text(), flags=re.MULTILINE)
+        text = path.read_text()
+        if "\n## Steps" in text:
+            text = text.split("\n## Steps", 1)[1].split("\n## ", 1)[0]
+        rows = re.findall(r"^\|\s*(\d+)\s*\|(.*)\|\s*$", text, flags=re.MULTILINE)
         steps: dict[int, Node] = {}
         for number_text, rest in rows:
             cells = [cell.strip() for cell in rest.split("|")]
