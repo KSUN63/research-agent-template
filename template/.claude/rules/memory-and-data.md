@@ -214,6 +214,7 @@ memory, and the SessionStart hook lists those that exist:
 | `docs/plan/queue.md` | Work that no current step needs |
 | `memory/PROJECT.md`, `memory/attempts.jsonl` | What the project established, and what was tried |
 | `memory/feedback.jsonl` | What the user said about how to work (6.9) |
+| `docs/playbook/` | Procedures that worked and would help again (6.11) |
 | `.local/` | This machine only; untracked, and never cited by a tracked file |
 
 - **Notes from outside the repository are not project memory.** Claude Code's own memory
@@ -233,3 +234,25 @@ memory, and the SessionStart hook lists those that exist:
   handoff in its closing commit, because an out-of-date handoff misleads the next reader.
 
 That a session leaves outside notes alone is **not enforced**. It depends on the agent.
+
+## 6.11 — procedures worth reusing, and the research map
+
+A procedure that worked and would save time a second time is written down, so that the
+next session does not find it again by trial: how a figure was drawn so that a reader
+understood the hypotheses, how a job was split, how a data set was cleaned.
+
+- **Write a how-to.** When `/reevaluate` closes a step, and when the user says that
+  something worked well, the agent asks whether a procedure of the step would help again.
+  If so, it writes `docs/playbook/<short-name>.md` in the format of `docs/playbook/README.md`
+  and adds a row to the index there. Each how-to cites the step record or the attempt where
+  it was used, and states its limits. A how-to that repeats a skill is not written.
+- **The user promotes.** The agent never turns a how-to into a skill on its own. It lists
+  the drafts in a planning session, and the user decides which ones become skills in
+  `.claude/skills/`, which stay, and which are retired.
+- **The research map.** `python3 tools/notebook.py build` writes `docs/notebook/index.html`,
+  a clickable view of the plan, the step records and the attempts (`/notebook`). It is
+  generated from those files and never edited by hand; `check` lists the cited paths that do
+  not exist.
+
+That a how-to is written when one would help is **not enforced**. It depends on the agent.
+That the map agrees with the records holds because the map is built from them.

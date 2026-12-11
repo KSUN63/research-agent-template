@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research map</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1f2328;--muted:#5b616b;--line:#c9ccd1;--card:#ffffff;
+--open:#e6e8eb;--work:#cfe3ff;--ok:#cdebd3;--bad:#f6d0cc;--mid:#fbe7b5;--goal:#1f2328;--goalfg:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8e9eb;
+--muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;
+--bad:#5a2420;--mid:#5a4515;--goal:#e8e9eb;--goalfg:#15171a}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#e8e9eb;--muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;
+--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;--bad:#5a2420;--mid:#5a4515;--goal:#e8e9eb;--goalfg:#15171a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);
+font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:20px 16px 8px;max-width:1600px;margin:0 auto}h1{font-size:20px;margin:0 0 6px}
+.goal{margin:0;color:var(--fg)}.sum{color:var(--muted);margin:6px 0 0;font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin-top:10px}
+.legend span:before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;
+margin-right:5px;vertical-align:-1px;background:var(--c)}
+main{display:flex;gap:16px;padding:8px 16px 24px;max-width:1600px;margin:0 auto}
+.map{flex:1;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+aside{width:360px;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--card);
+padding:14px 16px;max-height:80vh;overflow:auto}
+@media (max-width:820px){main{flex-direction:column}aside{width:auto;max-height:none}}
+.node{cursor:pointer}.node rect{fill:var(--open);stroke:var(--line)}.node text{fill:var(--fg);font-size:12.5px}
+.node:focus rect,.node.sel rect{stroke:var(--fg);stroke-width:2}
+.s-confirmed rect,.s-worked rect{fill:var(--ok)}.s-contradicted rect,.s-failed rect{fill:var(--bad)}
+.s-undecided rect,.s-partial rect,.s-inconclusive rect{fill:var(--mid)}
+.s-inprogress rect,.s-awaitinganalysis rect,.s-awaitingacceptance rect,.s-draft rect{fill:var(--work)}
+.s-dropped rect,.s-abandoned rect{fill:var(--open);stroke-dasharray:4 3}
+.goal rect{fill:var(--goal)}.goal text{fill:var(--goalfg);font-weight:600}
+.edge{fill:none;stroke:var(--line);stroke-width:1.6}.edge.thin{stroke-width:1}
+aside h2{font-size:16px;margin:0 0 4px}aside h3{font-size:13px;text-transform:uppercase;
+letter-spacing:.04em;color:var(--muted);margin:14px 0 4px}aside p,aside li{margin:0 0 6px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--open)}
+.miss{color:#b3261e}a{color:inherit}aside code{font-size:12.5px;background:var(--open);padding:0 3px;border-radius:3px}aside ul{padding-left:18px;margin:0}
+</style></head><body>
+<header><h1>Research map</h1><p class="goal"><strong>End goal.</strong> @@GOAL@@</p>
+<p class="sum">@@SUMMARY@@ Click a node to see its conclusion and the facts behind it.</p>
+<div class="legend"><span style="--c:var(--ok)">confirmed or worked</span>
+<span style="--c:var(--bad)">contradicted or failed</span><span style="--c:var(--mid)">undecided</span>
+<span style="--c:var(--work)">in work</span><span style="--c:var(--open)">open</span></div></header>
+<main><div class="map">@@SVG@@</div><aside id="panel"><p>Select a node.</p></aside></main>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>
+const data = JSON.parse(document.getElementById("data").textContent);
+const panel = document.getElementById("panel");
+function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;}
+function inline(text){const e=document.createElement("span");e.textContent=text;
+  e.innerHTML=e.innerHTML.replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
+  return e;}
+function block(text){const wrap=document.createElement("div");let ul=null;
+  text.split("\n").forEach(line=>{const item=line.match(/^(?:[-*]|\d+\.)\s+(.*)$/);
+    if(item){if(!ul){ul=el("ul");wrap.append(ul);}const li=el("li");li.append(inline(item[1]));ul.append(li);}
+    else{ul=null;const p=el("p");p.append(inline(line));wrap.append(p);}});
+  return wrap;}
+function section(title, body){if(!body||(Array.isArray(body)&&!body.length))return;
+  panel.append(el("h3", title));
+  if(Array.isArray(body)){const ul=el("ul");body.forEach(t=>{const li=el("li");li.append(inline(t));ul.append(li);});panel.append(ul);}
+  else panel.append(block(body));}
+function show(id){
+  const n=data[id];panel.replaceChildren();
+  document.querySelectorAll(".node.sel").forEach(x=>x.classList.remove("sel"));
+  document.querySelector(`.node[data-id="${CSS.escape(id)}"]`)?.classList.add("sel");
+  panel.append(el("h2", n.title));panel.append(el("span", n.kind+" · "+n.state, "tag"));
+  const label = n.kind==="attempt" ? "Approach" : n.kind==="goal" ? "Statement" : "Expected";
+  section(label, n.question);section("Conclusion", n.conclusion);
+  section(n.kind==="attempt" ? "Observed" : "Facts", n.facts);section("Lesson", n.lesson);
+  if(n.evidence.length){panel.append(el("h3","Evidence"));const ul=el("ul");
+    n.evidence.forEach(e=>{const li=el("li");
+      if(e.commit){li.textContent="commit "+e.commit;}
+      else if(e.exists){const a=el("a",e.path);a.href="../../"+e.path;li.append(a);}
+      else{li.append(el("span",e.path+" (not found)","miss"));}
+      ul.append(li);});panel.append(ul);}
+  if(n.source){panel.append(el("h3","Source"));const a=el("a",n.source);a.href="../../"+n.source;
+    const p=el("p");p.append(a);panel.append(p);}
+}
+document.querySelectorAll(".node").forEach(g=>{
+  g.addEventListener("click",()=>show(g.dataset.id));
+  g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show(g.dataset.id);}});});
+</script></body></html>

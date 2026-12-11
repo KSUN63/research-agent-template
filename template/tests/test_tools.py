@@ -598,3 +598,67 @@ def test_feedback_check_fails_on_a_broken_or_edited_record(feedback_repo: Path) 
     path.write_text(path.read_text().replace("Stage by path", "Stage anything"))
     done = feedback(feedback_repo, "check", "--base", "HEAD")
     assert done.returncode == 1 and "changed or removed" in done.stderr
+
+
+MAP_PLAN = """# Global plan
+
+| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | The loader reads one file | `pytest` passes | standard | unit | none | closed | — | — |
+| 2 | The scorer ranks two inputs | `pytest` passes | standard | unit | none | open | — | 1 |
+"""
+
+MAP_RECORD = """# Step 1: The loader reads one file
+
+Status: approved 2026-12-01
+Approved by: t
+Registered: abc
+Plan reviewed by: —
+
+## Registration
+
+### Expected outcome
+
+The loader returns 3 rows.
+
+## Result
+
+- The loader returned 3 rows; the log is `runs/one/loader.log`.
+
+## Analysis
+
+Verdict: confirmed
+
+The expectation held: 3 of 3 rows.
+
+## Consequence for the plan
+
+None.
+
+## Amendments
+"""
+
+
+def test_notebook_map_shows_records_and_attempts_and_flags_a_missing_citation(
+    repo: Path,
+) -> None:
+    (repo / "CLAUDE.md").write_text("## The end goal\n\n> The scorer ranks A above B.\n\nIf that\n")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(MAP_RECORD)
+    attempt = {"id": "a1", "step": "1", "goal": "Read with pandas", "outcome": "failed"}
+    (repo / "memory" / "attempts.jsonl").write_text(json.dumps(attempt) + "\n")
+
+    built = tool("notebook.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    assert "The scorer ranks A above B." in page
+    for node in ('data-id="step-1"', 'data-id="step-2"', 'data-id="attempt-a1"', "s-confirmed"):
+        assert node in page
+    assert "4 nodes" in built.stdout
+
+    missing = tool("notebook.py", repo, "check")
+    assert missing.returncode == 1 and "runs/one/loader.log" in missing.stderr
+    (repo / "runs" / "one").mkdir(parents=True)
+    (repo / "runs" / "one" / "loader.log").write_text("3 rows\n")
+    assert tool("notebook.py", repo, "check").returncode == 0
