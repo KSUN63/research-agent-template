@@ -177,9 +177,48 @@ copier update
 Run it on a clean working tree. Copier merges the template's changes into your files and
 marks any conflict.
 
-## Trying it on `sar-explore`
+## A worked example: `sar-explore`, an existing folder
 
-The trial copy is `~/Documents/rat-trials/sar-explore-port`, on the branch
-`trial/adopt-research-agent-template`, with no remote, so the original repository is never
-touched. Its setup is closed and its plan is drafted. `docs/releases/v0.0.2-plan.md`,
-section 10, lists what the trial should test next and the template defects it found.
+`sar-explore` is the example task for case 1. It is a computational chemistry project with
+its own package, `sarreview/`, plans written before the template, and data that is not on
+this machine. It went through setup and planning on a copy, and the steps below are what
+happened there. Its plan and code stay in the copy and are not part of this repository.
+
+| Where | What |
+| --- | --- |
+| The original | `~/Documents/AiMiner Master Folder/sar-explore`, on its own `main`, never touched |
+| The copy | `~/Documents/rat-trials/sar-explore-port`, branch `trial/adopt-research-agent-template`, no remote, so nothing in it can be pushed |
+| Its research map | `docs/notebook/index.html` in the copy, also published as a private Artifact for the user |
+
+### What each session did
+
+1. **The template was added on a branch.** `CLAUDE.md` was merged by hand (the template's
+   version, then the project's earlier notes under "Notes from before the template"). The
+   project kept its own `README.md`, `.gitignore` and `tests/conftest.py`, with the
+   template's lines appended.
+2. **`/onboard` and `/adopt` read the folder.** The folder was too large to read whole, so
+   the user chose "Documents first": the plans and handover notes, then the code they point
+   to. The session stopped before the end of setup and wrote `docs/plan/handoff.md`.
+3. **A fresh session took over from the handoff alone.** It closed setup with the user:
+   the goal in the user's words in `CLAUDE.md`, the fixes that come before new work, and the
+   trial's limits as feedback notes (plans and small tests only, no heavy calculation).
+4. **Planning produced a plan of 10 rows.** Each row has a done-condition that is a command,
+   and the plan cites a literature survey for the rows that compare methods. The user pinned
+   seven frozen values and approved the plan. Planning is closed; no step has run.
+5. **The research map was built** from the approved plan. Each node shows its done-condition
+   until its step record and attempts exist.
+
+### What the example taught the template
+
+Section 10 of `docs/releases/v0.0.2-plan.md` lists the defects that the example found, among
+them: the gates on `src/` do not watch a package elsewhere, such as `sarreview/`; no report
+was ever produced; and evidence that points to nothing was accepted. The feedback notes of
+the copy also recorded two preferences: stop at the done-condition instead of building
+more, and approve at plan time rather than at each step. The template changes for them are
+on the branch `docs/stopping-points-trial-2026-12-11`, which is not merged into `main`.
+
+### To continue the example
+
+The next session is `/work` on row 1, which declares the dependencies so that the copy's
+tests can run at all. Rows that need the corpus or the paired data run only on the machine
+that holds them. Start the session in the copy, never in the original.
