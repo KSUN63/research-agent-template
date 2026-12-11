@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -340,6 +341,111 @@ def test_record_guard_denies_a_change_to_what_was_approved(
     approve(working)
     out = json.loads(record_guard(working, edit(old, new)))
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+PLAN = "docs/plan/PLAN.md"
+PLAN_ROW = """\
+## Registrations
+
+### Row 4 — The next unit runs
+
+#### Investigation
+
+Run the next unit on the fixture.
+
+#### Assumptions
+
+A1. The fixture is current. False when its hash differs from the manifest.
+
+#### Expected outcome
+
+The unit writes one ledger row with exit code 0.
+
+#### What each outcome will mean
+
+| Outcome | What it means | Consequence for the plan |
+| --- | --- | --- |
+| As expected | The unit runs | Row 5 starts |
+| Contrary to the expectation | The unit does not run | Row 5 waits |
+| Undecided | No run finished | The step is repeated |
+
+#### Discretion
+
+| What may be decided | The bound | What makes it a stop |
+| --- | --- | --- |
+| Budget | 20 minutes on this machine, no job | The bound is reached |
+| Which fixture is used | Any file under tests/fixtures/ | A new fixture would be needed |
+"""
+
+
+def write_plan(project: Path, status: str = "approved") -> Path:
+    path = project / "docs" / "plan" / "PLAN.md"
+    path.write_text(f"# Global plan\n\nStatus: {status}\n\n{PLAN_ROW}")
+    return path
+
+
+def new_record_event(project: Path, text: str) -> dict[str, object]:
+    return {
+        "tool_name": "Write",
+        "tool_input": {"file_path": "docs/plan/steps/04-later.md", "content": text},
+        "cwd": str(project),
+    }
+
+
+def test_record_guard_allows_a_record_that_an_approved_plan_row_locks(working: Path) -> None:
+    """The one approval an agent may write is a lock that the plan itself holds (5.8)."""
+    write_plan(working)
+    assert step_tool(working, "new", "4", "later", "--from-plan").returncode == 0
+    honest = (working / "docs" / "plan" / "steps" / "04-later.md").read_text()
+    (working / "docs" / "plan" / "steps" / "04-later.md").unlink()
+    assert record_guard(working, new_record_event(working, honest)) == ""
+
+
+def test_record_guard_denies_a_record_whose_plan_hash_the_plan_does_not_hold(
+    working: Path,
+) -> None:
+    """A forged lock is refused at the guard, not caught later (5.8)."""
+    write_plan(working)
+    assert step_tool(working, "new", "4", "later", "--from-plan").returncode == 0
+    path = working / "docs" / "plan" / "steps" / "04-later.md"
+    forged = re.sub(
+        r"Locked to plan row 4, [0-9a-f]{16}\.",
+        "Locked to plan row 4, " + "0" * 16 + ".",
+        path.read_text(),
+    )
+    path.unlink()
+    out = json.loads(record_guard(working, new_record_event(working, forged)))
+    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_record_guard_denies_an_agent_approving_the_plan(working: Path) -> None:
+    """`Status: approved` is the user's, and it locks every registration taken from the plan."""
+    write_plan(working, status="draft")
+    event: dict[str, object] = {
+        "tool_name": "Edit",
+        "tool_input": {
+            "file_path": PLAN,
+            "old_string": "Status: draft",
+            "new_string": "Status: approved",
+        },
+        "cwd": str(working),
+    }
+    out = json.loads(record_guard(working, event))
+    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert (
+        "the user's approval of the plan" in out["hookSpecificOutput"]["permissionDecisionReason"]
+    )
+
+    harmless: dict[str, object] = {
+        "tool_name": "Edit",
+        "tool_input": {
+            "file_path": PLAN,
+            "old_string": "The next unit runs",
+            "new_string": "The next unit runs on the fixture",
+        },
+        "cwd": str(working),
+    }
+    assert record_guard(working, harmless) == ""
 
 
 def bash(command: str) -> dict[str, object]:

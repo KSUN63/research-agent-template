@@ -8,7 +8,10 @@ does not depend on the model resisting it. It denies three things:
 - an edit that changes the registration of an approved record, or a closed record above
   ``Amendments``;
 - an edit that changes the lines ``Status``, ``Approved by``, ``Registered`` or ``Plan
-  reviewed by``, which a person sets;
+  reviewed by``, which a person sets, unless an approved plan row locks the new record
+  (``sequencing.md`` 5.8);
+- an edit that writes ``Status: approved`` into ``docs/plan/PLAN.md``, because that line is
+  what locks every registration taken from the plan, and the user sets it;
 - a shell command that runs ``step_record.py approve`` or ``accept``, or that may write
   under ``docs/plan/steps/`` where the guard cannot see the result.
 
@@ -35,6 +38,8 @@ from _common import (
 )
 
 GUARDED = Path("docs") / "plan" / "steps"
+PLAN = Path("docs") / "plan" / "PLAN.md"
+PLAN_APPROVED = re.compile(r"^Status:[ \t]*approved\b", re.MULTILINE)
 PERSON_COMMAND = re.compile(r"step_record\.py\b[^\n;&|]*\s(approve|accept)(\s|$)")
 GIT_ALLOWED = READ_ONLY_GIT | {"add", "commit"}
 
@@ -118,6 +123,20 @@ def main() -> None:
         rel = target.resolve().relative_to(root)
     except ValueError:
         return  # outside the project
+    if rel == PLAN:
+        after_plan = text_after(event.get("tool_name"), tool_input, target)
+        if after_plan is None:
+            return
+        head = re.split(r"^## ", after_plan, maxsplit=1, flags=re.MULTILINE)[0]
+        was = target.read_text(errors="replace") if target.is_file() else ""
+        before_head = re.split(r"^## ", was, maxsplit=1, flags=re.MULTILINE)[0]
+        if PLAN_APPROVED.search(head) and not PLAN_APPROVED.search(before_head):
+            deny(
+                f"{rel}: the line `Status: approved` is the user's approval of the plan, and "
+                "it locks the registration of every row that a step record is taken from "
+                "(sequencing.md 5.8). Give the user the plan to read and end the turn."
+            )
+        return
     if rel.parent != GUARDED or rel.suffix != ".md" or rel.name == "README.md":
         return
     if step_records(root) is None:
@@ -129,7 +148,7 @@ def main() -> None:
     if after_text is None:
         return
     before = step_record.StepRecord.read(target) if target.is_file() else None
-    reason = step_record.agent_change(before, step_record.StepRecord(rel.name, after_text))
+    reason = step_record.agent_change(before, step_record.StepRecord(rel.name, after_text), root)
     if reason:
         deny(f"{rel}: {reason}.")
 

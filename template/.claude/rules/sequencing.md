@@ -120,21 +120,60 @@ against the script that actually ran, not the one now on disk.**
 A result means something only against what was expected before it existed. An expectation
 that is written after the result agrees with the result every time. So every step in the
 standard and load-bearing tiers has a **step record** in `docs/plan/steps/`, and every record
-has the same format (`docs/plan/steps/README.md`). The work of a step runs in this order:
+has the same format (`docs/plan/steps/README.md`).
+
+**The property that this protects is that a person fixed the expectation before the work,
+not that a person signed each step as it started.** Those are different requirements, and
+only the first one makes a number mean anything. An expectation that a person approved
+inside the plan is already fixed, so the step that implements that row needs no second
+signature.
+
+### Two routes to a locked registration
+
+| Route | When | Who locks it |
+| --- | --- | --- |
+| **From the plan** (the normal route) | The plan row states the five parts of the registration, and the user approved the plan | The approval of the plan, through `step_record.py new <row> <name> --from-plan` |
+| **At the step** | The row has no registration, because the step was added after the plan was approved | A person, through `step_record.py approve` |
+
+On the first route the agent runs the command itself. The tool refuses unless
+`docs/plan/PLAN.md` states `Status: approved` and holds a `### Row <n>` section with all
+five parts, and it writes the hash of that row into the record. From then on
+`step_record.py check` fails whenever that row has changed, so **a registration still cannot
+be reworded after the work**, and the agent still cannot write an expectation that nobody
+approved. The line `Status: approved` is the user's, and `guard_step_record.py` denies an
+agent's edit that writes it.
+
+The lock is verified against the text of the row it cites, and not against the status of the
+plan. A planning session that sets `Status: draft` to work on later rows therefore does not
+break the locks of the records that have already run.
+
+The work of a step then runs in this order:
 
 | Order | What is written | By | Skill |
 | --- | --- | --- | --- |
-| 1 | **The registration**: the investigation, the assumptions, the expected outcome, and what each possible outcome will mean for the plan | The agent | `/register-step` |
-| 2 | **The approval**, which locks the registration with a hash | A person | `tools/step_record.py approve` |
+| 1 | **The registration**: the investigation, the assumptions, the expected outcome, what each possible outcome will mean, and the discretion (5.10) | The user, in the plan row; or the agent, on the second route | `/plan-project`, or `/register-step` |
+| 2 | **The lock**: the plan's approval, or a person's approval of the one record | The user | `step_record.py new --from-plan`, or `approve` |
 | 3 | The work of the step | The agent | `/work` |
 | 4 | **The result**: what was observed, with evidence | The agent | `/reevaluate` |
 | 5 | **The analysis**: the verdict against the registration, and each assumption as held, not held or not tested | The agent | `/reevaluate` |
 | 6 | **The consequence for the plan**: what changes in the remaining steps, written as proposals | The agent | `/reevaluate` |
 | 7 | **The acceptance**, which closes the record | A person | `tools/step_record.py accept` |
 
+### A confirmed result does not hold up the next step
+
+A record that waits only for a person to accept a **confirmed** result is not in work, so
+the next step starts while it waits, and the user reads those acceptances together against
+the report of the run rather than once per step in the middle of it.
+
+**A verdict of `contradicted` or `undecided` does hold up the next step.** The result that
+disagrees with its expectation is the one that may move the rows that follow, and a run that
+carries on past it builds on a plan that the result has called into question. So the agent
+stops there and the user reads that record before the next step starts. One record at a time
+is `open` or `awaiting analysis`, which is what keeps two steps from running at once.
+
 Three properties hold:
 
-- **The registration is not edited after the approval.** The assumptions and the expectation
+- **The registration is not edited after it is locked.** The assumptions and the expectation
   stay as they were written, also when the result shows that they were wrong. The analysis
   is written on top of them. A correction is a dated entry under **Amendments**.
 - **An expectation states a result that would contradict it** (4.6). A registration in which
@@ -143,12 +182,15 @@ Three properties hold:
 - **The plan changes after the analysis, and only then.** The agent writes its proposals
   under **Proposed steps** in the global plan, and only the changes that the result forces
   on the remaining rows. New work that the result suggests goes into the task queue
-  (`change-scope.md` 3.7). The next step is registered after a person
-  accepted the record. A change of the plan rows is a planning session (5.0); the agent of a
-  step changes only the status and the branch of its own row.
+  (`change-scope.md` 3.7). A change of the plan rows is a planning session (5.0); the agent
+  of a step changes only the status and the branch of its own row. **A row that a locked
+  record cites is changed only in a planning session**, because changing it breaks the lock
+  of a record that has already run, and the record then fails `check` until an Amendments
+  entry states what happened.
 
 The trivial tier (3.2) needs no record. The lines `Status`, `Approved by`, `Registered` and
-`Plan reviewed by` of a record are set by a person, through the tool.
+`Plan reviewed by` of a record are set by a person through the tool, or by the plan's own
+approval on the first route; an agent sets none of them by editing the file.
 
 ## 5.9 — search what is published before a method is planned
 

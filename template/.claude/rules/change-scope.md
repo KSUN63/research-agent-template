@@ -48,6 +48,10 @@ recorded as "not applicable" with one line of reason.
   result that the command must show. "The scorer works" is not a done-condition.
   "`uv run pytest tests/test_scorer.py` passes and `route.py --have pose` lists the scorer"
   is one.
+- Every row that reaches the standard or load-bearing tier states its **registration**, as
+  a `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected
+  outcome, What each outcome will mean, and Discretion. The user's approval of the plan
+  locks all five, and the step then starts without a second approval (`sequencing.md` 5.8).
 - Every step carries a **budget** in the `Resource` column of its row: the unit and the
   amount that the step may spend, such as minutes of processor time, node-hours or jobs. The
   budget is what ends an exploration that the done-condition has not ended, and the step

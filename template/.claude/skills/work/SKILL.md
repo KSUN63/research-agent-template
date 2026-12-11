@@ -47,16 +47,28 @@ For a step that needs a scheduler, an accelerator or a data file: run
 reference script in `.local/submit/`, and submit only when `scheduler.agent_may_submit` is
 true. Otherwise prepare the script and give the user the command.
 
-## 4. Register the step, and wait for the approval (5.8)
+## 4. Lock the registration (5.8)
 
-For the standard and load-bearing tiers, run `/plan-feature` first, because the registration
-states what will be built and the inventory decides that. The answers that the global plan
-already holds are not asked again. Then run `/register-step`. It writes the step record in
-`docs/plan/steps/`: the investigation, the assumptions, the expected outcome, and what each
-outcome will mean. Then the turn ends, and the user approves the record. The step gate
-denies an edit under `src/` until then. No run and no job submission starts before the
-approval either. When the record is approved, set the Status cell of the plan row to
-`in progress`; `/ship-slice` sets it to `closed`.
+When the plan row states its registration, which is a `### Row <n>` section with the five
+`#### ` parts, run
+
+```bash
+python3 tools/step_record.py new <row> <short-name> --from-plan
+```
+
+The approval of the plan locks the record, the turn does not end, and the work starts. The
+tool refuses when the plan is not approved, when the row states fewer than five parts, or
+when another record still holds up the step. **That refusal is a stop for the user** (5.10,
+the second edge), and never a thing to work around by editing the plan or the record.
+
+When the row has no registration, because the step was added after the plan was approved,
+run `/register-step` instead. It writes the record and the turn ends, and a person approves
+it. Run `/plan-feature` first in that case, because the registration states what will be
+built and the inventory decides that. The step gate denies an edit under `src/` until the
+record is locked, and no run and no job submission starts before it either.
+
+Set the Status cell of the plan row to `in progress` once the record is locked;
+`/ship-slice` sets it to `closed`.
 
 Run a skill through the Skill tool where the session has it. Otherwise read its `SKILL.md`
 and follow it, and say so in the handoff.
