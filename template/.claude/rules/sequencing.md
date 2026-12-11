@@ -163,7 +163,8 @@ The work of a step then runs in this order:
 
 A record that waits only for a person to accept a **confirmed** result is not in work, so
 the next step starts while it waits, and the user reads those acceptances together against
-the report of the run rather than once per step in the middle of it.
+the report that `tools/report.py` generates (5.11), rather than once per step in the middle
+of it.
 
 **A verdict of `contradicted` or `undecided` does hold up the next step.** The result that
 disagrees with its expectation is the one that may move the rows that follow, and a run that
@@ -295,3 +296,56 @@ The user reviews a batch of decisions after the fact instead of approving each o
 it. When the envelope was drawn badly, more work is wasted before the user sees the error.
 **The budget is the bound on that waste**, which is why it is the one row that every
 Discretion part holds.
+
+## 5.11 — a run ends with a report, and the report is generated
+
+A run of the plan produces step records, attempt entries and plan rows, and none of them is
+addressed to the user. A reader who wants to know what the run established would otherwise
+open every record and compare each result with the expectation that was locked before it.
+That comparison is the deliverable of a run, so it is written, and a tool writes it:
+
+```bash
+python3 tools/report.py check   # would the report state anything untrue?
+python3 tools/report.py write   # docs/reports/<date>-run.md
+```
+
+**The report is derived, never written by hand** (Rule 1). Every sentence of it comes from a
+file that the run already wrote, read through the tool that owns that file, so it cannot
+disagree with the records. What it adds is adjacency: the expectation as it was locked, the
+result, and the verdict stand next to each other in one block per step, where a mismatch
+between them is visible in one line. It follows the four sections of
+`docs/templates/report.md` and opens with the end goal, quoted from `CLAUDE.md`
+(`writing-style.md` 7).
+
+A run writes the report when it reaches the end of the plan, and also when it stops early,
+because a run that stopped at an edge of 5.10 is exactly the run whose reader needs to know
+where it stopped. The report states the denominator everywhere: how many of the plan's rows
+produced a result, and which records are still in work (4.5).
+
+### What the report refuses to state
+
+Four conditions stop the report from being written, because under each of them it would
+state something untrue:
+
+| Condition | Why the report would be wrong |
+| --- | --- |
+| The plan row that locked a record has changed | The expectation that it would print is not the one that was approved |
+| A verdict of `confirmed` while a line of the analysis marks an assumption as not held | The result was read against a prediction that had already stopped applying (5.10, third edge) |
+| A verdict with an empty Result section | There is nothing for the verdict to be a reading of |
+| A plan row whose status says it ran, with no step record | The report would leave that row out without saying so |
+
+Everything else that is missing is written as `not-verified` or as a count with its
+denominator, never left out in silence.
+
+### What the report cannot check
+
+**The second condition is a text match, and this is what it tests:** a line of the Analysis
+that holds an assumption id (`A1`, `A2`, …) and the words "not held". An analysis that
+records a failed assumption in other words passes it, and so does one that names no id. It
+is narrow on purpose (4.6): it fires on the form that 5.8 row 5 asks for, and it does not
+pretend to read the prose.
+
+**No check here can tell whether a verdict is a fair reading of its result.** No tool can.
+That is why the three are printed next to each other, and why a person accepts the records
+after reading the report (5.8, row 7). Treating the report's silence as agreement is the
+error that 4.6 warns about.

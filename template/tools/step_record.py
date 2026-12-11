@@ -177,9 +177,16 @@ def plan_parts(block: str) -> dict[str, str]:
     return found
 
 
-def _content(text: str) -> str:
-    """Return *text* without HTML comments and surrounding blank space."""
+def content(text: str) -> str:
+    """Return *text* without HTML comments and surrounding blank space.
+
+    An empty section of the fixed format still holds the comment that says what belongs
+    there, so anything that reads a record for a person strips the comments through this.
+    """
     return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).strip()
+
+
+_content = content  # the name used inside this module before it was needed outside it
 
 
 @dataclass(frozen=True)
