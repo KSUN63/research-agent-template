@@ -40,6 +40,9 @@ small group, and who run part of it on a cluster.
 
 ## Creating a project
 
+[ONBOARDING.md](ONBOARDING.md) walks through both cases step by step: adding the template to
+a folder that already holds work, and starting a new project.
+
 ```bash
 uvx copier copy gh:KSUN63/research-agent-template my-project
 cd my-project
@@ -71,13 +74,15 @@ uvx copier copy gh:KSUN63/research-agent-template .
 | --- | --- |
 | Six rules in `.claude/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data |
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
-| Fifteen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it |
+| Sixteen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it; `/notebook` for the research map |
 | Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, review record and analysis before a turn ends |
-| `tools/` | Attempts record, user feedback, step records, task queue, folder survey, data manifest, large-file guard, frozen-value check, machine record |
+| `tools/` | Attempts record, user feedback, step records, task queue, research map, folder survey, data manifest, large-file guard, frozen-value check, machine record |
 | `docs/plan/queue.md` | Work that an agent found or thought of and that no current step needs; the user promotes or drops each item in a planning session, and only an item that blocks is raised at once |
 | `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, approved by the user before the work; then the result, the analysis and the proposed changes to the plan |
 | `memory/attempts.jsonl` | What was tried, what was observed, what was learned; failures included |
 | `memory/feedback.jsonl` | What the user said about how to work; a note given three times becomes a permanent preference that every session reads before it asks a question |
+| `docs/notebook/index.html` | The research map: each planned step and each attempt is a node, and clicking one shows what was expected, the conclusion and the evidence; built from the records by `tools/notebook.py` |
+| `docs/playbook/` | Short how-tos for procedures that worked and would help again; the user decides which become skills |
 | `memory/PROJECT.md` | The long-run summary of the project, kept apart from notes on one machine (`.local/notes.md`); a deliverable |
 | `docs/plan/prior-work.md` | What is already published or implemented, found by subagents during planning and cited by the plan rows |
 | `data/manifest.jsonl` | Size, SHA-256 and source of each data file; the files themselves stay out of git |

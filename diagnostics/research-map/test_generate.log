@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0 -- /Users/oliver/.cache/uv/archive-v0/eSe0HjyZdTE41b33/bin/python
+cachedir: .pytest_cache
+rootdir: /private/tmp/claude-501/-Users-oliver-Documents-research-agent-template/caac9437-5c92-4f00-8751-ec62605edb5e/scratchpad/tpl-clone
+plugins: platformdirs-4.14.10
+collecting ... collected 13 items
+
+tests/test_generate.py::test_generated_project_passes_its_own_checks[verify_me-computational-chemistry-3.12] PASSED [  7%]
+tests/test_generate.py::test_generated_project_passes_its_own_checks[ab-machine-learning-3.11] PASSED [ 15%]
+tests/test_generate.py::test_generated_project_passes_its_own_checks[a_rather_long_package_name_for_a_research_project-general-3.13] PASSED [ 23%]
+tests/test_generate.py::test_invalid_answers_are_refused[answers0-Python keyword] PASSED [ 30%]
+tests/test_generate.py::test_invalid_answers_are_refused[answers1-start with a letter] PASSED [ 38%]
+tests/test_generate.py::test_invalid_answers_are_refused[answers2-start with a letter] PASSED [ 46%]
+tests/test_generate.py::test_invalid_answers_are_refused[answers3-used by the template] PASSED [ 53%]
+tests/test_generate.py::test_invalid_answers_are_refused[answers4-start with a letter] PASSED [ 61%]
+tests/test_generate.py::test_invalid_answers_are_refused[answers5-title is required] PASSED [ 69%]
+tests/test_generate.py::test_invalid_answers_are_refused[answers6-at least 20 characters] PASSED [ 76%]
+tests/test_generate.py::test_invalid_answers_are_refused[answers7-e-mail address] PASSED [ 84%]
+tests/test_generate.py::test_invalid_answers_are_refused[answers8-] PASSED [ 92%]
+tests/test_generate.py::test_update_applies_a_template_change PASSED     [100%]
+
+======================== 13 passed in 132.73s (0:02:12) ========================

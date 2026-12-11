@@ -1,0 +1,185 @@
+# Onboarding: how to work with the research agent template
+
+This guide is for the person who runs a project with the template. It covers two cases: you
+have a folder that already holds work and you want to see quickly where it stands, or you
+are starting a new project. Both cases go through the same three sessions, and in each one
+you decide and the agent does the reading, the searching and the writing.
+
+## What you need once
+
+| Item | Check |
+| --- | --- |
+| Claude Code, in the terminal or the desktop app | `claude --version` |
+| `uv`, which also provides `uvx` and Copier | `uv --version` |
+| `git`, and a GitHub account if the project will run CI | `git --version` |
+| Python 3.11 or later | `python3 --version` |
+
+## The three sessions
+
+Each phase runs in its own Claude Code session, and the files carry the result from one
+session to the next. Start a new session for each phase; a session never depends on the
+conversation of an earlier one.
+
+| Session | You type | It ends when | What you do in it |
+| --- | --- | --- | --- |
+| Setup | `/onboard` | The goal and its parts are agreed and committed, and the machine record passes its check | Answer one question at a time: the goal, what would show it wrong, which parts make sense, the machine and the resources the agent may use |
+| Planning | `/plan-project` | You set `Status: approved` in `docs/plan/PLAN.md` | Read the literature summary and the proposed steps, settle the open decisions, approve the plan |
+| Implementation | `/work` | One step is closed: tested, reviewed, recorded and committed | Approve what the step expects before it runs, and accept its analysis after it |
+
+## Case 1: an existing folder
+
+The aim of the first session is to learn where the project stands before anything changes.
+The agent reads, rebuilds the goal and the roadmap that already exist, and has an independent
+critic check them. It writes plans only and changes no code.
+
+1. **Commit your work and make a branch.** For a first trial, work on a copy of the folder.
+
+   ```bash
+   cd my-existing-folder
+   git status            # commit or stash anything open first
+   git switch -c chore/adopt-research-agent-template
+   ```
+
+2. **Add the template.** Copier asks for the title, the package name, the end goal, the
+   domain, the author, the Python version and the licence. A rough end goal is fine at
+   this stage, because setup asks you to restate it.
+
+   ```bash
+   uvx copier copy gh:KSUN63/research-agent-template .
+   ```
+
+3. **Resolve the files that already existed.** Copier overwrites `CLAUDE.md`, `README.md`,
+   `.gitignore` and sometimes `tests/conftest.py`. Keep your own `README.md`. Keep the
+   template's `CLAUDE.md`, and paste your earlier one under a heading "Notes from before the
+   template" at its end. For `.gitignore` and `conftest.py`, keep yours and append the
+   template's lines. Then commit by explicit path, not with `git add -A`.
+
+4. **Start a session in the folder and type `/onboard`.** The first reply is short: the
+   folder's size, the end goal as Copier recorded it, and one question about what the
+   project should show. Nothing is written yet.
+
+5. **Choose what to read.** When the folder is large, `tools/survey_folder.py` says so, and
+   the agent asks which parts to read. "Documents first" is a good default: it reads the
+   plans and handover notes, then only the code they point to.
+
+6. **Read the result, which is where the project stands.** `docs/plan/adoption.md` holds:
+
+   | Section | Tells you |
+   | --- | --- |
+   | Read and not read | What the picture rests on, and what it does not cover |
+   | The goal as found | What the documents say the project is for |
+   | The roadmap as found | Each item marked done (with evidence), open, abandoned or `not-verified` |
+   | What looks broken | Failing or unreachable parts, each with a file and line |
+   | Critique | The independent critic's comments, ranked, each with an answer |
+   | Agreed with the user | Your goal, the fixes in the order you chose, and the next parts |
+
+7. **Answer the four discussions.** The agent asks about the goal, then which fixes come
+   before new work, then the next parts, then whether to search the literature. Record
+   your goal in your own words; it replaces the provisional sentence in `CLAUDE.md` after
+   the agent asks you.
+
+8. **Answer the machine questions.** The agent looks for submission scripts you already use,
+   then asks about the machine, the scheduler, the resources and the paths. Nothing there
+   is guessed. The answers go to `.local/environment.json`, which is not committed.
+
+9. **Check the closing commit.** Setup ends with one commit of the planning files. Start a
+   new session for `/plan-project`.
+
+**To see where a project stands at any later time**, run these and open the map:
+
+```bash
+python3 tools/survey_folder.py                 # size, and the plan documents found
+python3 tools/step_record.py status            # the step records and their states
+python3 tools/task_queue.py summary            # queued work, and what blocks
+python3 tools/feedback.py summary              # what you told the agents about how to work
+python3 tools/notebook.py build                # the research map, docs/notebook/index.html
+```
+
+## Case 2: a new project
+
+1. **Generate the project.** The end goal is one sentence that a result could show false,
+   for example "Method M reaches state S on system A at less than cost C".
+
+   ```bash
+   uvx copier copy gh:KSUN63/research-agent-template my-project
+   cd my-project
+   git init
+   uv sync --all-extras
+   uv run pre-commit install
+   git add . && git commit -m "chore: generate from template"
+   ```
+
+2. **Run `/onboard` in a new session.** It asks what the project should show and what
+   result would show it wrong. It then asks what you already have, records which literature
+   tools to use, and sends three literature searches in parallel: what is established, the
+   data sets and baselines, and the known failures. It brings back at most ten points for
+   you to correct, and proposes three to six parts until you confirm them.
+
+3. **Run `/plan-project` in a new session.** It searches the published work in more depth,
+   writes `docs/plan/prior-work.md` and proposes steps, each with a done-condition that is a
+   command. You settle the open decisions and approve the plan.
+
+4. **Run `/work` once per step, each in a new session.** Before a step runs you approve its
+   expectation:
+
+   ```bash
+   python3 tools/step_record.py approve <row> --by "<your name>"
+   ```
+
+   After the result and the analysis are written, you accept it:
+
+   ```bash
+   python3 tools/step_record.py accept <row> --by "<your name>"
+   ```
+
+## What the agents do on their own, and what they bring to you
+
+| Situation | What happens |
+| --- | --- |
+| The agent thinks of work that the current step does not need | It goes into `docs/plan/queue.md`. You hear about it only if it blocks the step. You promote or drop queued items in a planning session |
+| You state a preference about how to work | The agent records it in `memory/feedback.jsonl`. After you give the same answer three times it becomes a permanent preference, which every session reads before asking you anything |
+| A session stops before its phase is done | It writes `docs/plan/handoff.md`. The next session reads it first, so a fresh agent can take over from the files |
+| The agent finds a procedure worth reusing | It writes a short how-to in `docs/playbook/`. You decide which ones become skills |
+| A step closes | Its record, the attempts and the plan feed the research map. `/notebook` rebuilds `docs/notebook/index.html` and can publish it as a private Artifact |
+
+## The research map
+
+`python3 tools/notebook.py build` draws the plan as a clickable map. Each planned step is a
+node, coloured by its state and verdict, and each attempt hangs below the step it belongs
+to. Clicking a node shows its question, its conclusion and the facts behind it, each with a
+link to the file or commit that holds the evidence. The page is generated from the
+repository's files, so it never holds anything the records do not, and the same files can
+later be turned into slides or a report.
+
+## Where everything is
+
+| File | Holds |
+| --- | --- |
+| `CLAUDE.md` | The end goal and the working agreement for agents |
+| `docs/plan/README.md` | The goal and its parts, and your decisions |
+| `docs/plan/adoption.md` | For an existing folder: where it stood, and what you agreed |
+| `docs/plan/PLAN.md` | The approved steps |
+| `docs/plan/steps/` | One record per step: what was expected, what happened, what it means |
+| `docs/plan/queue.md` | Work that no current step needs |
+| `docs/plan/handoff.md` | Where the last session stopped, when it stopped early |
+| `docs/playbook/` | Reusable procedures that the agents found |
+| `docs/notebook/index.html` | The research map |
+| `memory/PROJECT.md`, `memory/attempts.jsonl` | What the project established, and every attempt, failures included |
+| `memory/feedback.jsonl` | What you told the agents about how to work |
+| `.local/environment.json` | This machine and its resources; not committed |
+
+## Updating a project to a newer template
+
+```bash
+copier update
+```
+
+Run it on a clean working tree. Copier merges the template's changes into your files and
+marks any conflict.
+
+## Trying it on `sar-explore`
+
+The trial copy is `~/Documents/rat-trials/sar-explore-port`, on the branch
+`trial/adopt-research-agent-template`, with no remote, so the original repository is never
+touched. Its setup is closed and its plan is drafted. `docs/releases/v0.0.2-plan.md`,
+section 10, lists what the trial should test next and the template defects it found.

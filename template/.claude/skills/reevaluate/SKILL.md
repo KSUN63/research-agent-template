@@ -111,11 +111,17 @@ Some lessons are of neither kind: how a hook, a skill or a check of this reposit
 Such a lesson is a trap in the local plan and in the handoff (5.5). When it is a defect of
 the check, it is also a proposed step.
 
+A procedure of the step that worked and would help again (a figure, a way to split a job, a
+cleaning recipe) becomes a how-to in `docs/playbook/` (6.11). Name it to the user in one
+line; the user decides later whether it becomes a skill.
+
 ## 5. Stop and present
 
-Run `python3 tools/step_record.py check` and `python3 tools/task_queue.py check`, then give
+Run `python3 tools/step_record.py check`, `python3 tools/task_queue.py check` and
+`/notebook`, which rebuilds the research map from the records, then give
 the user the verdict in one sentence, the proposals, the raised queue items with their
-evidence, the line that `python3 tools/task_queue.py summary` prints, and this command:
+evidence, the line that `python3 tools/task_queue.py summary` prints, the link or path of
+the map, and this command:
 
 ```text
 python3 tools/step_record.py accept <plan row> --by "<name>"

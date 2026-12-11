@@ -1,0 +1,9 @@
+new-project: build exit 0; Wrote /Users/oliver/Documents/research-agent-template/diagnostics/research-map/out/new-project.html with 15 nodes; 1 cited paths not found.
+  check exit 1: step-1 cites tests/test_ci_red.py, which does not exist.
+  page script: parses
+existing-folder: build exit 0; Wrote /Users/oliver/Documents/research-agent-template/diagnostics/research-map/out/existing-folder.html with 12 nodes; 0 cited paths not found.
+  check exit 0: no missing path
+  page script: parses
+sar-explore-port: build exit 0; Wrote /Users/oliver/Documents/research-agent-template/diagnostics/research-map/out/sar-explore-port.html with 11 nodes; 0 cited paths not found.
+  check exit 0: no missing path
+  page script: parses
