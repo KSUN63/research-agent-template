@@ -18,13 +18,17 @@ Every record has the same format, so that a reader finds the same thing in the s
 
 | State | Meaning | What moves it on |
 | --- | --- | --- |
-| `draft` | The registration is being written | `python3 tools/step_record.py approve <row> --by "<name>"`, run by a person |
+| `draft` | The registration is being written | `python3 tools/step_record.py approve <row> --by "<name>"`, run by a person. A record created with `new <row> <name> --from-plan` skips this state, because the approved plan row already locks it (5.8) |
 | `open` | Approved and locked; the work may run | The result is written |
 | `awaiting analysis` | A result exists | The verdict and the consequence for the plan are written |
 | `awaiting acceptance` | The analysis and the proposals are complete | `python3 tools/step_record.py accept <row> --by "<name>"`, run by a person |
 | `closed` | A person accepted it | — |
 
-One record is approved and not closed at a time.
+One record at a time is `open` or `awaiting analysis`, so two steps never run at once. A
+record in `awaiting acceptance` whose verdict is `confirmed` does not hold up the next step,
+and the user reads those acceptances together at the end of the run. A verdict of
+`contradicted` or `undecided` does hold it up, because the result may move the rows that
+follow (5.8).
 
 The **Discretion** part states what the agent decides alone inside the step, the bound on
 each decision, and what turns it into a stop (`.claude/rules/sequencing.md` 5.10). Its first

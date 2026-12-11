@@ -56,7 +56,13 @@ PLACEHOLDER = re.compile(r"^[ \t]*TODO[ \t]*$|\|[ \t]*TODO[ \t]*(?=\|)", re.MULT
 # The first row of the Discretion part states the budget of the step (sequencing.md 5.10).
 # This finds the row; that its bound is real is read by the person who approves the record.
 BUDGET_ROW = re.compile(r"^\|[ \t]*Budget[ \t]*\|", re.MULTILINE)
-IN_WORK = ("open", "awaiting analysis", "awaiting acceptance")
+PLAN_FILE = "docs/plan/PLAN.md"
+# A registration that an approved plan row locks carries this line (sequencing.md 5.8).
+PLAN_LOCK = re.compile(r"^Locked to plan row (\d+), ([0-9a-f]{16})\.?[ \t]*$", re.MULTILINE)
+PLAN_PART = "#### "
+# A record that waits only for a person to accept a confirmed result does not hold up the
+# next step (sequencing.md 5.8). Any other verdict does, because the plan may have to change.
+IN_WORK = ("open", "awaiting analysis")
 
 FORMAT = """\
 # Step {number}: {title}
@@ -126,6 +132,51 @@ Verdict: —
 """
 
 
+def plan_row(root: Path, number: int) -> str | None:
+    """Return the ``### Row <number>`` section of the plan, or ``None`` when there is none.
+
+    This does not ask whether the plan is approved. A lock is verified against the text of
+    the row it cites, so an unrelated edit elsewhere in the plan, or a planning session that
+    sets the status back to draft, does not break the locks of records that already ran.
+    """
+    path = root / PLAN_FILE
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8", errors="replace")
+    found = re.search(
+        rf"^### Row {number}\b.*?(?=^### |^## |\Z)", text, flags=re.MULTILINE | re.DOTALL
+    )
+    return found.group(0).strip() if found else None
+
+
+def plan_approved(root: Path) -> bool:
+    """Return whether the plan states ``Status: approved`` above its first section."""
+    path = root / PLAN_FILE
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8", errors="replace")
+    head = re.split(r"^## ", text, maxsplit=1, flags=re.MULTILINE)[0]
+    return bool(re.search(r"^Status:[ \t]*approved\b", head, flags=re.MULTILINE))
+
+
+def plan_hash(block: str) -> str:
+    """Return the hash that locks a record to the plan row that it was written from."""
+    lines = [line.rstrip() for line in block.strip().splitlines()]
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:16]
+
+
+def plan_parts(block: str) -> dict[str, str]:
+    """Return the ``#### <part>`` sections of a plan row, by part."""
+    found = {}
+    for match in re.finditer(
+        rf"^{re.escape(PLAN_PART)}(.+?)[ \t]*\n(.*?)(?=^{re.escape(PLAN_PART)}|\Z)",
+        block,
+        flags=re.MULTILINE | re.DOTALL,
+    ):
+        found[match.group(1).strip()] = match.group(2).strip()
+    return found
+
+
 def _content(text: str) -> str:
     """Return *text* without HTML comments and surrounding blank space."""
     return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).strip()
@@ -175,6 +226,31 @@ class StepRecord:
         pattern = rf"^### {re.escape(heading)}[ \t]*\n(.*?)(?=^### |\Z)"
         match = re.search(pattern, self.section("Registration"), flags=re.MULTILINE | re.DOTALL)
         return _content(match.group(1)) if match else ""
+
+    @property
+    def plan_lock(self) -> tuple[int, str] | None:
+        """Return the plan row and its hash when an approved plan row locked this record."""
+        found = PLAN_LOCK.search(self.section("Registration"))
+        return (int(found.group(1)), found.group(2)) if found else None
+
+    def plan_lock_holds(self, root: Path) -> bool:
+        """Return whether this record's plan lock still matches the row that it cites."""
+        lock = self.plan_lock
+        if lock is None:
+            return False
+        block = plan_row(root, lock[0])
+        return block is not None and plan_hash(block) == lock[1]
+
+    @property
+    def holds_up_work(self) -> bool:
+        """Return whether this record stops the next step from starting (5.8).
+
+        A record waiting only for a person to accept a ``confirmed`` result does not. Any
+        other verdict does, because the result may change the rows that follow.
+        """
+        if self.state in IN_WORK:
+            return True
+        return self.state == "awaiting acceptance" and self.verdict != "confirmed"
 
     @property
     def approved(self) -> bool:
@@ -277,13 +353,25 @@ def locked_change(before: StepRecord, after: StepRecord | None) -> str | None:
     return None
 
 
-def agent_change(before: StepRecord | None, after: StepRecord) -> str | None:
-    """Return the reason why an agent may not turn *before* into *after*, or ``None``."""
+def agent_change(
+    before: StepRecord | None, after: StepRecord, root: Path | None = None
+) -> str | None:
+    """Return the reason why an agent may not turn *before* into *after*, or ``None``.
+
+    .. note::
+       A new record that an approved plan row locks is the one approval that an agent may
+       write, because a person approved that row before the work (sequencing.md 5.8). It is
+       allowed only when *root* is given and the row's hash still matches the plan, so a
+       forged lock is refused here rather than caught later.
+    """
     held = before.person_fields() if before else ("draft", "", "", "")
     if after.person_fields() != held:
+        if before is None and root is not None and after.plan_lock_holds(root):
+            return None
         return (
             "the lines " + ", ".join(PERSON_FIELDS) + " are set by a person, with "
-            "`python3 tools/step_record.py approve` and `accept`"
+            "`python3 tools/step_record.py approve` and `accept`, or by an approved plan row "
+            "through `step_record.py new <row> <name> --from-plan`"
         )
     return locked_change(before, after) if before else None
 
@@ -303,8 +391,8 @@ class StepRecords:
         return [StepRecord.read(p) for p in paths]
 
     def in_work(self) -> list[StepRecord]:
-        """Return the records that are approved and not closed."""
-        return [r for r in self.all() if r.state in IN_WORK]
+        """Return the records that stop the next step from starting (5.8)."""
+        return [r for r in self.all() if r.holds_up_work]
 
     def find(self, number: int) -> StepRecord:
         """Return the record of step *number*.
@@ -331,10 +419,18 @@ class StepRecords:
         numbers = [r.number for r in records if r.number >= 0]
         for number in sorted({n for n in numbers if numbers.count(n) > 1}):
             found.append(f"{FOLDER}/: more than one record has the number {number:02d}")
-        in_work = [r.name for r in records if r.state in IN_WORK]
+        for record in records:
+            if record.plan_lock and not record.plan_lock_holds(self.root):
+                row = record.plan_lock[0]
+                found.append(
+                    f"{FOLDER}/{record.name}: it was locked by row {row} of {PLAN_FILE}, and "
+                    "that row has changed. The expectation stays as it was approved; a "
+                    "correction is a dated entry under Amendments"
+                )
+        in_work = [r.name for r in records if r.holds_up_work]
         if len(in_work) > 1:
             found.append(
-                f"{FOLDER}/: {len(in_work)} records are approved and not closed "
+                f"{FOLDER}/: {len(in_work)} records hold up the next step "
                 f"({', '.join(in_work)}). One step is in work at a time"
             )
         return found
@@ -380,19 +476,80 @@ class History:
         return None if text is None else StepRecord(name, text)
 
 
-def cmd_new(records: StepRecords, number: int, name: str, title: str) -> int:
-    """Create one record from the fixed format."""
-    file_name = f"{number:02d}-{name}.md"
-    if not FILE_NAME.match(file_name) or not title.strip():
+def _from_plan(records: StepRecords, number: int, file_name: str, title: str) -> str | None:
+    """Return the text of a record that row *number* of the approved plan locks, or ``None``.
+
+    The reason is printed when the row cannot lock a record.
+    """
+    block = plan_row(records.root, number)
+    if block is None or not plan_approved(records.root):
         print(
-            "FAIL the name is lowercase letters, digits and hyphens, and the title is one sentence"
+            f"FAIL {PLAN_FILE} holds no approved '### Row {number}'. A plan row locks a "
+            "registration only while the plan states 'Status: approved' and holds that row"
         )
+        return None
+    parts = plan_parts(block)
+    missing = [p for p in PARTS if not parts.get(p)]
+    if missing:
+        print(
+            f"FAIL row {number} of {PLAN_FILE} states no {', '.join(missing)}. A row locks a "
+            f"registration only when it holds all five parts as '{PLAN_PART}<part>' sections"
+        )
+        return None
+
+    text = FORMAT.format(number=number, title=title)
+    for part in PARTS:
+        head = f"### {part}\n\n"
+        start = text.index(head) + len(head)
+        end = text.index("\n### ", start) if part != PARTS[-1] else text.index("\n## Result")
+        body = parts[part]
+        if part == PARTS[0]:
+            body += f"\n\nLocked to plan row {number}, {plan_hash(block)}."
+        text = text[:start] + body + "\n" + text[end:]
+    locked = StepRecord(file_name, text)
+    return (
+        locked.with_field("Status", "approved")
+        .with_field("Approved by", f"the approved plan, {date.today().isoformat()}")
+        .with_field("Registered", locked.registration_hash())
+        .text
+    )
+
+
+def cmd_new(
+    records: StepRecords, number: int, name: str, title: str | None, from_plan: bool
+) -> int:
+    """Create one record, either empty or locked by the plan row that it belongs to."""
+    file_name = f"{number:02d}-{name}.md"
+    if not FILE_NAME.match(file_name):
+        print("FAIL the name is lowercase letters, digits and hyphens")
         return 1
     if any(r.number == number for r in records.all()):
         print(f"FAIL a record with the number {number:02d} exists in {FOLDER}/")
         return 1
-    records.write(StepRecord(file_name, FORMAT.format(number=number, title=title.strip())))
-    print(f"{FOLDER}/{file_name} was created. Its registration is written before the work.")
+    if not from_plan:
+        if not title or not title.strip():
+            print("FAIL --title states the step in one sentence, or --from-plan takes it")
+            return 1
+        records.write(StepRecord(file_name, FORMAT.format(number=number, title=title.strip())))
+        print(f"{FOLDER}/{file_name} was created. Its registration is written before the work.")
+        return 0
+
+    held = [f"{r.name} is {r.state}" for r in records.in_work()]
+    if held:
+        print("FAIL a record is in work, and one step runs at a time:\n  " + "\n  ".join(held))
+        return 1
+    block = plan_row(records.root, number)
+    if title is None and block:
+        first = block.splitlines()[0]
+        title = re.sub(r"^### Row \d+\s*[-\u2014:]*\s*", "", first).strip()
+    text = _from_plan(records, number, file_name, (title or f"row {number}").strip())
+    if text is None:
+        return 1
+    records.write(StepRecord(file_name, text))
+    print(
+        f"{FOLDER}/{file_name} was created from row {number} of {PLAN_FILE} and is locked by "
+        "the approval of that plan. The work may start; no further approval is needed."
+    )
     return 0
 
 
@@ -499,7 +656,12 @@ def main() -> int:
     new = sub.add_parser("new", help="create a record from the fixed format")
     new.add_argument("number", type=int, help="the number of the plan row")
     new.add_argument("name", help="a short name, lowercase with hyphens")
-    new.add_argument("--title", required=True, help="the step in one sentence")
+    new.add_argument("--title", help="the step in one sentence; the plan row states it")
+    new.add_argument(
+        "--from-plan",
+        action="store_true",
+        help="fill the registration from the approved plan row and lock it to that row",
+    )
 
     sub.add_parser("status", help="list every record with its state")
 
@@ -516,7 +678,7 @@ def main() -> int:
     args = ap.parse_args()
     records = StepRecords(args.root.resolve())
     if args.command == "new":
-        return cmd_new(records, args.number, args.name, args.title)
+        return cmd_new(records, args.number, args.name, args.title, args.from_plan)
     if args.command == "status":
         return cmd_status(records)
     if args.command == "approve":
