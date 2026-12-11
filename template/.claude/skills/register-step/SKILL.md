@@ -30,7 +30,7 @@ The file has a fixed format: four header lines, and the sections Registration, R
 Analysis, Consequence for the plan, and Amendments. Keep every heading as it is. Every
 record has the same format so that a reader finds the same thing in the same place.
 
-## 2. Fill the four parts of the registration
+## 2. Fill the five parts of the registration
 
 Write each part for a reader who has none of this conversation.
 
@@ -40,6 +40,7 @@ Write each part for a reader who has none of this conversation.
 | **Assumptions** | A numbered list (A1, A2, …). Each assumption states what is taken as true, where that comes from (a file, an attempt id, an entry of `docs/plan/prior-work.md` such as `P3`, or `not-verified`), and what observation would show that it is false. | An assumption has no way to turn out false, or one that the work depends on is missing. |
 | **Expected outcome** | The predicted result as something that can be observed: a number with its unit and tolerance, a file, a row count, an exit code. State the reason for the prediction in one sentence. | No result would contradict it (4.6). "The scorer works" is not an expectation. |
 | **What each outcome will mean** | The table of three rows: as expected, contrary to the expectation, undecided. For each row, the conclusion that will be drawn and what happens to the remaining plan. | Every row leads to the same next step. Then the step decides nothing, and the plan needs a different step. |
+| **Discretion** | What the agent decides alone inside this step: what may be decided, the bound on it, and what turns it into a stop (5.10). The first row states the budget, in the unit that the `Resource` column of the plan row uses; where the step spends nothing that can be measured, it states that the done-condition bounds the step. | A row states no bound, or states "whatever the work needs". A decision that cannot be bounded belongs in **Open decisions**. |
 
 State also what the step does **not** show, in the Investigation part. A step that passes on
 three test systems does not show the behaviour on the fourth.
@@ -56,6 +57,11 @@ open decision in the Investigation part.
 ## 3. Check the record against these questions
 
 - Is there an observation that would make the expectation false? Name it.
+- Does the Discretion part hold a budget row, and is every other row bounded? The tool
+  checks that the row is there; whether its bound is real is read here. A step whose
+  envelope is wide and whose budget is "whatever the work needs" has no stopping point.
+- Which question that this step will meet is answered by the Discretion part rather than by
+  the user? When the answer is "none", the part is too narrow and the work will stop to ask.
 - Does an assumption repeat the expectation in other words? Then it is not an assumption.
 - Did `/recall-attempts` find an attempt that already answers this? Cite its id.
 - Does `docs/plan/prior-work.md` hold a published number for this? Then that number, with

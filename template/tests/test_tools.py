@@ -267,6 +267,13 @@ def test_environment_check_refuses_a_path_that_does_not_exist(repo: Path) -> Non
 
 
 FILLED = {
+    "| Budget | TODO | The bound is reached |": (
+        "| Budget | 30 minutes on this machine, no job | The bound is reached |"
+    ),
+    "| TODO | TODO | TODO |": (
+        "| Which of the 12 systems runs first | Any order of the shipped list "
+        "| A system outside the list is needed |"
+    ),
     "### Investigation\n\nTODO": "### Investigation\n\nRun the scorer on 12 systems.",
     "### Assumptions\n\nTODO": "### Assumptions\n\nA1. The frozen values are still `TODO`.",
     "### Expected outcome\n\nTODO": "### Expected outcome\n\nAt least 10 of 12 within 0.5.",
@@ -289,6 +296,28 @@ def register(repo: Path) -> Path:
 def replace(record: Path, old: str, new: str) -> None:
     assert old in record.read_text()
     record.write_text(record.read_text().replace(old, new))
+
+
+def test_step_record_refuses_a_registration_without_a_budget(repo: Path) -> None:
+    """The budget row is the bound of the step (`.claude/rules/sequencing.md` 5.10)."""
+    record = register(repo)
+    replace(record, "| Budget | 30 minutes on this machine, no job | The bound is reached |\n", "")
+    refused = tool("step_record.py", repo, "approve", "3", "--by", "A. Author")
+    assert refused.returncode == 1
+    assert "no budget row" in refused.stdout
+
+    replace(
+        record,
+        "| What may be decided | The bound | What makes it a stop |",
+        "| What may be decided | The bound | What makes it a stop |\n"
+        "| Budget | the done-condition bounds this step | The bound is reached |",
+    )
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+
+    replace(record, "| Budget | the done-condition bounds this step | The bound is reached |\n", "")
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1
+    assert "no budget row" in failed.stdout + failed.stderr
 
 
 def test_step_record_runs_from_registration_to_closure(repo: Path) -> None:
