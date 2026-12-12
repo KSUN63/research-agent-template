@@ -8,6 +8,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import step_record  # noqa: E402
 
 
 def git(repo: Path, *args: str) -> None:
@@ -267,6 +270,13 @@ def test_environment_check_refuses_a_path_that_does_not_exist(repo: Path) -> Non
 
 
 FILLED = {
+    "| Budget | TODO | The bound is reached |": (
+        "| Budget | 30 minutes on this machine, no job | The bound is reached |"
+    ),
+    "| TODO | TODO | TODO |": (
+        "| Which of the 12 systems runs first | Any order of the shipped list "
+        "| A system outside the list is needed |"
+    ),
     "### Investigation\n\nTODO": "### Investigation\n\nRun the scorer on 12 systems.",
     "### Assumptions\n\nTODO": "### Assumptions\n\nA1. The frozen values are still `TODO`.",
     "### Expected outcome\n\nTODO": "### Expected outcome\n\nAt least 10 of 12 within 0.5.",
@@ -286,9 +296,149 @@ def register(repo: Path) -> Path:
     return record
 
 
+def read_record(path: Path) -> step_record.StepRecord:
+    """Return the record at *path*, read through the tool's own class."""
+    return step_record.StepRecord.read(path)
+
+
 def replace(record: Path, old: str, new: str) -> None:
     assert old in record.read_text()
     record.write_text(record.read_text().replace(old, new))
+
+
+PLAN_ROW = """\
+## Registrations
+
+### Row 3 — The scorer reproduces table 2
+
+#### Investigation
+
+Run the scorer on the 12 systems of the fixture.
+
+#### Assumptions
+
+A1. The reference values are in kcal/mol (P3). False when the header states another unit.
+
+#### Expected outcome
+
+At least 10 of the 12 systems fall within 0.5 kcal/mol.
+
+#### What each outcome will mean
+
+| Outcome | What it means | Consequence for the plan |
+| --- | --- | --- |
+| As expected | The scorer is usable | Row 4 starts |
+| Contrary to the expectation | The scorer disagrees with the table | Row 4 waits |
+| Undecided | The run did not finish | The step is repeated |
+
+#### Discretion
+
+| What may be decided | The bound | What makes it a stop |
+| --- | --- | --- |
+| Budget | 30 minutes on this machine, no job | The bound is reached |
+| Which system runs first | Any order of the 12 | A system outside the fixture is needed |
+"""
+
+
+def write_plan(repo: Path, status: str = "approved", body: str = PLAN_ROW) -> Path:
+    """Write a global plan whose row 3 states a registration."""
+    path = repo / "docs" / "plan" / "PLAN.md"
+    path.write_text(f"# Global plan\n\nStatus: {status}\n\n{body}")
+    return path
+
+
+def test_from_plan_refuses_a_plan_that_no_person_approved(repo: Path) -> None:
+    """A row locks a registration only while the plan states `Status: approved` (5.8)."""
+    write_plan(repo, status="draft")
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1
+    assert "no approved '### Row 3'" in refused.stdout
+    assert not (repo / RECORD).exists()
+
+    write_plan(repo, status="approved")
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    record = read_record(repo / RECORD)
+    assert record.state == "open"
+    assert "Locked to plan row 3," in record.text
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+def test_from_plan_refuses_a_row_that_states_four_of_the_five_parts(repo: Path) -> None:
+    """All five parts are approved together, or the row locks nothing (5.8, 5.10)."""
+    write_plan(repo, body=PLAN_ROW.split("#### Discretion")[0])
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1
+    assert "states no Discretion" in refused.stdout
+
+
+def test_from_plan_refuses_while_another_record_holds_up_the_step(repo: Path) -> None:
+    """One step runs at a time (5.1), on this route as on the other."""
+    register(repo)
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+    write_plan(repo, body=PLAN_ROW.replace("Row 3", "Row 4"))
+    refused = tool("step_record.py", repo, "new", "4", "later", "--from-plan")
+    assert refused.returncode == 1
+    assert "one step runs at a time" in refused.stdout.lower()
+
+
+def test_check_fails_once_a_locked_plan_row_changes(repo: Path) -> None:
+    """The expectation stays as it was approved, and the lock says so (5.8)."""
+    plan = write_plan(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+    plan.write_text(plan.read_text().replace("At least 10 of the 12", "At least 6 of the 12"))
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1
+    assert "that row has changed" in failed.stdout + failed.stderr
+
+
+def test_a_plan_back_in_draft_keeps_the_locks_of_records_that_ran(repo: Path) -> None:
+    """A planning session on later rows does not break the lock of a record that ran."""
+    plan = write_plan(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    plan.write_text(plan.read_text().replace("Status: approved", "Status: draft"))
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+def test_an_accepted_step_waits_only_when_its_verdict_is_not_confirmed(repo: Path) -> None:
+    """A confirmed result does not hold up the next step; any other verdict does (5.8)."""
+    record = register(repo)
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+    replace(record, "## Result\n", "## Result\n\n10 of 12 within 0.5.\n")
+    replace(record, "Verdict: —", "Verdict: confirmed")
+    replace(record, "## Consequence for the plan\n", "## Consequence for the plan\n\nRow 4.\n")
+    assert read_record(record).state == "awaiting acceptance"
+    write_plan(repo, body=PLAN_ROW.replace("Row 3", "Row 4"))
+    assert tool("step_record.py", repo, "new", "4", "later", "--from-plan").returncode == 0
+
+    (repo / "docs" / "plan" / "steps" / "04-later.md").unlink()
+    replace(record, "Verdict: confirmed", "Verdict: contradicted")
+    held = tool("step_record.py", repo, "new", "4", "later", "--from-plan")
+    assert held.returncode == 1
+    assert "one step runs at a time" in held.stdout.lower()
+
+
+def test_step_record_refuses_a_registration_without_a_budget(repo: Path) -> None:
+    """The budget row is the bound of the step (`.claude/rules/sequencing.md` 5.10)."""
+    record = register(repo)
+    replace(record, "| Budget | 30 minutes on this machine, no job | The bound is reached |\n", "")
+    refused = tool("step_record.py", repo, "approve", "3", "--by", "A. Author")
+    assert refused.returncode == 1
+    assert "no budget row" in refused.stdout
+
+    replace(
+        record,
+        "| What may be decided | The bound | What makes it a stop |",
+        "| What may be decided | The bound | What makes it a stop |\n"
+        "| Budget | the done-condition bounds this step | The bound is reached |",
+    )
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+
+    replace(record, "| Budget | the done-condition bounds this step | The bound is reached |\n", "")
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1
+    assert "no budget row" in failed.stdout + failed.stderr
 
 
 def test_step_record_runs_from_registration_to_closure(repo: Path) -> None:
@@ -669,3 +819,119 @@ def test_notebook_map_shows_records_and_attempts_and_flags_a_missing_citation(
     (repo / "runs" / "one").mkdir(parents=True)
     (repo / "runs" / "one" / "loader.log").write_text("3 rows\n")
     assert tool("notebook.py", repo, "check").returncode == 0
+
+
+# -- tools/report.py: the report that a run hands to the user (sequencing.md 5.11) --------
+
+
+def finished(repo: Path, verdict: str = "confirmed", analysis: str = "A1 held.") -> Path:
+    """Return a locked record of row 3 that holds a result, an analysis and a consequence."""
+    write_plan(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    record = repo / RECORD
+    replace(record, "## Result\n", "## Result\n\n11 of 12 systems within 0.5 kcal/mol.\n")
+    replace(record, "Verdict: —", f"Verdict: {verdict}\n\n{analysis}")
+    replace(record, "## Consequence for the plan\n", "## Consequence for the plan\n\nRow 4.\n")
+    return record
+
+
+def plan_with_status(repo: Path, status: str) -> None:
+    """Write a plan whose row 3 carries *status* in the Steps table."""
+    steps = (
+        "## Steps\n\n"
+        "| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        f"| 3 | The scorer runs | the test passes | standard | unit | none | {status} | — | — |\n\n"
+    )
+    write_plan(repo, body=steps + PLAN_ROW)
+
+
+def test_report_states_the_expectation_the_result_and_the_verdict_together(repo: Path) -> None:
+    """The report adds adjacency, and every sentence of it comes from a record (5.11)."""
+    (repo / "CLAUDE.md").write_text("# Project\n\n> State X is reached below cost Y.\n\n## Rules\n")
+    (repo / "docs" / "plan" / "queue.md").write_text(
+        "# Task queue\n\n"
+        "| Id | Task | Found in | Blocks | Status |\n"
+        "| --- | --- | --- | --- | --- |\n"
+    )
+    finished(repo)
+    plan_with_status(repo, "in progress")
+    assert tool("report.py", repo, "check").returncode == 0
+    assert tool("report.py", repo, "write").returncode == 0
+
+    written = next((repo / "docs" / "reports").glob("*-run.md")).read_text()
+    assert "State X is reached below cost Y." in written
+    assert "1 of 1 rows produced a result" in written
+    for heading in ("## Summary", "## Assumptions", "## Findings", "## Next steps"):
+        assert heading in written
+    finding = written.split("## Findings", 1)[1]
+    assert "At least 10 of the 12 systems" in finding  # the expectation, as it was locked
+    assert "11 of 12 systems within 0.5" in finding  # the result
+    assert "Verdict: **confirmed**" in finding
+    assert "<!--" not in written  # a template comment never reaches the report
+
+
+@pytest.mark.adversarial
+def test_report_refuses_a_verdict_whose_record_holds_no_result(repo: Path) -> None:
+    """A verdict with nothing to be a reading of (5.11)."""
+    record = finished(repo)
+    replace(record, "\n11 of 12 systems within 0.5 kcal/mol.\n", "\n")
+    refused = tool("report.py", repo, "check")
+    assert refused.returncode == 1
+    assert "nothing for the verdict to be a reading of" in refused.stdout
+    assert not (repo / "docs" / "reports").exists()
+
+
+@pytest.mark.adversarial
+def test_report_refuses_confirmed_over_an_assumption_that_did_not_hold(repo: Path) -> None:
+    """A result read against a prediction that had stopped applying (5.11, 5.10)."""
+    finished(repo, verdict="confirmed", analysis="A1 is not held: the unit was kJ/mol.")
+    refused = tool("report.py", repo, "check")
+    assert refused.returncode == 1
+    assert "records an assumption as not held" in refused.stdout
+
+
+@pytest.mark.adversarial
+def test_report_refuses_a_plan_row_that_changed_under_a_locked_record(repo: Path) -> None:
+    """The expectation the report would print is not the one that was approved (5.11)."""
+    finished(repo)
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace("At least 10 of the 12", "At least 6 of the 12"))
+    refused = tool("report.py", repo, "check")
+    assert refused.returncode == 1
+    assert "the plan row that locked it has changed" in refused.stdout
+
+
+@pytest.mark.adversarial
+def test_report_refuses_a_row_that_ran_with_no_record(repo: Path) -> None:
+    """A row the report would leave out in silence (5.11, 4.5)."""
+    plan_with_status(repo, "closed")
+    refused = tool("report.py", repo, "check")
+    assert refused.returncode == 1
+    assert "has no step record" in refused.stdout
+
+    plan_with_status(repo, "open")
+    assert tool("report.py", repo, "check").returncode == 0
+
+
+def test_report_counts_what_it_does_not_report(repo: Path) -> None:
+    """Nothing missing is left out in silence; it is a count with its denominator (4.5)."""
+    register(repo)
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+    assert tool("report.py", repo, "write").returncode == 0
+    written = next((repo / "docs" / "reports").glob("*-run.md")).read_text()
+    assert "0 of 0 rows produced a result" in written
+    assert "1 record(s) are still in work" in written
+    assert "No step of this run produced a result." in written
+
+
+def test_report_counts_a_result_that_matches_no_plan_row_outside_the_denominator(
+    repo: Path,
+) -> None:
+    """A record with no row of its own never makes the headline read `1 of 0` (4.5, 3.1)."""
+    finished(repo)  # row 3 has a registration, and the plan has no Steps table
+    assert tool("report.py", repo, "write").returncode == 0
+    written = next((repo / "docs" / "reports").glob("*-run.md")).read_text()
+    assert "0 of 0 rows produced a result" in written
+    assert "1 record(s) with a result match no row of the plan: step 03" in written
+    assert "### Step 03" in written

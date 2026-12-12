@@ -31,7 +31,17 @@ own step.
 | 1 | CI runs the CI-safe subset and fails on a broken commit | `docs/plan/ci.md` records the red run and the green run | load-bearing | the workflow itself | none | open | — | — |
 | 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | standard | `not-verified` | `not-verified` | open | — | 1 |
 
-Status is one of: open, in progress, closed, dropped.
+Row 1 states its registration under **Registrations** below, so its step starts with
+`python3 tools/step_record.py new 1 <short-name> --from-plan` once the user has approved
+this plan. Row 2 states none, because its expectation depends on what the project's first
+unit is, which this plan does not yet know; `/register-step` writes its record when its work
+is about to start, and a person approves that one (`.claude/rules/sequencing.md` 5.8).
+
+Status is one of: open, in progress, closed, dropped. The `Resource` column carries the
+budget of the step: the unit and the amount that it may spend (`change-scope.md` 3.3). It
+reads `none` where the step spends nothing that can be measured, and the Discretion part of
+the step record then states that the done-condition bounds the step (`sequencing.md` 5.10).
+No figure is invented for a step whose cost nobody has measured.
 
 Each step in the standard and load-bearing tiers has a step record in `docs/plan/steps/`,
 written when its work is about to start (`.claude/rules/sequencing.md` 5.8). The record
@@ -67,3 +77,53 @@ Ids from `memory/attempts.jsonl`, with one line each.
 
 | Id | Why it matters here |
 | --- | --- |
+
+## Registrations
+
+One `### Row <n>` section for each row whose expectation can be stated now
+(`.claude/rules/sequencing.md` 5.8). The user's approval of this plan locks every part of
+them, and `step_record.py new <row> <name> --from-plan` writes the step record from the row.
+A row whose expectation depends on the result of an earlier step has no section here.
+
+### Row 1 — CI runs the CI-safe subset and fails on a broken commit
+
+#### Investigation
+
+Add the workflow that runs the CI-safe selection, `pytest -m "not compute and not
+local_data"`, with the lint, format, type and import checks. Commit a deliberate break,
+record that run, fix it, and record the passing run. `docs/plan/ci.md` holds both, each with
+its command and its exit code, and with the run's URL where the repository has a remote.
+
+This step does not show that the suite covers the project's own code, because the project
+has none yet. It shows that a failure reaches the author.
+
+#### Assumptions
+
+A1. The repository has a remote whose CI runs the workflow, or the project records the
+local script instead. Source: `docs/plan/ci.md`. False when neither exists, and the step
+then records CI as `not-verified: no remote`.
+
+A2. The CI-safe selection is not empty, so a red run is possible at all. Source: `tests/`.
+False when `pytest -m "not compute and not local_data"` collects no test.
+
+#### Expected outcome
+
+The broken commit's run ends with a non-zero exit code and the fixed commit's run ends with
+zero, and `docs/plan/ci.md` records both. The prediction is that the workflow as written
+selects at least one test that the break affects.
+
+#### What each outcome will mean
+
+| Outcome | What it means | Consequence for the plan |
+| --- | --- | --- |
+| As expected | A failure reaches the author before a merge | Row 2 starts |
+| Contrary to the expectation | The red run passed, so the check cannot fail and is decoration (4.6) | Row 1 stays open until the selection includes a test that the break affects |
+| Undecided | No run could be made, because there is no remote and no local script | The step closes with CI `not-verified: no remote`, and the gap is stated in the handoff |
+
+#### Discretion
+
+| What may be decided | The bound | What makes it a stop |
+| --- | --- | --- |
+| Budget | the done-condition bounds this step | The bound is reached |
+| Which test the deliberate break targets | Any test in the CI-safe selection | No test in the selection can be broken |
+| How the workflow is laid out | Any file under `.github/workflows/` | A paid runner or a secret would be needed |

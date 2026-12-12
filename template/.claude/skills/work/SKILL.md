@@ -47,16 +47,28 @@ For a step that needs a scheduler, an accelerator or a data file: run
 reference script in `.local/submit/`, and submit only when `scheduler.agent_may_submit` is
 true. Otherwise prepare the script and give the user the command.
 
-## 4. Register the step, and wait for the approval (5.8)
+## 4. Lock the registration (5.8)
 
-For the standard and load-bearing tiers, run `/plan-feature` first, because the registration
-states what will be built and the inventory decides that. The answers that the global plan
-already holds are not asked again. Then run `/register-step`. It writes the step record in
-`docs/plan/steps/`: the investigation, the assumptions, the expected outcome, and what each
-outcome will mean. Then the turn ends, and the user approves the record. The step gate
-denies an edit under `src/` until then. No run and no job submission starts before the
-approval either. When the record is approved, set the Status cell of the plan row to
-`in progress`; `/ship-slice` sets it to `closed`.
+When the plan row states its registration, which is a `### Row <n>` section with the five
+`#### ` parts, run
+
+```bash
+python3 tools/step_record.py new <row> <short-name> --from-plan
+```
+
+The approval of the plan locks the record, the turn does not end, and the work starts. The
+tool refuses when the plan is not approved, when the row states fewer than five parts, or
+when another record still holds up the step. **That refusal is a stop for the user** (5.10,
+the second edge), and never a thing to work around by editing the plan or the record.
+
+When the row has no registration, because the step was added after the plan was approved,
+run `/register-step` instead. It writes the record and the turn ends, and a person approves
+it. Run `/plan-feature` first in that case, because the registration states what will be
+built and the inventory decides that. The step gate denies an edit under `src/` until the
+record is locked, and no run and no job submission starts before it either.
+
+Set the Status cell of the plan row to `in progress` once the record is locked;
+`/ship-slice` sets it to `closed`.
 
 Run a skill through the Skill tool where the session has it. Otherwise read its `SKILL.md`
 and follow it, and say so in the handoff.
@@ -92,16 +104,48 @@ that blocks the step or that shows something broken that worked before. End each
 added items with the line from `python3 tools/task_queue.py summary`, and nothing more about
 them.
 
-## 7. Leave a handoff (5.5)
+## 7. Hand the user the report of the run (5.11)
+
+When the plan has no further open row, or when the step stopped at one of the three edges of
+5.10, write the report before the turn ends:
+
+```bash
+python3 tools/report.py write
+```
+
+It is generated from the records, so there is nothing to draft. Read its Summary before you
+report to the user, and give the user the path and what the report asks of them. A refusal
+from `report.py check` names a record that would make the report untrue: fix the record,
+never the report.
+
+## 8. Leave a handoff (5.5)
 
 At the end of each chunk, written for a reader who has none of this conversation: what
 exists, what is verified and what is `not-verified` with numbers and their source, the exact
 commands including the interpreter, the traps with the ids of their attempt entries, and the
 first action of the next step.
 
-## Stop and ask when
+## Where the step stops (5.10)
 
-- The step shows a decision that nobody has taken. It goes to **Open decisions**.
-- The step depends on something that is absent.
-- The end goal in `CLAUDE.md` is not served by the step.
-- A resource is needed that `.local/environment.json` does not allow.
+The Discretion part of the approved step record states what this step decides alone. Decide
+those things, write each one into the choices table of the Investigation part with its
+reason and the alternative that was rejected, and continue. Do not ask.
+
+**Close the step when the done-condition is met, and ask nobody.** The done-condition is a
+ceiling (`change-scope.md` 3.1). Every improvement that is visible from there goes into the
+task queue (3.7), and the agent reports it only as the count that `task_queue.py summary`
+prints.
+
+**Stop and ask at these three edges, and at no other:**
+
+- **The budget** of the Discretion part is spent. Report what exists and what continuing
+  would cost.
+- **A decision would change something that the step does not own**: a frozen value, the end
+  goal in `CLAUDE.md` (the finding that this step does not serve it belongs here), a plan
+  row, a number that has been reported, a resource that `.local/environment.json` does not
+  allow (6.6), or anything that another step depends on. It goes to **Open decisions**.
+- **An assumption of the locked registration turned out false.** The expectation no longer
+  applies, so stop and let `/reevaluate` record that assumption as not held. An input that
+  is absent and that neither the plan row nor the Discretion part anticipated is this edge,
+  because every assumption states its source. It is not a licence to continue with
+  `not-verified`.

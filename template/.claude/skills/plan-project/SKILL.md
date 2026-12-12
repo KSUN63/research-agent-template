@@ -67,9 +67,17 @@ an open decision.
 - For each row that implements or compares a method, cite the entries of
   `docs/plan/prior-work.md` under **Prior work that this plan depends on**. A row whose
   entries are `not-verified`, or that has none, states that.
-- Do not write the step records here. `/register-step` writes the record of a step when its
-  work is about to start, because the expectation of step 4 depends on the result of step 3
-  (5.8).
+- **Write the registration of a row into the plan, under `## Registrations`, as a
+  `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected
+  outcome, What each outcome will mean, Discretion (5.8, 5.10).** The user's approval of the
+  plan locks them, and the step then starts without a second approval.
+- **Write one only for a row whose expectation can be stated now.** The expectation of step 4
+  often depends on the result of step 3, and a registration written before that result states
+  an expectation under assumptions that nothing has tested yet. Leave such a row without a
+  registration section and say so in one line under its row; `/register-step` writes its
+  record when its work is about to start, and a person approves that one.
+- Do not write the step records themselves here. The record is created from the row when the
+  work starts.
 
 ## 5. Check the plan against the goal
 
@@ -87,7 +95,8 @@ change that line.
 ## Done when
 
 The agent's part is done when `docs/plan/PLAN.md` and `docs/plan/prior-work.md` are written
-with `Status: draft`, `python3 tools/step_record.py check` passes, and the plan is presented.
+with `Status: draft`, every row that can state its registration now has one under
+`## Registrations`, `python3 tools/step_record.py check` passes, and the plan is presented.
 The user then sets `Status: approved` and commits both files on a branch named
 `plan/<date>`, or asks the agent to commit after the approval. Implementation is a separate
 session (`/work`).

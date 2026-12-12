@@ -46,6 +46,12 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: run-report
+        name: the run report would state nothing untrue
+        entry: python3 tools/report.py check
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: task-queue
         name: docs/plan/queue.md keeps its format, and blocking items are raised
         entry: python3 tools/task_queue.py check

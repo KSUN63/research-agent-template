@@ -26,6 +26,7 @@ CHECKS = [
     ["uv", "run", "lint-imports"],
     ["uv", "run", "python", "contracts/build.py", "--check"],
     ["uv", "run", "python", "contracts/selftest.py"],
+    ["python3", "tools/report.py", "check"],
     ["python3", "tools/check_large_files.py", "--all"],
     ["python3", "tools/data_manifest.py", "verify", "--allow-missing"],
     ["python3", "tools/memory.py", "validate"],
