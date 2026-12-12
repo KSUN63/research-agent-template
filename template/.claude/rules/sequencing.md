@@ -260,6 +260,10 @@ that requires a person to act is an instance of the second edge, among them a sc
    `/reevaluate` records that assumption as not held. **An input that is absent and that
    neither the plan row nor the Discretion part anticipated is this edge**, because every
    assumption states its source. It is not a licence to continue with `not-verified`.
+   **An assumption whose failure the expectation already answers is not this edge.** When
+   the registration writes "covered by the expectation" on that assumption's line and says
+   what follows if it fails, the prediction still applies after it fails; the agent goes on,
+   and `/reevaluate` records it as not held and covered.
 
 Everything else is decided by the agent and written into the choices table of the
 Investigation part, with the reason and the alternative that was rejected. The user reads
@@ -332,7 +336,7 @@ state something untrue:
 | Condition | Why the report would be wrong |
 | --- | --- |
 | The plan row that locked a record has changed | The expectation that it would print is not the one that was approved |
-| A verdict of `confirmed` while a line of the analysis marks an assumption as not held | The result was read against a prediction that had already stopped applying (5.10, third edge) |
+| A verdict of `confirmed` while a line of the analysis marks an assumption as not held, and the locked Assumptions part does not mark that assumption as covered by the expectation | The result was read against a prediction that had already stopped applying (5.10, third edge) |
 | A verdict with an empty Result section | There is nothing for the verdict to be a reading of |
 | A plan row whose status says it ran, with no step record | The report would leave that row out without saying so |
 

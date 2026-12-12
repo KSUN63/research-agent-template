@@ -52,6 +52,10 @@ NOT_VERIFIED = "not-verified"
 # One line of an Analysis that marks an assumption as not held: its id and the words
 # together. This is narrow on purpose, and rule 5.11 states what it does not catch.
 NOT_HELD = re.compile(r"^.*\bA\d+\b.*\bnot held\b.*$", re.MULTILINE | re.IGNORECASE)
+# One line of the locked Assumptions part that states, before the work, that the expectation
+# already says what follows when this assumption fails (5.10, third edge).
+COVERED = re.compile(r"^.*?\b(A\d+)\b.*\bcovered by the expectation\b", re.MULTILINE | re.I)
+ASSUMPTION_ID = re.compile(r"\bA\d+\b")
 
 
 @dataclass(frozen=True)
@@ -140,11 +144,14 @@ class RunReport:
                     f"{name}: it states the verdict '{verdict}' and no result, so there is "
                     "nothing for the verdict to be a reading of"
                 )
-            if verdict == "confirmed" and self.failed_assumption(record):
+            uncovered = self.uncovered_failures(record)
+            if verdict == "confirmed" and uncovered:
                 found.append(
-                    f"{name}: its analysis records an assumption as not held and its verdict "
-                    "is 'confirmed'. A result read against a prediction that had stopped "
-                    "applying confirms nothing (sequencing.md 5.10, third edge)"
+                    f"{name}: its analysis records {', '.join(uncovered)} as not held and its "
+                    "verdict is 'confirmed', and the locked Assumptions part does not mark "
+                    f"{'it' if len(uncovered) == 1 else 'them'} as covered by the expectation. "
+                    "A result read against a prediction that had stopped applying confirms "
+                    "nothing (sequencing.md 5.10, third edge)"
                 )
 
         have = {r.number for r in self.records.all()}
@@ -169,9 +176,36 @@ class RunReport:
         return step_record.content(raw)
 
     @staticmethod
-    def failed_assumption(record: step_record.StepRecord) -> bool:
-        """Return whether the analysis marks an assumption as not held (5.11)."""
-        return bool(NOT_HELD.search(RunReport.body(record, "Analysis")))
+    def failed_assumptions(record: step_record.StepRecord) -> list[str]:
+        """Return the ids of the assumptions that the analysis marks as not held (5.11)."""
+        lines = NOT_HELD.findall(RunReport.body(record, "Analysis"))
+        return sorted({i for line in lines for i in ASSUMPTION_ID.findall(line)})
+
+    @staticmethod
+    def uncovered_failures(record: step_record.StepRecord) -> list[str]:
+        """Return the failed assumptions that the locked registration did not anticipate.
+
+        An assumption whose line in the Assumptions part says "covered by the expectation"
+        was answered before the work: the expected outcome already states what follows when
+        it fails, so its failure does not stop the step (5.10, third edge).
+        """
+        covered = set(COVERED.findall(RunReport.body(record, "Assumptions", True)))
+        return [i for i in RunReport.failed_assumptions(record) if i not in covered]
+
+    @staticmethod
+    def assumption_line(record: step_record.StepRecord) -> str:
+        """Return one sentence on the assumptions that the analysis marks as not held."""
+        failed = RunReport.failed_assumptions(record)
+        if not failed:
+            return "no line of the analysis marks an assumption as not held."
+        uncovered = RunReport.uncovered_failures(record)
+        held_back = [i for i in failed if i not in uncovered]
+        parts = []
+        if uncovered:
+            parts.append(f"{', '.join(uncovered)} not held")
+        if held_back:
+            parts.append(f"{', '.join(held_back)} not held, covered by the expectation")
+        return "the analysis records " + "; ".join(parts) + "."
 
     @staticmethod
     def title(record: step_record.StepRecord) -> str:
@@ -279,12 +313,7 @@ class RunReport:
                 "",
                 self.body(record, "Assumptions", True) or NOT_VERIFIED,
                 "",
-                "Read against the analysis of the same record: "
-                + (
-                    "the analysis records at least one assumption as not held."
-                    if self.failed_assumption(record)
-                    else "no line of the analysis marks an assumption as not held."
-                ),
+                "Read against the analysis of the same record: " + self.assumption_line(record),
                 "",
             ]
 
