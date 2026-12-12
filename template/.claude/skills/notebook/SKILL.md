@@ -28,9 +28,20 @@ gets a new entry with `supersedes` (6.2).
 ## 2. Publish
 
 Where a tool that publishes Claude Artifacts is available, publish
-`docs/notebook/index.html` as a private Artifact, republishing the same Artifact on later
-builds, and give the user the link. The links inside the page point at repository files,
-so they work only in the copy that is opened from the repository folder.
+`docs/notebook/index.html` as a private Artifact and give the user the link. The links
+inside the page point at repository files, so they work only in the copy that is opened
+from the repository folder.
+
+- **One Artifact per project and account.** The first publish writes the Artifact's slug to
+  the untracked file `.local/notebook.json` as `{"artifact": "<slug>"}`, because the slug
+  belongs to one account. A later build republishes that slug instead of creating another.
+- **Comments.** The user can comment on any node of the published page. A comment does not
+  wake a local session, so read the comments with the Artifact tools when the user says
+  that they left some, and before each new build. A comment that corrects a fact is
+  fixed in its source: a dated amendment of the step record, or a new attempt entry with
+  `supersedes`. Then build and republish. A comment that proposes work goes to the task
+  queue (3.7), and a comment about how to work is a feedback note (6.9). Answer each comment
+  with what was done and where.
 
 Elsewhere, give the user the path `docs/notebook/index.html` to open in a browser.
 
