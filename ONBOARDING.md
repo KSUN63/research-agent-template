@@ -12,7 +12,7 @@ you decide and the agent does the reading, the searching and the writing.
 | Claude Code, in the terminal or the desktop app | `claude --version` |
 | `uv`, which also provides `uvx` and Copier | `uv --version` |
 | `git`, and a GitHub account if the project will run CI | `git --version` |
-| Python 3.11 or later | `python3 --version` |
+| A system Python of 3.9 or later, which runs the tools and the hooks; `uv` installs the project's own Python | `python3 --version` |
 
 ## The three sessions
 
@@ -40,12 +40,14 @@ critic check them. It writes plans only and changes no code.
    git switch -c chore/adopt-research-agent-template
    ```
 
-2. **Add the template.** Copier asks for the title, the package name, the end goal, the
-   domain, the author, the Python version and the licence. A rough end goal is fine at
+2. **Add the template.** Copier asks for the title, the project slug, the package name, the
+   end goal, the domain, the author's name and e-mail, the Python version and the licence.
+   `--vcs-ref main` takes the current version; without it Copier takes the older tag
+   `v0.0.1`. A rough end goal is fine at
    this stage, because setup asks you to restate it.
 
    ```bash
-   uvx copier copy gh:KSUN63/research-agent-template .
+   uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template .
    ```
 
 3. **Resolve the files that already existed.** Copier overwrites `CLAUDE.md`, `README.md`,
@@ -104,7 +106,7 @@ python3 tools/notebook.py build                # the research map, docs/notebook
    for example "Method M reaches state S on system A at less than cost C".
 
    ```bash
-   uvx copier copy gh:KSUN63/research-agent-template my-project
+   uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template my-project
    cd my-project
    git init
    uv sync --all-extras
@@ -122,8 +124,11 @@ python3 tools/notebook.py build                # the research map, docs/notebook
    writes `docs/plan/prior-work.md` and proposes steps, each with a done-condition that is a
    command. You settle the open decisions and approve the plan.
 
-4. **Run `/work` once per step, each in a new session.** Before a step runs you approve its
-   expectation:
+4. **Run `/work` once per step, each in a new session.** A plan row that states its
+   registration (the expectation of the step) is locked when you approve the plan, and its
+   session starts the step with `python3 tools/step_record.py new <row> <name> --from-plan`
+   without asking you again. For a row whose registration the plan does not state,
+   `/register-step` writes it when the work is about to start, and you approve it first:
 
    ```bash
    python3 tools/step_record.py approve <row> --by "<your name>"
@@ -174,10 +179,10 @@ later be turned into slides or a report.
 ## Updating a project to a newer template
 
 ```bash
-copier update
+copier update --vcs-ref main
 ```
 
-Run it on a clean working tree. Copier merges the template's changes into your files and
+Run it on a clean working tree. Without `--vcs-ref`, Copier moves only to the latest tag. Copier merges the template's changes into your files and
 marks any conflict.
 
 ## A worked example: `sar-explore`, an existing folder

@@ -325,6 +325,26 @@ def step_tool(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+@pytest.mark.adversarial
+def test_phase_gate_keeps_setup_until_the_machine_record_passes_its_check(
+    project: Path,
+) -> None:
+    """Setup ends when the file passes `environment.py check` (5.0), not when it exists."""
+    (project / "tools").mkdir()
+    tool = TOOLS / "environment.py"
+    (project / "tools" / "environment.py").write_text(tool.read_text())
+    (project / ".local").mkdir()
+    record = project / ".local" / "environment.json"
+    record.write_text("{}")
+    assert "setup phase" in phase_gate(project, "src/pkg/a.py")
+
+    filled = subprocess.run(
+        [sys.executable, str(tool), "template"], capture_output=True, text=True, check=True
+    )
+    record.write_text(filled.stdout)
+    assert "planning phase" in phase_gate(project, "src/pkg/a.py")
+
+
 @pytest.fixture
 def working(project: Path) -> Path:
     """A project in the implementation phase, with the tool and one registered draft."""

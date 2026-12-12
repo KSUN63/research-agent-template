@@ -127,11 +127,14 @@ the map, and this command:
 python3 tools/step_record.py accept <plan row> --by "<name>"
 ```
 
-End the turn. The user accepts the record, or asks for a change to the analysis or the
-proposals. The agent does not run the command. A change of the plan rows themselves is a
+For a `contradicted` or `undecided` verdict, end the turn: the user accepts the record, or
+asks for a change to the analysis or the proposals, before the next step. A `confirmed`
+record goes on to `/ship-slice`, and the user accepts it with the others at the end of the
+run (5.8). The agent does not run the command. A change of the plan rows themselves is a
 planning session (5.0).
 
 ## Done when
 
-`python3 tools/step_record.py status` reports the record as `closed`. The next step does not
-start before that.
+The record holds the result, the verdict and the consequence for the plan, and
+`python3 tools/step_record.py status` reports it as `awaiting acceptance` or `closed`. The
+next step may start before the acceptance only when the verdict is `confirmed` (5.8).

@@ -34,7 +34,7 @@ small group, and who run part of it on a cluster.
 | Item | Assumed |
 | --- | --- |
 | Agent | Claude Code. The rules are plain Markdown; the hooks and the skills need Claude Code. |
-| Language and tools | Python 3.11 or later, `uv`, `git`, GitHub with GitHub Actions |
+| Language and tools | `uv`, which installs the project's Python (3.11 to 3.13 were verified); a system `python3` of 3.9 or later, which runs the tools and the hooks; `git`; GitHub with GitHub Actions |
 | System | Linux or macOS. Windows is untested. |
 | Domain | Computational chemistry (default), machine learning, or general research software |
 
@@ -44,7 +44,7 @@ small group, and who run part of it on a cluster.
 a folder that already holds work, and starting a new project.
 
 ```bash
-uvx copier copy gh:KSUN63/research-agent-template my-project
+uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template my-project
 cd my-project
 git init
 uv sync --all-extras
@@ -52,8 +52,12 @@ uv run pre-commit install
 git add . && git commit -m "chore: generate from template"
 ```
 
-Copier asks for the project title, the package name, the end goal in one sentence, the
-domain, the author, the Python version and the licence.
+Copier asks for the project title, the project slug, the package name, the end goal in one
+sentence, the domain, the author's name and e-mail, the Python version and the licence.
+
+`--vcs-ref main` takes the current version. Without it, Copier takes the latest tag,
+`v0.0.1`, which lacks `/adopt`, `/notebook` and the tools that ONBOARDING.md uses. The next
+release will be tagged after it has been tried on a second existing project.
 
 The "Use this template" button of GitHub does not work for this repository. It copies the
 files without filling them in. Use `copier copy`.
@@ -65,7 +69,7 @@ commit. `/onboard` then detects the earlier work and runs `/adopt`.
 ```bash
 cd my-existing-folder
 git switch -c chore/adopt-research-agent-template
-uvx copier copy gh:KSUN63/research-agent-template .
+uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template .
 ```
 
 ## Contents of a generated project
@@ -95,15 +99,16 @@ uvx copier copy gh:KSUN63/research-agent-template .
 | --- | --- | --- |
 | Setup | `/onboard`, with `/adopt` for an existing folder | The goal and three to six parts that the user confirmed, one question at a time, after a parallel literature search, in `docs/plan/README.md`; for an existing folder, `docs/plan/adoption.md` with the goal and roadmap as found, an independent critique and the fixes that come first; and `.local/environment.json` with the machine, the scheduler and the resources that the user allowed, untracked |
 | Planning | `/plan-project` | `docs/plan/prior-work.md` from a literature search by subagents, and `docs/plan/PLAN.md`, which the user approves |
-| Implementation | `/work` | One step, one reviewed pull request. The user approves the expectation of the step before the work, and accepts its analysis after it. |
+| Implementation | `/work` | One step, one reviewed pull request. The expectation of the step is locked before the work, by the approval of the plan or, for a row that the plan does not register, by the user's approval of its record; the user accepts the analysis after it. |
 
 ## Updating a project
 
 ```bash
-copier update
+copier update --vcs-ref main
 ```
 
-Updates need a tagged release of this repository. Tag each release (`v0.0.1`, …).
+Without `--vcs-ref`, Copier updates to the latest tag only. Until the next release is
+tagged, name `main`.
 
 ## Developing the template
 

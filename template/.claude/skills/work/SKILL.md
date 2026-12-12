@@ -78,17 +78,22 @@ and follow it, and say so in the handoff.
 | Tier | Stages |
 | --- | --- |
 | Trivial | Edit, lint, commit on a branch. |
-| Standard | `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/reevaluate` → the user accepts → `/ship-slice` |
+| Standard | `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/reevaluate` → `/ship-slice`; the user accepts the record (5.8) |
 | Load-bearing | The Standard stages, a second review from a different angle, a run against real inputs, and approval of the pull request by a person. |
 
-**Do not start the next step until the current one is closed.** Work in parallel only inside
+**Do not start the next step while the current one holds it up.** A step holds up the next
+one until it is committed with its analysis, and also after that while its verdict is
+`contradicted` or `undecided` and the user has not accepted it (5.8). A `confirmed` record
+waits for the user's acceptance at the end of the run. Work in parallel only inside
 a step, and only where the parts have disjoint files and independent verification (5.6).
 
 When an approach is abandoned for another inside the step, run `/record-attempt` before the
 next approach starts, and add the approach to the Result section of the step record.
 
 `/reevaluate` writes the result, the analysis and the proposals for the remaining plan, and
-then the turn ends. The next step is not registered until the user accepted the record.
+then `/ship-slice` commits the step. A `confirmed` record then waits for the user's
+acceptance without holding up the next step; for `contradicted` or `undecided` the turn ends
+and the next step waits until the user has accepted the record (5.8).
 
 ## 6. Keep the step at its planned size (3.7)
 

@@ -7,8 +7,8 @@ Every record has the same format, so that a reader finds the same thing in the s
 
 | Section | Written | By | Changes afterwards |
 | --- | --- | --- | --- |
-| Header: `Status`, `Approved by`, `Registered`, `Plan reviewed by` | At approval and at acceptance | A person, through the tool | No |
-| **Registration**: Investigation, Assumptions, Expected outcome, What each outcome will mean, Discretion | Before the work | The agent, `/register-step` | No, once approved |
+| Header: `Status`, `Approved by`, `Registered`, `Plan reviewed by` | At the lock and at acceptance | The tool: `new --from-plan` records the plan's approval; `approve` and `accept` are run by a person | No |
+| **Registration**: Investigation, Assumptions, Expected outcome, What each outcome will mean, Discretion | Before the work | Copied from the approved plan row by `new --from-plan`, or written by the agent with `/register-step` | No, once locked |
 | **Result** | After the work | The agent, `/reevaluate` | Until the record is closed |
 | **Analysis**, with `Verdict: confirmed`, `contradicted` or `undecided` | After the result | The agent, `/reevaluate` | Until the record is closed |
 | **Consequence for the plan** | After the analysis | The agent, `/reevaluate` | Until the record is closed |

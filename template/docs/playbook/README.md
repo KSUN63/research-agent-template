@@ -37,4 +37,3 @@ Used in: <step record or attempt id>, <date>. Status: draft | promoted to /<skil
 
 | How-to | Produces | Used in | Status |
 | --- | --- | --- | --- |
-| [roadmap-figure](roadmap-figure.md) | A figure of the hypotheses, their verdicts and the way to the end goal | the template's own README | draft |

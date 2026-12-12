@@ -97,7 +97,7 @@ item to a plan row or drop it.
 | `src/{{ package_name }}/` | yes | Implementation. One module per endpoint. |
 | `contracts/` | yes | The generated registry of endpoint contracts, and its checks. |
 | `tests/` | yes | Tests and small fixtures. |
-| `tools/` | yes | Standalone checks: attempts record, step records, data manifest, large files, frozen values, machine record. |
+| `tools/` | yes | Standalone tools and checks: attempts record, step records, run report, research map, task queue, feedback notes, folder survey, data manifest, large files, frozen values, machine record. |
 | `memory/attempts.jsonl` | yes | What was tried, what was observed, what was learned. |
 | `data/manifest.jsonl` | yes | The list of data files, with hashes. |
 | `data/`, `tests/data_local/` | **no** | Data files and large test inputs. |
@@ -118,7 +118,8 @@ python3 tools/data_manifest.py verify          # is the data on this machine the
 ## Template updates
 
 ```bash
-copier update
+copier update --vcs-ref main
 ```
 
+Without `--vcs-ref`, Copier moves only to the latest tagged release of the template.
 `.copier-answers.yml` records the template version and your answers. Keep it in git.
