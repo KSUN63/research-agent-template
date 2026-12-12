@@ -68,7 +68,7 @@ The record holds, in this order: the `reviewed-state: <hash>` line that the comm
 the files that were reviewed, the question that the reviewer received, each finding with
 its severity and its answer, and the list of what the reviewer tried. The Stop gate is
 cleared only by a record that holds the hash of the present state of the changed files. An
-edit under `src/` after the record was written changes the hash.
+edit in the code folders after the record was written changes the hash.
 
 The record is committed with the step, so the reader of the pull request can open it.
 

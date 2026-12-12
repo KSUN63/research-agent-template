@@ -64,7 +64,7 @@ the second edge), and never a thing to work around by editing the plan or the re
 When the row has no registration, because the step was added after the plan was approved,
 run `/register-step` instead. It writes the record and the turn ends, and a person approves
 it. Run `/plan-feature` first in that case, because the registration states what will be
-built and the inventory decides that. The step gate denies an edit under `src/` until the
+built and the inventory decides that. The step gate denies an edit in the code folders until the
 record is locked, and no run and no job submission starts before it either.
 
 Set the Status cell of the plan row to `in progress` once the record is locked;

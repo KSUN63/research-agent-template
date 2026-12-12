@@ -16,8 +16,9 @@ broken, the fix is agreed here and recorded, and a later step of the plan makes 
 
 The rules of asking in `/onboard` hold here: plain text, one question per message, no answer
 taken from the files. This skill writes only `docs/plan/adoption.md`, `docs/plan/README.md`,
-`docs/plan/prior-work.md` and `docs/plan/queue.md`. It changes no file of the user's, and it
-runs no training, no job and no command that writes outside `.scratchpad/`.
+`docs/plan/prior-work.md` and `docs/plan/queue.md`, and the `[tool.research-agent]` table of
+`pyproject.toml` (section 5). It changes no other file of the user's, and it runs no
+training, no job and no command that writes outside `.scratchpad/`.
 
 ## 1. Decide what to read
 
@@ -103,6 +104,20 @@ name and the date. Copy the goal and the parts under **Goal and parts** in
 `docs/plan/README.md`. `/plan-project` reads both: the reorganisation becomes row 0, the
 accepted fixes become the first steps after step 1, and the next parts follow them.
 
+**The code folders.** The gates review and gate edits only in the folders that
+`pyproject.toml` lists under `[tool.research-agent]` as `source`, and in `src/` when it lists
+none. A gate does not watch a folder that is not listed. Show the user the folders that hold
+the project's code, as the reading found them (the template's own `src/` may hold only its
+scaffold), and ask which ones to list. With the user's agreement, write the table:
+
+```toml
+[tool.research-agent]
+source = ["src", "<the project's package folder>"]
+```
+
+The session start then reports a listed folder that does not exist, and a project that
+lists none.
+
 When the goal that the user confirmed differs from the sentence under **The end goal** in
 `CLAUDE.md`, change that sentence as **Changes to the end goal** in `docs/plan/README.md`
 states, in every copy that exists, so that the SessionStart hook gives every later session
@@ -112,6 +127,6 @@ then, commit them as the end of `/onboard` states.
 
 ## Done when
 
-`docs/plan/adoption.md` holds its sections and the user's confirmation, every part that
-was not read is listed, and every comment of the critic has an answer. Return to part 3 of
-`/onboard`.
+`docs/plan/adoption.md` holds its sections and the user's confirmation, `pyproject.toml`
+lists the code folders that the user named, every part that was not read is listed, and
+every comment of the critic has an answer. Return to part 3 of `/onboard`.

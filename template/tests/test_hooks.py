@@ -205,6 +205,42 @@ def test_phase_gate_denies_src_until_setup_and_planning_are_complete(project: Pa
     assert phase_gate(project, "src/pkg/a.py") == ""  # the step-record tool is absent here
 
 
+def declare_code(project: Path, *folders: str) -> None:
+    """Declare the project's code folders in pyproject.toml, as /adopt asks the user to."""
+    listed = ", ".join(f'"{f}"' for f in folders)
+    (project / "pyproject.toml").write_text(
+        f'[project]\nname = "x"\n\n[tool.research-agent]\nsource = [{listed}]\n\n[tool.ruff]\n'
+    )
+
+
+@pytest.mark.adversarial
+def test_stop_gate_watches_a_declared_code_folder_outside_src(project: Path) -> None:
+    """A project whose code is in another folder is reviewed there too (4.4, 4.6)."""
+    declare_code(project, "src", "pkg_elsewhere")
+    (project / "pkg_elsewhere").mkdir()
+    (project / "pkg_elsewhere" / "scorer.py").write_text("def s(x): return 0.5\n")
+    out = stop(project)
+    assert out["decision"] == "block"
+    assert "pkg_elsewhere/scorer.py" in out["reason"]
+
+
+@pytest.mark.adversarial
+def test_phase_gate_denies_an_edit_in_a_declared_code_folder(project: Path) -> None:
+    declare_code(project, "pkg_elsewhere")
+    assert "setup phase" in phase_gate(project, "pkg_elsewhere/scorer.py")
+    assert phase_gate(project, "src/pkg/a.py") == ""  # src/ is not declared here
+
+
+@pytest.mark.adversarial
+def test_a_declared_code_folder_that_does_not_exist_is_reported(project: Path) -> None:
+    """A gate that watches a folder that is not there says so instead of passing (4.6)."""
+    declare_code(project, "src", "pkg_missing")
+    message = stop(project)["systemMessage"]
+    assert "pkg_missing" in message and "not-verified" in message
+    done = run_hook("session_start.py", project, json.dumps({"hook_event_name": "SessionStart"}))
+    assert "pkg_missing" in json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
 def test_session_start_states_the_phase(project: Path) -> None:
     done = run_hook("session_start.py", project, json.dumps({"hook_event_name": "SessionStart"}))
     text = json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
@@ -544,4 +580,4 @@ def test_reevaluate_gate_blocks_an_attempt_that_the_open_record_does_not_report(
 def test_session_start_reports_the_step_records(working: Path) -> None:
     done = run_hook("session_start.py", working, json.dumps({"hook_event_name": "SessionStart"}))
     text = json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert "03-scorer.md is draft" in text and "edits under src/ are denied" in text
+    assert "03-scorer.md is draft" in text and "edits in src/ are denied" in text

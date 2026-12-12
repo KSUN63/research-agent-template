@@ -18,7 +18,10 @@ conversation of an earlier one, because that conversation cannot be reproduced.
 
 The repository is the user's own copy, generated from the template or forked, before the
 first session. The SessionStart hook states the phase. Until the plan is approved, the phase
-gate denies an edit under `src/`; exploratory code goes in `.scratchpad/`.
+gate denies an edit in the code folders; exploratory code goes in `.scratchpad/`. The code
+folders are those that `pyproject.toml` lists under `[tool.research-agent]` as `source`, and
+`src/` when it lists none. An adopted project whose package is elsewhere lists that folder
+(`/adopt`), because a gate does not watch a folder that is not listed.
 
 A revision of the plan is a planning session. The user sets `Status: draft`, the plan is
 revised, and the user approves it again.

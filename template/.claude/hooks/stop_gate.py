@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Stop: block the end of a turn while changed source has no review record of its state.
+"""Stop: block the end of a turn while changed code has no review record of its state.
+
+The code is in the folders that ``pyproject.toml`` declares under ``[tool.research-agent]``,
+and in ``src/`` when it declares none (``_common.CodeFolders``).
 
 Rule 4.4 requires a review by a pass that did not produce the work. This gate checks for
 the record of that review. Records are written to ``docs/reviews/``, which every session can
@@ -23,7 +26,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _common import BadEvent, changed_under, emit, project_dir, read_event, state_of
+from _common import BadEvent, CodeFolders, changed_under, emit, project_dir, read_event, state_of
 
 MARKER = Path(".claude") / ".stop_gate_state"
 REVIEWS = Path("docs") / "reviews"
@@ -45,7 +48,7 @@ def main() -> None:
         root = project_dir({})
         changed = changed_under(root)
         if changed is None:
-            print("git could not report the state of src/", file=sys.stderr)
+            print(f"git could not report the state of {CodeFolders(root).label()}", file=sys.stderr)
             raise SystemExit(2)
         print(f"reviewed-state: {state_of(root, changed)}")
         for path in changed:
@@ -60,16 +63,20 @@ def main() -> None:
         return  # this turn already continued after a block
 
     root = project_dir(event)
-    changed = changed_under(root)
+    code = CodeFolders(root)
+    changed = changed_under(root, code.folders)
     if changed is None:
         emit(
             {
-                "systemMessage": "The Stop gate could not ask git about src/. Whether src/ "
-                "holds unreviewed changes is not-verified."
+                "systemMessage": f"The Stop gate could not ask git about {code.label()}. "
+                "Whether they hold unreviewed changes is not-verified."
             }
         )
         return
     if not changed:
+        problem = code.problem()
+        if problem:
+            emit({"systemMessage": problem})
         return
 
     state = state_of(root, changed)
@@ -80,7 +87,7 @@ def main() -> None:
     if marker.exists() and marker.read_text().strip() == state:
         emit(
             {
-                "systemMessage": f"{len(changed)} changed files under src/ have no review "
+                "systemMessage": f"{len(changed)} changed files in {code.label()} have no review "
                 f"record for state {state}. The gate blocked once for this "
                 "state and does not block again."
             }
@@ -94,8 +101,8 @@ def main() -> None:
         {
             "decision": "block",
             "reason": (
-                f"{len(changed)} files under src/ differ from the last commit and no record in "
-                f"{REVIEWS}/ holds `reviewed-state: {state}`: {files}.\n\n"
+                f"{len(changed)} files in {code.label()} differ from the last commit and no "
+                f"record in {REVIEWS}/ holds `reviewed-state: {state}`: {files}.\n\n"
                 "/review-component dispatches a reviewer that did not write the code, and "
                 "writes the record. A change in the trivial tier of Rule 3.2 (a comment, a "
                 "docstring, formatting) needs no review: state the tier and finish. This gate "

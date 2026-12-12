@@ -126,7 +126,7 @@ A rule that only one tool enforces holds only for the users of that tool.
 
 | Layer | Applies to | Checks |
 | --- | --- | --- |
-| Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, step record guard, the gate on `src/`, lint after edit, review record and analysis before stop, denied `git add -A`, the queue counts and the user's preferences at session start, earlier notes on each message |
+| Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, step record guard, the gate on the code folders, lint after edit, review record and analysis before stop, denied `git add -A`, the queue counts and the user's preferences at session start, earlier notes on each message |
 | pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint, format, large files, frozen diff, attempts record, feedback record, step records, task queue, registry |
 | CI, `.github/workflows/ci.yml` | Every pull request | All of the above, types, import boundaries, tests |
 
