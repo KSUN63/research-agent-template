@@ -122,21 +122,61 @@ against the script that actually ran, not the one now on disk.**
 A result means something only against what was expected before it existed. An expectation
 that is written after the result agrees with the result every time. So every step in the
 standard and load-bearing tiers has a **step record** in `docs/plan/steps/`, and every record
-has the same format (`docs/plan/steps/README.md`). The work of a step runs in this order:
+has the same format (`docs/plan/steps/README.md`).
+
+**The property that this protects is that a person fixed the expectation before the work,
+not that a person signed each step as it started.** Those are different requirements, and
+only the first one makes a number mean anything. An expectation that a person approved
+inside the plan is already fixed, so the step that implements that row needs no second
+signature.
+
+### Two routes to a locked registration
+
+| Route | When | Who locks it |
+| --- | --- | --- |
+| **From the plan** (the normal route) | The plan row states the five parts of the registration, and the user approved the plan | The approval of the plan, through `step_record.py new <row> <name> --from-plan` |
+| **At the step** | The row has no registration, because the step was added after the plan was approved | A person, through `step_record.py approve` |
+
+On the first route the agent runs the command itself. The tool refuses unless
+`docs/plan/PLAN.md` states `Status: approved` and holds a `### Row <n>` section with all
+five parts, and it writes the hash of that row into the record. From then on
+`step_record.py check` fails whenever that row has changed, so **a registration still cannot
+be reworded after the work**, and the agent still cannot write an expectation that nobody
+approved. The line `Status: approved` is the user's, and `guard_step_record.py` denies an
+agent's edit that writes it.
+
+The lock is verified against the text of the row it cites, and not against the status of the
+plan. A planning session that sets `Status: draft` to work on later rows therefore does not
+break the locks of the records that have already run.
+
+The work of a step then runs in this order:
 
 | Order | What is written | By | Skill |
 | --- | --- | --- | --- |
-| 1 | **The registration**: the investigation, the assumptions, the expected outcome, and what each possible outcome will mean for the plan | The agent | `/register-step` |
-| 2 | **The approval**, which locks the registration with a hash | A person | `tools/step_record.py approve` |
+| 1 | **The registration**: the investigation, the assumptions, the expected outcome, what each possible outcome will mean, and the discretion (5.10) | The user, in the plan row; or the agent, on the second route | `/plan-project`, or `/register-step` |
+| 2 | **The lock**: the plan's approval, or a person's approval of the one record | The user | `step_record.py new --from-plan`, or `approve` |
 | 3 | The work of the step | The agent | `/work` |
 | 4 | **The result**: what was observed, with evidence | The agent | `/reevaluate` |
 | 5 | **The analysis**: the verdict against the registration, and each assumption as held, not held or not tested | The agent | `/reevaluate` |
 | 6 | **The consequence for the plan**: what changes in the remaining steps, written as proposals | The agent | `/reevaluate` |
 | 7 | **The acceptance**, which closes the record | A person | `tools/step_record.py accept` |
 
+### A confirmed result does not hold up the next step
+
+A record that waits only for a person to accept a **confirmed** result is not in work, so
+the next step starts while it waits, and the user reads those acceptances together against
+the report that `tools/report.py` generates (5.11), rather than once per step in the middle
+of it.
+
+**A verdict of `contradicted` or `undecided` does hold up the next step.** The result that
+disagrees with its expectation is the one that may move the rows that follow, and a run that
+carries on past it builds on a plan that the result has called into question. So the agent
+stops there and the user reads that record before the next step starts. One record at a time
+is `open` or `awaiting analysis`, which is what keeps two steps from running at once.
+
 Three properties hold:
 
-- **The registration is not edited after the approval.** The assumptions and the expectation
+- **The registration is not edited after it is locked.** The assumptions and the expectation
   stay as they were written, also when the result shows that they were wrong. The analysis
   is written on top of them. A correction is a dated entry under **Amendments**.
 - **An expectation states a result that would contradict it** (4.6). A registration in which
@@ -145,12 +185,15 @@ Three properties hold:
 - **The plan changes after the analysis, and only then.** The agent writes its proposals
   under **Proposed steps** in the global plan, and only the changes that the result forces
   on the remaining rows. New work that the result suggests goes into the task queue
-  (`change-scope.md` 3.7). The next step is registered after a person
-  accepted the record. A change of the plan rows is a planning session (5.0); the agent of a
-  step changes only the status and the branch of its own row.
+  (`change-scope.md` 3.7). A change of the plan rows is a planning session (5.0); the agent
+  of a step changes only the status and the branch of its own row. **A row that a locked
+  record cites is changed only in a planning session**, because changing it breaks the lock
+  of a record that has already run, and the record then fails `check` until an Amendments
+  entry states what happened.
 
 The trivial tier (3.2) needs no record. The lines `Status`, `Approved by`, `Registered` and
-`Plan reviewed by` of a record are set by a person, through the tool.
+`Plan reviewed by` of a record are set by a person through the tool, or by the plan's own
+approval on the first route; an agent sets none of them by editing the file.
 
 ## 5.9 — search what is published before a method is planned
 
@@ -172,3 +215,139 @@ cites its entries, and the step record of that row cites the same ids.
 
 A citation, a number or a quotation is never written from memory. An entry whose source was
 not opened is `not-verified`.
+
+## 5.10 — what the agent decides alone, and where it stops
+
+The approval of 5.8 does two jobs at once. It locks the expectation, so that the result can
+contradict something, and it authorises the work. The first job needs one gate before the
+work, and one is enough. The second has been enforced continuously, by every rule that
+forbids a guess, and **a rule that forbids a guess without stating an alternative turns each
+unlisted thing into a stop.** An agent that stops at each one spends the user's time on
+decisions that the user has already taken in substance.
+
+So the registration carries a fifth part, **Discretion**, and the approval covers it. Inside
+the envelope that this part declares, the agent decides and records. It does not ask.
+
+**The envelope is the assumptions.** Every assumption of a registration states the
+observation that would show it false (5.8). While all of them hold and the budget is
+unspent, the user has already approved what happens, because the user approved the record
+that predicted it.
+
+### The step ends when the done-condition is met
+
+The done-condition is a ceiling (`change-scope.md` 3.1). When the command shows the result
+that the row requires, the step is finished, whatever the agent can still see to do. This
+stop involves nobody: the agent closes the step and runs `/reevaluate`, and the work that it
+can see from there goes into the task queue (3.7).
+
+A wide envelope makes this failure easier, which is why the budget row exists. The budget
+ends a search that the done-condition has not ended.
+
+### The three edges where the agent stops and asks
+
+The agent stops at exactly three edges, and at no other. Every other rule of this framework
+that requires a person to act is an instance of the second edge, among them a scheduler whose
+`agent_may_submit` is false (6.6) and a threshold that `docs/plan/frozen/` has not pinned.
+
+1. **The budget of the step is spent.** The agent reports what it has and what continuing
+   would cost.
+2. **A decision would change something that the step does not own**: a frozen value, the end
+   goal (the finding that the step does not serve it belongs here too), a plan row, a number
+   that has been reported, a resource that `.local/environment.json` does not allow (6.6),
+   or anything that another step depends on. It goes to **Open decisions**.
+3. **An assumption turned out false.** The expectation no longer applies, so a result
+   produced after that point would be read against a dead prediction. The agent stops, and
+   `/reevaluate` records that assumption as not held. **An input that is absent and that
+   neither the plan row nor the Discretion part anticipated is this edge**, because every
+   assumption states its source. It is not a licence to continue with `not-verified`.
+
+Everything else is decided by the agent and written into the choices table of the
+Investigation part, with the reason and the alternative that was rejected. The user reads
+them at the acceptance (5.8, row 7), which is a gate that already exists. **The review moves
+from before each decision to after all of them. It does not disappear.**
+
+### What the Discretion part states
+
+Three columns: what may be decided, the bound on it, and what turns it into a stop. **The
+first row is always the budget**, in the unit that the plan row uses.
+
+Where the step spends nothing that can be measured, such as a step whose `Resource` column
+is `none` because its work is a workflow file, the budget row states "the done-condition
+bounds this step" and no figure is written. **An invented figure is worse than no budget**,
+because a plausible value cannot be told from a measured one once it is written down
+(Rule 1, and 6.2).
+
+`python3 tools/step_record.py check` and `approve` both refuse a record whose Discretion
+part holds no budget row. **They check that the row is present; they cannot check that the
+bound is real.** A row reading "whatever the work needs" passes the tool and breaks this
+rule, and the person who reads the record before approving it is the one who catches that.
+
+| What may be decided | The bound | What makes it a stop |
+| --- | --- | --- |
+| Budget | 40 minutes of processor time on this machine, no job | The bound is reached |
+| Which inputs the comparison runs on | Any subset of the fixtures that the plan row names | The subset would fall below the size that the registration states |
+| How the baseline is implemented | Any route through the existing read-only code | A new build of the input data would be needed |
+
+A row that states no bound is not a discretion row, and "whatever the work needs" is not a
+bound. A decision that the agent cannot bound belongs in **Open decisions** of the global
+plan.
+
+### What this costs
+
+The user reviews a batch of decisions after the fact instead of approving each one before
+it. When the envelope was drawn badly, more work is wasted before the user sees the error.
+**The budget is the bound on that waste**, which is why it is the one row that every
+Discretion part holds.
+
+## 5.11 — a run ends with a report, and the report is generated
+
+A run of the plan produces step records, attempt entries and plan rows, and none of them is
+addressed to the user. A reader who wants to know what the run established would otherwise
+open every record and compare each result with the expectation that was locked before it.
+That comparison is the deliverable of a run, so it is written, and a tool writes it:
+
+```bash
+python3 tools/report.py check   # would the report state anything untrue?
+python3 tools/report.py write   # docs/reports/<date>-run.md
+```
+
+**The report is derived, never written by hand** (Rule 1). Every sentence of it comes from a
+file that the run already wrote, read through the tool that owns that file, so it cannot
+disagree with the records. What it adds is adjacency: the expectation as it was locked, the
+result, and the verdict stand next to each other in one block per step, where a mismatch
+between them is visible in one line. It follows the four sections of
+`docs/templates/report.md` and opens with the end goal, quoted from `CLAUDE.md`
+(`writing-style.md` 7).
+
+A run writes the report when it reaches the end of the plan, and also when it stops early,
+because a run that stopped at an edge of 5.10 is exactly the run whose reader needs to know
+where it stopped. The report states the denominator everywhere: how many of the plan's rows
+produced a result, and which records are still in work (4.5).
+
+### What the report refuses to state
+
+Four conditions stop the report from being written, because under each of them it would
+state something untrue:
+
+| Condition | Why the report would be wrong |
+| --- | --- |
+| The plan row that locked a record has changed | The expectation that it would print is not the one that was approved |
+| A verdict of `confirmed` while a line of the analysis marks an assumption as not held | The result was read against a prediction that had already stopped applying (5.10, third edge) |
+| A verdict with an empty Result section | There is nothing for the verdict to be a reading of |
+| A plan row whose status says it ran, with no step record | The report would leave that row out without saying so |
+
+Everything else that is missing is written as `not-verified` or as a count with its
+denominator, never left out in silence.
+
+### What the report cannot check
+
+**The second condition is a text match, and this is what it tests:** a line of the Analysis
+that holds an assumption id (`A1`, `A2`, …) and the words "not held". An analysis that
+records a failed assumption in other words passes it, and so does one that names no id. It
+is narrow on purpose (4.6): it fires on the form that 5.8 row 5 asks for, and it does not
+pretend to read the prose.
+
+**No check here can tell whether a verdict is a fair reading of its result.** No tool can.
+That is why the three are printed next to each other, and why a person accepts the records
+after reading the report (5.8, row 7). Treating the report's silence as agreement is the
+error that 4.6 warns about.

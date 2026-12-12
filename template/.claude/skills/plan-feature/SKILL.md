@@ -49,6 +49,13 @@ Produce exactly this, and stop:
 Add: anything found that the plan did not anticipate, and anything the plan assumed that
 is absent. Then wait for confirmation before any code.
 
+**Inside `/work` this does not wait.** The build list goes into the local plan and into the
+Investigation part of the step record, and the single approval of that record confirms it
+(5.8). A question that the global plan, `.local/environment.json` or the feedback notes
+already answer is not asked at all; one that remains becomes a row of the Discretion part
+when the agent can bound it, and an **Open decision** when it cannot (5.10). One stop per
+step, not three.
+
 ## 4. Check the goal is still reachable
 
 Re-read the end goal in `CLAUDE.md`. If the inventory makes it unreachable as stated, say
