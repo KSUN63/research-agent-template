@@ -52,6 +52,9 @@ GUARDED_IN_COMMAND = re.compile(
 )
 
 
+CD = re.compile(r"\bcd\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s*(?:&&|;|\n)")
+
+
 class GeneralityError(Exception):
     """An entry or a command breaks the rules of the log."""
 
@@ -241,7 +244,8 @@ class Gate:
         targets = GUARDED_IN_COMMAND.findall(command)
         if not targets or not WRITE_MARKERS.search(command):
             return None
-        return self._private(command) or self._covered([t.rstrip("/") for t in targets])
+        written = CD.sub("", command)  # moving into a folder writes nothing
+        return self._private(written) or self._covered([t.rstrip("/") for t in targets])
 
     def _private(self, text: str) -> str | None:
         hits = self.log.denylist.hits(text)

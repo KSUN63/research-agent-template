@@ -961,6 +961,28 @@ def test_report_refuses_a_row_that_ran_with_no_record(repo: Path) -> None:
     assert tool("report.py", repo, "check").returncode == 0
 
 
+@pytest.mark.adversarial
+def test_report_reads_every_row_of_a_steps_table_split_by_a_blank_line(repo: Path) -> None:
+    """A blank line inside the table must not shorten the denominator in silence (4.5)."""
+    head = (
+        "## Steps\n\n"
+        "| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+    )
+    row = "| {n} | Step {n} | the test passes | standard | unit | none | open | — | — |\n"
+    steps = head + row.format(n=1) + row.format(n=2) + "\n" + row.format(n=3) + "\n"
+    write_plan(repo, body=steps + "## Open decisions\n\nNone.\n\n" + PLAN_ROW)
+    assert tool("report.py", repo, "write").returncode == 0
+    written = next((repo / "docs" / "reports").glob("*-run.md")).read_text()
+    assert "0 of 3 rows produced a result" in written
+
+    twice = head + row.format(n=1) + row.format(n=2) + row.format(n=2) + "\n"
+    write_plan(repo, body=twice + PLAN_ROW)
+    refused = tool("report.py", repo, "check")
+    assert refused.returncode == 1
+    assert "row 2 appears more than once" in refused.stdout
+
+
 def test_report_counts_what_it_does_not_report(repo: Path) -> None:
     """Nothing missing is left out in silence; it is a count with its denominator (4.5)."""
     register(repo)
