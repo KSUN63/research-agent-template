@@ -46,7 +46,7 @@ recorded as "not applicable" with one line of reason.
   other part stubbed. Width comes after that unit runs.
 - A step is one sentence plus a done-condition. The done-condition is a command and the
   result that the command must show. "The scorer works" is not a done-condition.
-  "`uv run pytest tests/test_scorer.py` passes and `route.py --have pose` lists the scorer"
+  "`uv run pytest tests/test_scorer.py` passes and `route.py --have item_id manifest` lists the scorer"
   is one.
 - Every row that reaches the standard or load-bearing tier states its **registration**, as
   a `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected

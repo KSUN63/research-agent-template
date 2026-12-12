@@ -52,6 +52,7 @@ Write the draft of `docs/plan/adoption.md` with these sections:
 | What looks broken | Tests that fail, scripts that name missing files, documents that contradict the code, each with its evidence |
 | What looks superseded | Documents that a later document replaces, and tracked files that nothing reads, each with its evidence: the later document, or a `git grep` that finds no reference |
 | Earlier results | The results that later work may depend on, with their files |
+| Open items and their destination | Filled in step 4: each open item of the roadmap as found, its source path, and its destination (a part, the queue, or out of scope) with who decided it |
 | Critique | Filled in step 3 |
 | Agreed with the user | Filled in step 4 |
 
@@ -93,6 +94,13 @@ ask for work the goal does not need go into the task queue.
    comments, and three to six proposed next parts, each one sentence with what it will show
    and the observation that will show it. Ask whether the parts make sense, and revise until
    the user confirms them.
+
+   Then give each **open** item of the roadmap as found a destination, so that none is lost
+   between the old plans and the new one: a proposed part, the task queue, or out of scope.
+   A finding or a piece of finished work that waits only for a step or a pull request goes
+   to the queue. A planned feature is the user's to keep, queue or drop, because it says
+   what the project is still trying to become, so ask about each one. An item marked out of
+   scope is the user's decision, never the agent's.
 5. **Context.** When the next parts implement or compare a method, ask whether the user
    wants a literature search first; when yes, run steps 2 to 4 of part 1 of `/onboard`.
 
@@ -101,8 +109,10 @@ ask for work the goal does not need go into the task queue.
 Complete **Agreed with the user** in `adoption.md`: the goal, the reorganisation row or the
 user's refusal of it, the fixes in the chosen order, and the next parts, with the user's
 name and the date. Copy the goal and the parts under **Goal and parts** in
-`docs/plan/README.md`. `/plan-project` reads both: the reorganisation becomes row 0, the
-accepted fixes become the first steps after step 1, and the next parts follow them.
+`docs/plan/README.md`. Add each item that step 4 sent to the queue with
+`python3 tools/task_queue.py add`, citing its source path. `/plan-project` reads these files:
+the reorganisation becomes row 0, the accepted fixes become the first steps after step 1,
+the next parts follow them, and each item sent to a part is cited by the row that does it.
 
 **The code folders.** The gates review and gate edits only in the folders that
 `pyproject.toml` lists under `[tool.research-agent]` as `source`, and in `src/` when it lists
@@ -128,5 +138,6 @@ then, commit them as the end of `/onboard` states.
 ## Done when
 
 `docs/plan/adoption.md` holds its sections and the user's confirmation, `pyproject.toml`
-lists the code folders that the user named, every part that was not read is listed, and
-every comment of the critic has an answer. Return to part 3 of `/onboard`.
+lists the code folders that the user named, every part that was not read is listed, every
+open item of the old roadmap has a destination, and every comment of the critic has an
+answer. Return to part 3 of `/onboard`.

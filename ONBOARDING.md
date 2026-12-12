@@ -23,7 +23,7 @@ conversation of an earlier one.
 | Session | You type | It ends when | What you do in it |
 | --- | --- | --- | --- |
 | Setup | `/onboard` | The goal and its parts are agreed and committed, and the machine record passes its check | Answer one question at a time: the goal, what would show it wrong, which parts make sense, the machine and the resources the agent may use |
-| Planning | `/plan-project` | You set `Status: approved` in `docs/plan/PLAN.md` | Read the literature summary and the proposed steps, settle the open decisions, approve the plan |
+| Planning | `/plan-project` | You set `Status: approved` in `docs/plan/PLAN.md` | Read the literature summary, the proposed steps and the critic's comments, settle the open decisions, approve the plan |
 | Implementation | `/work` | One step is closed: tested, reviewed, recorded and committed | Approve what the step expects before it runs, and accept its analysis after it |
 
 ## Case 1: an existing folder
@@ -78,7 +78,10 @@ critic check them. It writes plans only and changes no code.
 
 7. **Answer the five discussions.** The agent asks about the goal, then which fixes come
    before new work, then whether to reorganise the folder first, then the next parts, then
-   whether to search the literature. The reorganisation becomes row 0 of the plan: it
+   whether to search the literature. With the next parts, you give each open item of the
+   old roadmap a destination: a part, the task queue, or out of scope. Planned features are
+   yours to keep or drop; findings and finished work go to the queue. The reorganisation
+   becomes row 0 of the plan: it
    retires superseded documents and removes files that nothing reads, and changes no code.
    Record your goal in your own words; it replaces the provisional sentence in `CLAUDE.md`
    after the agent asks you.
@@ -122,7 +125,10 @@ python3 tools/notebook.py build                # the research map, docs/notebook
 
 3. **Run `/plan-project` in a new session.** It searches the published work in more depth,
    writes `docs/plan/prior-work.md` and proposes steps, each with a done-condition that is a
-   command. You settle the open decisions and approve the plan.
+   command. An independent critic, the `plan-critic` agent, reviews the steps before you see
+   them: their size, their order, their registrations, and for an adopted folder whether
+   every old roadmap item has a home. You read its comments with the plan, settle the open
+   decisions and approve the plan.
 
 4. **Run `/work` once per step, each in a new session.** A plan row that states its
    registration (the expectation of the step) is locked when you approve the plan, and its
@@ -188,14 +194,14 @@ marks any conflict.
 ## A worked example: `sar-explore`, an existing folder
 
 `sar-explore` is the example task for case 1. It is a computational chemistry project with
-its own package, `sarreview/`, plans written before the template, and data that is not on
+its own package outside `src/`, plans written before the template, and data that is not on
 this machine. It went through setup and planning on a copy, and the steps below are what
 happened there. Its plan and code stay in the copy and are not part of this repository.
 
 | Where | What |
 | --- | --- |
-| The original | `~/Documents/AiMiner Master Folder/sar-explore`, on its own `main`, never touched |
-| The copy | `~/Documents/rat-trials/sar-explore-port`, branch `trial/adopt-research-agent-template`, pushed to the project's private repository and not merged into its `main` |
+| The original | The project's own folder, on its own `main`, never touched |
+| The copy | A separate clone of that folder, branch `trial/adopt-research-agent-template`, pushed to the project's private repository and not merged into its `main` |
 | Its research map | `docs/notebook/index.html` in the copy, also published as a private Artifact for the user |
 
 ### What each session did
@@ -222,7 +228,7 @@ happened there. Its plan and code stay in the copy and are not part of this repo
 ### What the example taught the template
 
 Section 10 of `docs/releases/v0.0.2-plan.md` lists the defects that the example found, among
-them: the gates on `src/` do not watch a package elsewhere, such as `sarreview/`; no report
+them: the gates on `src/` do not watch a package elsewhere, such as the project's own package; no report
 was ever produced; and evidence that points to nothing was accepted. The feedback notes of
 the copy also recorded two preferences: stop at the done-condition instead of building
 more, and approve at plan time rather than at each step. The template changes for both,

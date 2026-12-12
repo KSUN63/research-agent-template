@@ -24,3 +24,8 @@ jobs:
 
       - name: Generate projects and run their checks
         run: uvx --with copier --with pytest pytest tests/test_generate.py -v
+
+      - name: The generality check of this repository
+        run: |
+          uvx --with pytest pytest tests/test_generality.py -v
+          python3 .claude/hooks/generality.py check

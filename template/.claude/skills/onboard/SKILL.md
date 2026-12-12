@@ -69,7 +69,8 @@ For an existing folder, go to part 2 instead.
 2. **What the user already has.** Ask what context exists: papers, data, code in another
    place, earlier results, people to ask. In the same message ask which literature tools this
    project can use, for example a search service such as Valyu, a command-line tool such as
-   `paperclip`, or a connector such as PubMed, and record the answer under **Session zero
+   `paperclip` for the biomedical preprint servers, or a connector to arXiv, ChemRxiv,
+   Crossref, OpenAlex or PubMed, as fits the field, and record the answer under **Session zero
    answers** in `docs/plan/README.md`. When the user names none, the scouts use web search.
 3. **The literature, in parallel.** Dispatch `literature-scout` subagents in one message so
    that they run at the same time, with three angles: what is established on this question;

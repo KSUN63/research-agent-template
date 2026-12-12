@@ -7,6 +7,7 @@ count, the cited paths not found, and whether the page script parses under node.
 from __future__ import annotations
 
 import re
+import os
 import shutil
 import subprocess
 import sys
@@ -14,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOOL = HERE.parent.parent / "template" / "tools" / "notebook.py"
-TRIALS = Path.home() / "Documents" / "rat-trials"
+TRIALS = Path(os.environ.get("TRIALS_DIR", "trials"))  # the folder that holds the trials
 PROJECTS = ("new-project", "existing-folder", "sar-explore-port")
 
 

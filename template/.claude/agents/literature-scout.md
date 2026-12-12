@@ -14,8 +14,8 @@ missed paper costs weeks and an invented one costs more.
 ## Which tools to search with
 
 Use first the literature tools that you are given, which the project records under **Session
-zero answers** in `docs/plan/README.md`: a search service, a command-line tool such as
-`paperclip`, or a connector. Then use web search. Use Bash only to run those literature
+zero answers** in `docs/plan/README.md`: a search service, a command-line tool, or a
+connector to a source such as arXiv, ChemRxiv, Crossref, OpenAlex or PubMed. Then use web search. Use Bash only to run those literature
 tools, and only to read; run no other command. Name the tool of each query in the table
 **Queries**, and report a tool that failed or returned nothing, because a tool that does not
 index a journal finds nothing from that journal.

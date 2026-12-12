@@ -63,6 +63,10 @@ an open decision.
 - For an adopted folder, the reorganisation that `docs/plan/adoption.md` records as agreed
   is row 0, before step 1; it changes no code. The fixes that the user accepted come right
   after step 1, before any new work.
+- For an adopted folder, each open item of the earlier roadmap that `adoption.md` sends to a
+  part is cited by the row that does it, and each item sent to the queue is in
+  `docs/plan/queue.md`. An open item with no destination goes under **Open decisions**; the
+  plan is not presented as complete while one is left without a home.
 - Cite the id of each prior attempt that the plan depends on or avoids.
 - For each row that implements or compares a method, cite the entries of
   `docs/plan/prior-work.md` under **Prior work that this plan depends on**. A row whose
@@ -79,14 +83,22 @@ an open decision.
 - Do not write the step records themselves here. The record is created from the row when the
   work starts.
 
-## 5. Check the plan against the goal
+## 5. Check the plan against the goal, then have it reviewed
 
 State which steps, once closed, make the end goal true or false. When no set of steps does,
 report that before asking for approval.
 
+Then dispatch the `plan-critic` agent with the path of the draft, `docs/plan/README.md`, and
+for an adopted folder `docs/plan/adoption.md`. Do not give it your reasoning or your view of
+the plan (4.4). Revise the plan for each CRITICAL and MAJOR comment, or write why it stands.
+Dispatch the critic a second time only when its first review returned a CRITICAL comment
+that changed a row; there is no third. The comments and their answers go to the user with
+the plan in step 6.
+
 ## 6. Obtain approval
 
-Present the step table and the open decisions. Then list the open items of the task queue
+Present the step table, the open decisions, and the critic's comments with their answers.
+Then list the open items of the task queue
 and ask the user to promote or drop each one; an item the user does not decide stays
 queued. The user approves by changing the header of
 `docs/plan/PLAN.md` to `Status: approved`, with their name and the date. The agent does not
@@ -96,7 +108,9 @@ change that line.
 
 The agent's part is done when `docs/plan/PLAN.md` and `docs/plan/prior-work.md` are written
 with `Status: draft`, every row that can state its registration now has one under
-`## Registrations`, `python3 tools/step_record.py check` passes, and the plan is presented.
+`## Registrations`, `python3 tools/step_record.py check` passes, the critic's comments are
+answered, every open item of an earlier roadmap has a destination, and the plan is
+presented.
 The user then sets `Status: approved` and commits both files on a branch named
 `plan/<date>`, or asks the agent to commit after the approval. Implementation is a separate
 session (`/work`).
