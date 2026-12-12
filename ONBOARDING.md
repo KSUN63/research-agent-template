@@ -70,13 +70,16 @@ critic check them. It writes plans only and changes no code.
    | The goal as found | What the documents say the project is for |
    | The roadmap as found | Each item marked done (with evidence), open, abandoned or `not-verified` |
    | What looks broken | Failing or unreachable parts, each with a file and line |
+   | What looks superseded | Documents that a later one replaces, and files that nothing reads |
    | Critique | The independent critic's comments, ranked, each with an answer |
    | Agreed with the user | Your goal, the fixes in the order you chose, and the next parts |
 
-7. **Answer the four discussions.** The agent asks about the goal, then which fixes come
-   before new work, then the next parts, then whether to search the literature. Record
-   your goal in your own words; it replaces the provisional sentence in `CLAUDE.md` after
-   the agent asks you.
+7. **Answer the five discussions.** The agent asks about the goal, then which fixes come
+   before new work, then whether to reorganise the folder first, then the next parts, then
+   whether to search the literature. The reorganisation becomes row 0 of the plan: it
+   retires superseded documents and removes files that nothing reads, and changes no code.
+   Record your goal in your own words; it replaces the provisional sentence in `CLAUDE.md`
+   after the agent asks you.
 
 8. **Answer the machine questions.** The agent looks for submission scripts you already use,
    then asks about the machine, the scheduler, the resources and the paths. Nothing there
@@ -187,7 +190,7 @@ happened there. Its plan and code stay in the copy and are not part of this repo
 | Where | What |
 | --- | --- |
 | The original | `~/Documents/AiMiner Master Folder/sar-explore`, on its own `main`, never touched |
-| The copy | `~/Documents/rat-trials/sar-explore-port`, branch `trial/adopt-research-agent-template`, no remote, so nothing in it can be pushed |
+| The copy | `~/Documents/rat-trials/sar-explore-port`, branch `trial/adopt-research-agent-template`, pushed to the project's private repository and not merged into its `main` |
 | Its research map | `docs/notebook/index.html` in the copy, also published as a private Artifact for the user |
 
 ### What each session did
@@ -204,9 +207,12 @@ happened there. Its plan and code stay in the copy and are not part of this repo
    trial's limits as feedback notes (plans and small tests only, no heavy calculation).
 4. **Planning produced a plan of 10 rows.** Each row has a done-condition that is a command,
    and the plan cites a literature survey for the rows that compare methods. The user pinned
-   seven frozen values and approved the plan. Planning is closed; no step has run.
-5. **The research map was built** from the approved plan. Each node shows its done-condition
-   until its step record and attempts exist.
+   seven frozen values and approved the plan. The user then asked for a row 0 that retires
+   superseded documents and removes files that nothing reads, before any other row. Adding
+   it set the plan back to draft for a fresh approval. No step has run.
+5. **The research map was built** from the first approved plan, before row 0 was added.
+   Each node shows its done-condition until its step record and attempts exist. Rebuild it
+   with `python3 tools/notebook.py build` to show the current plan.
 
 ### What the example taught the template
 
@@ -219,6 +225,6 @@ on the branch `docs/stopping-points-trial-2026-12-11`, which is not merged into 
 
 ### To continue the example
 
-The next session is `/work` on row 1, which declares the dependencies so that the copy's
-tests can run at all. Rows that need the corpus or the paired data run only on the machine
+The next action is the user's approval of the revised plan. After it, each row runs in its
+own `/work` session. Rows that need the corpus or the paired data run only on the machine
 that holds them. Start the session in the copy, never in the original.

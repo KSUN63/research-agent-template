@@ -33,11 +33,13 @@ what it expects, and a person approves that statement (5.8).
 
 ## 5.2 — step 1 of every plan is tests and CI, for every repository the plan touches
 
-Before any feature work. For each repository: inventory what tests exist and what each needs
-(an accelerator, weights, a private dependency, a shared filesystem); define the **CI-safe
-subset** — what needs none of those — and run exactly that on every pull request and every
-push to the default branch; label everything else "runs on the compute node, not in CI" and
-record where its result lives.
+Before any feature work. An adopted folder may have a row 0 before it, which reorganises the
+documents and removes files that nothing reads, and changes no code (`/adopt`). For each
+repository: inventory what tests exist and what each needs (an accelerator, weights, a
+private dependency, a shared filesystem); define the **CI-safe subset** — what needs none of
+those — and run exactly that on every pull request and every push to the default branch;
+label everything else "runs on the compute node, not in CI" and record where its result
+lives.
 
 A repository with no CI is `not-verified`, never "passing", and the plan states the
 denominator ("1 of 5 repositories has CI"). Rule 4.6 applies to CI itself: **a workflow is
