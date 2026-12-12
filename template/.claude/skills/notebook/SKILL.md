@@ -28,11 +28,14 @@ python3 tools/notebook.py check      # lists cited paths that do not exist
 ```
 
 Build the plan page first, because the research map links to it only when it exists. When
-`plan_map.py` refuses, it deletes the earlier `plan.html` and names every row that it cannot
-show. Give the user those reasons and do not publish: a map that leaves out a row, or shows
-it as further along than the plan says, is the page that the user would approve. In an
-implementation session the fix is a planning session (`sequencing.md` 5.0), because only a
-planning session changes the plan rows.
+`plan_map.py` refuses, it deletes the earlier `plan.html` and names every reason, and the
+research map is then built without the link. Give the user those reasons in the same message
+as the link, and publish the research map alone: remove `plan.html` from the Artifact rather
+than leave an earlier copy there, because a map that leaves out a row, or shows it as further
+along than the plan says, misleads the user who reads it before approving. Do not change the
+plan to make the page build. In an implementation session the fix is a planning session
+(`sequencing.md` 5.0), because only a planning session changes the plan rows; after an update
+of the template, the reason often says that the Overview is still the template's example.
 
 A cited path that does not exist is a defect of the record or of the attempt entry that
 cites it. Name each one to the user with the node that cites it. Do not edit a locked
@@ -82,5 +85,5 @@ then each step with its verdict, then what changed in the plan because of it.
 ## Done when
 
 `python3 tools/plan_map.py build` exits 0, or each reason that it lists has been named to the
-user and nothing was published; `python3 tools/notebook.py check` exits 0, or each path that
+user and the Artifact holds no `plan.html`; `python3 tools/notebook.py check` exits 0, or each path that
 it lists has been named to the user; and the user has the link or the paths of the pages.

@@ -2,6 +2,7 @@
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -883,6 +884,13 @@ def plan_map_repo(repo: Path, plan: str = OVERVIEW_PLAN) -> Path:
     return page
 
 
+def node_state(page: str, row: int) -> str:
+    """Return the colour class of a row's node on the plan page."""
+    found = re.search(rf'<g class="node row s-([a-z]+)" data-id="row-{row}"', page)
+    assert found, f"row {row} has no node"
+    return found.group(1)
+
+
 def test_plan_map_shows_the_goal_every_part_and_every_row(repo: Path) -> None:
     page = plan_map_repo(repo)
     (repo / "docs" / "plan" / "steps").mkdir()
@@ -894,10 +902,20 @@ def test_plan_map_shows_the_goal_every_part_and_every_row(repo: Path) -> None:
     assert "3 rows in 2 parts" in built.stdout
     text = page.read_text()
     assert "The method ranks A above B." in text
-    for node in ('data-id="goal"', 'data-id="part-1"', 'data-id="part-2"', "s-contradicted"):
+    for node in ('data-id="goal"', 'data-id="part-1"', 'data-id="part-2"'):
         assert node in text
     assert len(set(re.findall(r'data-id="row-(\d+)"', text))) == 3
     assert "Which baseline is used" in text and "1 of 2 rows closed" in text
+    # Nobody has accepted the record yet, so its verdict waits on the user and is not settled.
+    assert node_state(text, 1) == "awaiting"
+    assert "its verdict is contradicted, so the next step waits" in text
+
+    accepted = record.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    assert node_state(text, 1) == "contradicted"
+    assert "its verdict is contradicted" not in text
 
     assert tool("notebook.py", repo, "build").returncode == 0
     assert 'href="plan.html"' in (repo / "docs" / "notebook" / "index.html").read_text()
@@ -918,6 +936,12 @@ def test_plan_map_shows_the_goal_every_part_and_every_row(repo: Path) -> None:
         ("| — | 1, 2 |", "| — | 1, 9 |", "blocked by row 9"),
         ("| unit | none | closed | — | — |", "| unit | closed | — | — |", "has 8 cells"),
         ("## Overview", "## Summary", "no '## Overview'"),
+        ("| 3 |\n", "| 3-2 |\n", "list of row numbers"),
+        ("| 3 |\n", "| 3, 3 |\n", "lists row 3 twice"),
+        ("| 3 |\n", "| 3-900 |\n", "list of row numbers"),
+        ("| Method |", "| Skeleton |", "appears twice in Overview"),
+        ("| — | 1, 2 |", "| — | row 1 |", "not a list of row numbers"),
+        ("| 2 | The scorer", "| ³ | The scorer", "not a whole number"),
     ],
 )
 def test_plan_map_refuses_a_plan_row_that_the_map_cannot_show(
@@ -931,6 +955,188 @@ def test_plan_map_refuses_a_plan_row_that_the_map_cannot_show(
     built = tool("plan_map.py", repo, "build")
     assert built.returncode == 1 and reason in built.stderr
     assert not page.exists(), "an earlier page that no longer shows the plan was kept"
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("status", "approved"),
+    [
+        ("approved 2026-12-01", True),
+        ("draft (was approved 2026-11-01)", False),
+        ("not approved", False),
+        ("unapproved", False),
+        ("draft, to be approved by the PI", False),
+    ],
+)
+def test_plan_map_reads_the_approval_as_the_phase_gate_does(
+    repo: Path, status: str, approved: bool
+) -> None:
+    """A status line that only mentions approval must not show the plan as approved."""
+    page = plan_map_repo(repo, OVERVIEW_PLAN.replace("Status: draft", f"Status: {status}"))
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    assert ("Approve the plan" not in text) is approved
+    assert (", not approved." not in text) is approved
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("answer", "waits"),
+    [
+        ("—", True),
+        ("TBD", True),
+        ("pending", True),
+        ("?", True),
+        ("`—`", True),
+        ("*not yet*", True),
+        ("Open", True),
+        ("Use the published baseline, 2026-12-03", False),
+    ],
+)
+def test_plan_map_lists_a_decision_until_it_has_a_real_answer(
+    repo: Path, answer: str, waits: bool
+) -> None:
+    plan = OVERVIEW_PLAN.replace("| before row 3 | — |", f"| before row 3 | {answer} |")
+    page = plan_map_repo(repo, plan)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert ("Which baseline is used" in page.read_text()) is waits
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("name", "record", "reason"),
+    [
+        ("1-loader.md", MAP_RECORD, "is not named as a step record is"),
+        ("01_loader.md", MAP_RECORD, "is not named as a step record is"),
+        (
+            "01-loader.md",
+            MAP_RECORD.replace("Status: approved 2026-12-01", "Status: draft"),
+            "nobody approved its registration",
+        ),
+        ("04-later.md", MAP_RECORD, "row 4, which Steps does not have"),
+    ],
+)
+def test_plan_map_refuses_a_record_whose_verdict_it_cannot_place(
+    repo: Path, name: str, record: str, reason: str
+) -> None:
+    page = plan_map_repo(repo)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    (repo / "docs" / "plan" / "steps" / name).write_text(record)
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 1 and reason in built.stderr
+    assert not page.exists()
+
+
+def test_plan_map_refuses_two_records_for_one_row(repo: Path) -> None:
+    page = plan_map_repo(repo)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    for name in ("01-loader.md", "001-loader.md"):
+        (repo / "docs" / "plan" / "steps" / name).write_text(MAP_RECORD)
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 1 and "Row 1 has two step records" in built.stderr
+    assert not page.exists()
+
+
+def test_plan_map_lists_records_and_proposed_steps_that_wait_on_the_user(repo: Path) -> None:
+    plan = OVERVIEW_PLAN.replace("Status: draft", "Status: approved 2026-12-01").replace(
+        "## Open decisions",
+        "## Proposed steps\n\n| Proposed | By | Reason |\n| --- | --- | --- |\n"
+        "| Split row 3 | agent | `docs/plan/steps/01-loader.md` |\n\n## Open decisions",
+    )
+    page = plan_map_repo(repo, plan.replace("| before row 3 | — |", "| before row 3 | B1 |"))
+    (repo / "docs" / "plan" / "steps").mkdir()
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(MAP_RECORD)
+    draft = MAP_RECORD.split("## Result")[0].replace("Status: approved 2026-12-01", "Status: draft")
+    draft += "## Result\n\n## Analysis\n\n## Consequence for the plan\n\n## Amendments\n"
+    (repo / "docs" / "plan" / "steps" / "02-scorer.md").write_text(
+        draft.replace("Step 1", "Step 2")
+    )
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    assert "accept it with <code>python3 tools/step_record.py accept 1</code>" in text
+    assert "approve its registration" in text and "step_record.py approve 2" in text
+    assert "1 proposed change(s) to the plan wait" in text
+    assert "Nothing in the plan is waiting on you" not in text
+    assert node_state(text, 1) == "awaiting" and node_state(text, 2) == "open"
+
+
+def test_plan_map_shows_each_row_s_budget_and_expected_outcome(repo: Path) -> None:
+    registration = (
+        "\n## Registrations\n\n### Row 3 — The method beats the baseline\n\n"
+        "#### Investigation\n\nRun both.\n\n#### Expected outcome\n\n"
+        "The method ranks A above B in 9 of 10 cases.\n\n#### Discretion\n\nNone.\n"
+    )
+    plan = OVERVIEW_PLAN.replace(
+        "| unit | none | open | — | 1, 2 |", "| unit | 2 CPU-hours | open | — | 1, 2 |"
+    )
+    page = plan_map_repo(repo, plan + registration)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    panels = json.loads(
+        re.search(r'<script id="data"[^>]*>(.*?)</script>', page.read_text(), re.S)[1]
+    )
+    row3 = dict(panels["row-3"]["sections"])
+    assert row3["Expected outcome"] == "The method ranks A above B in 9 of 10 cases."
+    assert row3["Budget"] == "2 CPU-hours"
+    assert "/register-step writes it" in dict(panels["row-2"]["sections"])["Expected outcome"]
+
+
+@pytest.mark.adversarial
+def test_plan_map_escapes_the_plan_and_keeps_its_placeholders_inert(repo: Path) -> None:
+    plan = OVERVIEW_PLAN.replace(
+        "The scorer ranks two inputs", "@@DATA@@ <b>bold</b> <!--<script> @@SVG@@"
+    )
+    page = plan_map_repo(repo, plan)
+    (repo / "CLAUDE.md").write_text("## The end goal\n\n> A <i>ranks</i> @@WAITING@@ B.\n")
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    assert "<b>bold</b>" not in text and "<i>ranks</i>" not in text
+    assert text.count("<script") == 2 and text.count("<svg") == 1
+    assert text.count('<div class="wait">') == 1
+
+
+def test_plan_map_refuses_a_goal_it_cannot_find(repo: Path) -> None:
+    page = plan_map_repo(repo)
+    (repo / "CLAUDE.md").write_text("## The end goal\n\nThe method ranks A above B.\n")
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 1 and "states no end goal" in built.stderr
+    assert not page.exists()
+
+
+def test_plan_map_names_the_template_example_after_an_update(repo: Path) -> None:
+    """An update adds the template's example part to an older plan; the reason says so."""
+    example = (
+        "| Working skeleton | A broken commit fails CI, and one unit runs from input to ledger "
+        "row | 1, 2 |"
+    )
+    plan = OVERVIEW_PLAN.replace(
+        "| Skeleton | One unit runs from input to ledger row | 1, 2 |\n"
+        "| Method | The method beats the baseline | 3 |",
+        example,
+    )
+    page = plan_map_repo(repo, plan)
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 1 and "row 3 is in no part" in built.stderr
+    assert "still holds the template's example part" in built.stderr
+    assert "Add it to the part" not in built.stderr
+    assert not page.exists()
+
+
+def test_plan_map_deletes_the_earlier_page_when_the_tool_itself_fails(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """A copy of the tool without its page template fails while rendering."""
+    copy = tmp_path_factory.mktemp("tools")
+    for name in ("plan_map.py", "step_record.py"):
+        shutil.copy(ROOT / "tools" / name, copy / name)
+    page = plan_map_repo(repo)
+    built = subprocess.run(
+        [sys.executable, str(copy / "plan_map.py"), "--root", str(repo), "build"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert built.returncode == 1 and "The tool failed on this plan" in built.stderr
+    assert not page.exists()
 
 
 # -- tools/report.py: the report that a run hands to the user (sequencing.md 5.11) --------

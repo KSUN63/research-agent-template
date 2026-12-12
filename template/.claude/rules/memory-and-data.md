@@ -254,7 +254,9 @@ understood the hypotheses, how a job was split, how a data set was cleaned.
   generated from those files and never edited by hand; `check` lists the cited paths that do
   not exist. Its subpage `docs/notebook/plan.html`, from `python3 tools/plan_map.py build`,
   is the plan at a glance: the end goal, its parts and every row as a mind map. It refuses to
-  draw a plan with a row that it cannot show, because the user approves what the map shows.
+  draw a plan with a row that it cannot show, because the user reads the map before approving
+  the plan. Each row's panel shows its done-condition, budget and expected outcome; the
+  approval still covers the whole of `docs/plan/PLAN.md`, the registrations included.
 
 That a how-to is written when one would help is **not enforced**. It depends on the agent.
 That the map agrees with the records holds because the map is built from them.
