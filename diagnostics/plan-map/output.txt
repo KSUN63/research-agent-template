@@ -1,0 +1,130 @@
+$ plan_map.py check  [good]  exit 0  as expected
+    The plan map can show all 2 rows in 1 parts.
+$ plan_map.py build  [good]  exit 0  as expected
+    Wrote docs/notebook/plan.html with 2 rows in 1 parts; every row is on the map.
+    page: 9693 bytes, 2 row nodes
+    node --check: exit 0 
+$ plan_map.py check  [sample]  exit 0  as expected
+    The plan map can show all 12 rows in 4 parts.
+$ plan_map.py build  [sample]  exit 0  as expected
+    Wrote docs/notebook/plan.html with 12 rows in 4 parts; every row is on the map.
+    page: 23297 bytes, 12 row nodes
+    node --check: exit 0 
+$ plan_map.py check  [row-in-no-part]  exit 1  as expected
+    FAIL docs/plan/PLAN.md: row 3 is in no part of the Overview, so the map would leave it out. Add it to the part that it serves.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [row-in-no-part]  exit 1  as expected
+    FAIL docs/plan/PLAN.md: row 3 is in no part of the Overview, so the map would leave it out. Add it to the part that it serves.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [row-in-two-parts]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 11: row 2 is in both 'Skeleton' and 'Other'; a row serves one part.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [row-in-two-parts]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 11: row 2 is in both 'Skeleton' and 'Other'; a row serves one part.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [part-names-missing-row]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 10: the part 'Skeleton' names row 7, which Steps does not have.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [part-names-missing-row]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 10: the part 'Skeleton' names row 7, which Steps does not have.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [bad-row-list]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 10: the Overview row 'Skeleton' needs a part name and a list of row numbers such as '1, 3-5'; it has 'one and two'.
+    FAIL docs/plan/PLAN.md: row 1 is in no part of the Overview, so the map would leave it out. Add it to the part that it serves.
+    FAIL docs/plan/PLAN.md: row 2 is in no part of the Overview, so the map would leave it out. Add it to the part that it serves.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [bad-row-list]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 10: the Overview row 'Skeleton' needs a part name and a list of row numbers such as '1, 3-5'; it has 'one and two'.
+    FAIL docs/plan/PLAN.md: row 1 is in no part of the Overview, so the map would leave it out. Add it to the part that it serves.
+    FAIL docs/plan/PLAN.md: row 2 is in no part of the Overview, so the map would leave it out. Add it to the part that it serves.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [short-row]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 22: a row of 'Steps' has 3 cells and its header has 9, so the map cannot tell which cell is which.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [short-row]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 22: a row of 'Steps' has 3 cells and its header has 9, so the map cannot tell which cell is which.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [letter-row]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 22: the row number '3a' is not a whole number, so the row cannot be placed on the map.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [letter-row]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 22: the row number '3a' is not a whole number, so the row cannot be placed on the map.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [duplicate-row]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 22: row 2 appears more than once in Steps.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [duplicate-row]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 22: row 2 appears more than once in Steps.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [unknown-status]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 20: row 1 has the status 'done', which is not one of open, in progress, closed, dropped, so the map cannot colour it truthfully.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [unknown-status]  exit 1  as expected
+    FAIL docs/plan/PLAN.md line 20: row 1 has the status 'done', which is not one of open, in progress, closed, dropped, so the map cannot colour it truthfully.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [missing-blocker]  exit 1  as expected
+    FAIL docs/plan/PLAN.md: row 2 is blocked by row 9, which the plan does not have.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [missing-blocker]  exit 1  as expected
+    FAIL docs/plan/PLAN.md: row 2 is blocked by row 9, which the plan does not have.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [blank-line-in-table]  exit 1  as expected
+    FAIL docs/plan/PLAN.md: row 3 is in no part of the Overview, so the map would leave it out. Add it to the part that it serves.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [blank-line-in-table]  exit 1  as expected
+    FAIL docs/plan/PLAN.md: row 3 is in no part of the Overview, so the map would leave it out. Add it to the part that it serves.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [no-overview]  exit 1  as expected
+    FAIL docs/plan/PLAN.md has no '## Overview' section, so the map cannot be drawn. /plan-project writes it.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [no-overview]  exit 1  as expected
+    FAIL docs/plan/PLAN.md has no '## Overview' section, so the map cannot be drawn. /plan-project writes it.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [no-goal]  exit 1  as expected
+    FAIL CLAUDE.md states no end goal as quoted lines in '## The end goal'.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [no-goal]  exit 1  as expected
+    FAIL CLAUDE.md states no end goal as quoted lines in '## The end goal'.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [two-records]  exit 1  as expected
+    FAIL Row 1 has two step records, 01-ci-again.md and 01-ci.md, so the map cannot tell which verdict holds.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [two-records]  exit 1  as expected
+    FAIL Row 1 has two step records, 01-ci-again.md and 01-ci.md, so the map cannot tell which verdict holds.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+$ plan_map.py check  [record-without-row]  exit 1  as expected
+    FAIL docs/plan/steps/05-old.md belongs to row 5, which Steps does not have. Mark a row dropped instead of deleting it.
+    The plan map was not written. Fix the plan, then build again.
+$ plan_map.py build  [record-without-row]  exit 1  as expected
+    FAIL docs/plan/steps/05-old.md belongs to row 5, which Steps does not have. Mark a row dropped instead of deleting it.
+    Deleted the earlier docs/notebook/plan.html, which no longer shows the plan.
+    The plan map was not written. Fix the plan, then build again.
+    stale page deleted: True
+
+16 of 16 cases behaved as expected.

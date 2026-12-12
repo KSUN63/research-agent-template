@@ -1,6 +1,7 @@
 """Tests of the standalone tools. Each tool runs as a subprocess against a temporary repo."""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -838,6 +839,98 @@ def test_notebook_check_reads_the_correction_and_not_the_entry_it_supersedes(
     assert tool("notebook.py", repo, "check").returncode == 0
     log.write_text(json.dumps(wrong) + "\n" + json.dumps(fixed) + "\n")
     assert tool("notebook.py", repo, "check").returncode == 1  # no supersedes, no excuse
+
+
+# -- tools/plan_map.py: the plan at a glance, the subpage of the research map -------------
+
+OVERVIEW_PLAN = """# Global plan
+
+Status: draft
+Approved by: —
+
+## Overview
+
+| Part | What it settles | Rows |
+| --- | --- | --- |
+| Skeleton | One unit runs from input to ledger row | 1, 2 |
+| Method | The method beats the baseline | 3 |
+
+## Steps
+
+| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | The loader reads one file | `pytest` passes | standard | unit | none | closed | — | — |
+| 2 | The scorer ranks two inputs | `pytest` passes | standard | unit | none | open | — | 1 |
+| 3 | The method beats the baseline | `pytest` passes | standard | unit | none | open | — | 1, 2 |
+
+## Open decisions
+
+| Decision | Blocks step | Needed by | Answer |
+| --- | --- | --- | --- |
+| Which baseline is used | 3 | before row 3 | — |
+"""
+
+ROW_4 = "| 4 | The ranking is reported | `pytest` passes | standard | unit | none | open | — | 3 |"
+
+
+def plan_map_repo(repo: Path, plan: str = OVERVIEW_PLAN) -> Path:
+    """Write a goal, a plan and a stale page, and return the page's path."""
+    (repo / "CLAUDE.md").write_text("## The end goal\n\n> The method ranks A above B.\n")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(plan)
+    page = repo / "docs" / "notebook" / "plan.html"
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text("an earlier page")
+    return page
+
+
+def test_plan_map_shows_the_goal_every_part_and_every_row(repo: Path) -> None:
+    page = plan_map_repo(repo)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    record = MAP_RECORD.replace("Verdict: confirmed", "Verdict: contradicted")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+    assert "3 rows in 2 parts" in built.stdout
+    text = page.read_text()
+    assert "The method ranks A above B." in text
+    for node in ('data-id="goal"', 'data-id="part-1"', 'data-id="part-2"', "s-contradicted"):
+        assert node in text
+    assert len(set(re.findall(r'data-id="row-(\d+)"', text))) == 3
+    assert "Which baseline is used" in text and "1 of 2 rows closed" in text
+
+    assert tool("notebook.py", repo, "build").returncode == 0
+    assert 'href="plan.html"' in (repo / "docs" / "notebook" / "index.html").read_text()
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        ("| 1, 2 |", "| 1 |", "row 2 is in no part"),
+        ("| 3 |\n", "| 2, 3 |\n", "row 2 is in both"),
+        ("| 3 |\n", "| 3, 4 |\n", "names row 4"),
+        ("| 3 |\n", "| three |\n", "list of row numbers"),
+        ("| — | 1, 2 |\n", "| — | 1, 2 |\n\n" + ROW_4 + "\n", "row 4 is in no part"),
+        ("| 2 | The scorer", "| 2a | The scorer", "'2a' is not a whole number"),
+        ("| 2 | The scorer", "| 1 | The scorer", "row 1 appears more than once"),
+        ("| none | open | — | 1 |", "| none | done | — | 1 |", "the status 'done'"),
+        ("| — | 1, 2 |", "| — | 1, 9 |", "blocked by row 9"),
+        ("| unit | none | closed | — | — |", "| unit | closed | — | — |", "has 8 cells"),
+        ("## Overview", "## Summary", "no '## Overview'"),
+    ],
+)
+def test_plan_map_refuses_a_plan_row_that_the_map_cannot_show(
+    repo: Path, old: str, new: str, reason: str
+) -> None:
+    """A map that leaves out a row is what the user would approve, so no page is written."""
+    assert old in OVERVIEW_PLAN
+    page = plan_map_repo(repo, OVERVIEW_PLAN.replace(old, new, 1))
+    checked = tool("plan_map.py", repo, "check")
+    assert checked.returncode == 1 and reason in checked.stderr
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 1 and reason in built.stderr
+    assert not page.exists(), "an earlier page that no longer shows the plan was kept"
 
 
 # -- tools/report.py: the report that a run hands to the user (sequencing.md 5.11) --------

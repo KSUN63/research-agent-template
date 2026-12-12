@@ -1,0 +1,6 @@
+a row in no part is left out silently: 2 failed, 10 passed, 66 deselected in 4.74s
+a row with the wrong number of cells is skipped silently: 1 failed, 11 passed, 66 deselected in 4.08s
+an unknown status is shown as it is: 1 failed, 11 passed, 66 deselected in 4.06s
+an earlier page is kept when the plan cannot be drawn: 11 failed, 1 passed, 66 deselected in 4.25s
+
+The tests caught 4 of 4 mutations.

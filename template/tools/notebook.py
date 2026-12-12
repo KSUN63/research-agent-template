@@ -370,8 +370,18 @@ class MapPage:
                 paths.append(f'<path class="edge" d="{curve}"/>')
         return "".join(paths)
 
-    def render(self) -> str:
-        """Return the page as one HTML document."""
+    def render(self, plan_link: bool = False) -> str:
+        """Return the page as one HTML document.
+
+        With *plan_link*, the header links to ``plan.html``, the plan at a glance that
+        ``tools/plan_map.py`` writes beside this page.
+        """
+        link = (
+            '<nav><a href="plan.html">The plan at a glance: the goal, its parts and every row '
+            "→</a></nav>"
+            if plan_link
+            else ""
+        )
         nodes = self.map.nodes()
         data = json.dumps({n.id: n.panel() for n in nodes}).replace("</", "<\\/")
         steps = list(self.map.steps.values())
@@ -387,6 +397,7 @@ class MapPage:
         )
         return (
             PAGE.read_text()
+            .replace("@@PLANLINK@@", link)
             .replace("@@GOAL@@", html.escape(self.map.goal.question))
             .replace("@@SUMMARY@@", html.escape(summary))
             .replace("@@SVG@@", svg)
@@ -415,7 +426,8 @@ def main() -> int:
         return 1 if missing else 0
     out = args.out if args.out.is_absolute() else args.root / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(MapPage(research_map).render())
+    plan_page = out.with_name("plan.html").is_file()
+    out.write_text(MapPage(research_map).render(plan_link=plan_page))
     print(
         f"Wrote {out} with {len(research_map.nodes())} nodes; {len(missing)} cited paths not found."
     )

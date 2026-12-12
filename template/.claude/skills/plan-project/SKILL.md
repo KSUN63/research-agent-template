@@ -48,7 +48,12 @@ an open decision.
 
 ## 4. Write `docs/plan/PLAN.md`
 
-- Fill **End goal and its test** and **Inventory** at the top of the file.
+- **Start with the Overview.** The user reads the plan through its mind map first, and
+  approves what the map shows. Under `## Overview`, write one row per part of the goal that
+  the user confirmed: the part's name as the user knows it, what it settles in one sentence,
+  and the rows that serve it, such as `3, 5-7`. Every row of **Steps** is in exactly one
+  part; a row that serves no part is not needed by the goal and goes to the task queue.
+- Fill **End goal and its test** and **Inventory**.
 - Step 1 is tests and CI (5.2), including the proof that CI fails on a broken commit.
 - Step 2 is one unit that runs from input to ledger row, with every other part stubbed.
 - Each later step is one sentence, with a done-condition that is a command and its expected
@@ -97,7 +102,21 @@ the plan in step 6.
 
 ## 6. Obtain approval
 
-Present the step table, the open decisions, and the critic's comments with their answers.
+Build the plan at a glance and present it first:
+
+```bash
+python3 tools/plan_map.py build   # docs/notebook/plan.html: the goal, its parts and every row
+python3 tools/notebook.py build   # the research map, which links to it
+```
+
+`plan_map.py` refuses a plan that it cannot draw in full, and names each reason: a row in no
+part or in two, a table line that is not a well-formed row, a duplicate row number, a status
+that is not one of the four, a blocker that is not a row. Fix the plan and build again; never
+present a plan whose map does not build. Publish both pages as `/notebook` step 2 describes,
+and give the user the link to the plan page. The user can comment on any node there, and the
+comments are read and answered before the plan is revised.
+
+Then present the step table, the open decisions, and the critic's comments with their answers.
 Then list the open items of the task queue
 and ask the user to promote or drop each one; an item the user does not decide stays
 queued. The user approves by changing the header of
@@ -108,7 +127,8 @@ change that line.
 
 The agent's part is done when `docs/plan/PLAN.md` and `docs/plan/prior-work.md` are written
 with `Status: draft`, every row that can state its registration now has one under
-`## Registrations`, `python3 tools/step_record.py check` passes, the critic's comments are
+`## Registrations`, `python3 tools/step_record.py check` and `python3 tools/plan_map.py check`
+pass, the critic's comments are
 answered, every open item of an earlier roadmap has a destination, and the plan is
 presented.
 The user then sets `Status: approved` and commits both files on a branch named

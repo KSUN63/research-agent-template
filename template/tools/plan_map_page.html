@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The plan at a glance</title>
+<meta name="claude:search" content="The plan at a glance: the end goal of a research project, the parts of the goal and the planned steps of each part, drawn as a clickable mind map. Clicking a node shows its gist, and the page lists what waits on the reader. A subpage of the research map.">
+<style>
+:root{--bg:#fbfaf7;--fg:#1f2328;--muted:#5b616b;--line:#c9ccd1;--card:#ffffff;
+--open:#e6e8eb;--work:#cfe3ff;--ok:#cdebd3;--bad:#f6d0cc;--mid:#fbe7b5;--part:#dfe4f3;--goal:#1f2328;--goalfg:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8e9eb;
+--muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;
+--bad:#5a2420;--mid:#5a4515;--part:#262d40;--goal:#e8e9eb;--goalfg:#15171a}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#e8e9eb;--muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;
+--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;--bad:#5a2420;--mid:#5a4515;--part:#262d40;--goal:#e8e9eb;--goalfg:#15171a}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--fg);
+font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:20px 16px 8px;max-width:1600px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}
+nav{font-size:14px;margin-bottom:8px}.goal{margin:0;font-size:17px}.sum{color:var(--muted);margin:8px 0 0;font-size:14px}
+.wait{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 14px}
+.wait h2{font-size:14px;margin:0 0 4px}.wait ul{margin:0;padding-left:18px}.muted{color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin-top:10px}
+.legend span:before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;
+margin-right:5px;vertical-align:-1px;background:var(--c)}
+main{display:flex;gap:16px;padding:8px 16px 24px;max-width:1600px;margin:0 auto}
+.map{flex:1;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+aside{width:360px;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--card);
+padding:14px 16px;max-height:80vh;overflow:auto}
+@media (max-width:1240px){main{flex-direction:column}aside{width:auto;max-height:none}}
+.node{cursor:pointer}.node rect{fill:var(--open);stroke:var(--line)}.node text{fill:var(--fg);font-size:13px}
+.node .sub{fill:var(--muted);font-size:12px}.node:focus{outline:none}
+.node:focus rect,.node.sel rect{stroke:var(--fg);stroke-width:2}
+.part rect{fill:var(--part)}.part text{font-weight:600}.part .sub{font-weight:400}
+.s-confirmed rect,.s-closed rect{fill:var(--ok)}.s-contradicted rect{fill:var(--bad)}
+.s-undecided rect{fill:var(--mid)}.s-inprogress rect{fill:var(--work)}
+.s-dropped rect{fill:var(--open);stroke-dasharray:4 3}.s-dropped text{text-decoration:line-through}
+.goal rect{fill:var(--goal)}.goal text{fill:var(--goalfg)}.goal tspan:first-child{font-weight:700}
+.edge{fill:none;stroke:var(--line);stroke-width:1.6}
+aside h2{font-size:16px;margin:0 0 4px}aside h3{font-size:13px;text-transform:uppercase;
+letter-spacing:.04em;color:var(--muted);margin:14px 0 4px}aside p,aside li{margin:0 0 6px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--open)}
+a{color:inherit}code{font-size:12.5px;background:var(--open);padding:0 3px;border-radius:3px;overflow-wrap:anywhere}aside ul{padding-left:18px;margin:0}
+footer{max-width:1600px;margin:0 auto;padding:0 16px 24px;color:var(--muted);font-size:13px}
+</style></head><body>
+<header><nav><a href="index.html">← Research map</a></nav>
+<h1>The plan at a glance</h1><p class="goal"><strong>End goal.</strong> @@GOAL@@</p>
+<p class="sum">@@SUMMARY@@ Click a node to see its gist.</p>
+<div class="wait"><h2>Waiting on you</h2>@@WAITING@@</div>
+<div class="legend"><span style="--c:var(--ok)">closed or confirmed</span>
+<span style="--c:var(--bad)">contradicted</span><span style="--c:var(--mid)">undecided</span>
+<span style="--c:var(--work)">in progress</span><span style="--c:var(--open)">open</span></div></header>
+<main><div class="map">@@SVG@@</div><aside id="panel"><p>Select a node.</p></aside></main>
+<footer>This page is generated from <code>docs/plan/PLAN.md</code>, the step records and the end goal in
+<code>CLAUDE.md</code>, and never edited by hand. Comment on a node to ask for a change: the next session
+reads the comment and answers it. A comment does not approve the plan.</footer>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>
+{
+const data = JSON.parse(document.getElementById("data").textContent);
+const panel = document.getElementById("panel");
+function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;}
+function inline(text){const e=document.createElement("span");e.textContent=text;
+  e.innerHTML=e.innerHTML.replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
+  return e;}
+function section(title, body){if(!body||(Array.isArray(body)&&!body.length))return;
+  panel.append(el("h3", title));
+  if(Array.isArray(body)){const ul=el("ul");body.forEach(t=>{const li=el("li");li.append(inline(t));ul.append(li);});panel.append(ul);}
+  else{const p=el("p");p.append(inline(body));panel.append(p);}}
+function show(id){
+  const n=data[id];if(!n)return;panel.replaceChildren();
+  document.querySelectorAll(".node.sel").forEach(x=>x.classList.remove("sel"));
+  document.querySelector(`.node[data-id="${CSS.escape(id)}"]`)?.classList.add("sel");
+  panel.append(el("h2", n.title));panel.append(el("span", n.tag, "tag"));
+  n.sections.forEach(s=>section(s[0], s[1]));
+  panel.append(el("h3","Source"));const p=el("p");p.append(inline("`"+n.source+"`"));panel.append(p);
+}
+function open(id){if(!data[id])return;
+  if(location.hash!=="#"+id)location.hash=id;else show(id);
+  const r=panel.getBoundingClientRect();
+  if(r.top>innerHeight||r.bottom<0)panel.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});}
+document.querySelectorAll(".node").forEach(g=>{
+  g.addEventListener("click",()=>open(g.dataset.id));
+  g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open(g.dataset.id);}});});
+window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
+show(location.hash.slice(1) || "goal");
+}
+</script></body></html>

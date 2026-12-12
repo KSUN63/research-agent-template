@@ -11,7 +11,7 @@
 --bad:#5a2420;--mid:#5a4515;--goal:#e8e9eb;--goalfg:#15171a}}
 :root[data-theme="dark"]{--bg:#15171a;--fg:#e8e9eb;--muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;
 --open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;--bad:#5a2420;--mid:#5a4515;--goal:#e8e9eb;--goalfg:#15171a}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);
+nav{font-size:14px;margin-bottom:8px}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);
 font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{padding:20px 16px 8px;max-width:1600px;margin:0 auto}h1{font-size:20px;margin:0 0 6px}
 .goal{margin:0;color:var(--fg)}.sum{color:var(--muted);margin:6px 0 0;font-size:14px}
@@ -36,7 +36,7 @@ letter-spacing:.04em;color:var(--muted);margin:14px 0 4px}aside p,aside li{margi
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--open)}
 .miss{color:#b3261e}a{color:inherit}aside code{font-size:12.5px;background:var(--open);padding:0 3px;border-radius:3px}aside ul{padding-left:18px;margin:0}
 </style></head><body>
-<header><h1>Research map</h1><p class="goal"><strong>End goal.</strong> @@GOAL@@</p>
+<header>@@PLANLINK@@<h1>Research map</h1><p class="goal"><strong>End goal.</strong> @@GOAL@@</p>
 <p class="sum">@@SUMMARY@@ Click a node to see its conclusion and the facts behind it.</p>
 <div class="legend"><span style="--c:var(--ok)">confirmed or worked</span>
 <span style="--c:var(--bad)">contradicted or failed</span><span style="--c:var(--mid)">undecided</span>

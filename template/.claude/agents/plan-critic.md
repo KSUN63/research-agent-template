@@ -32,12 +32,17 @@ nobody could check.
 5. **The earlier roadmap.** For an adopted folder, every open item that `adoption.md` sends
    to a part is cited by a row, every item sent to the queue is in `docs/plan/queue.md`, and
    no open item lacks a destination. Name each item that breaks this, with its source path.
-6. **Resources and decisions.** A row that needs a scheduler, an accelerator or a data file
+6. **The Overview.** The user reads the plan through the mind map that `## Overview` draws,
+   so check that each part names a part of the goal that `docs/plan/README.md` records, that
+   what it says it settles is what its rows would show once closed, and that no part
+   promises more than its rows deliver. Run `python3 tools/plan_map.py check`; each reason
+   that it prints is a comment.
+7. **Resources and decisions.** A row that needs a scheduler, an accelerator or a data file
    names the resource and who submits the job. A choice that only the user can make is
    under **Open decisions**, not settled by a default inside a row.
 
 Run only commands that read: `grep`, `git log`, `git show`, `python3 tools/step_record.py
-check`, `python3 tools/task_queue.py summary`. Run no test suite and no job.
+check`, `python3 tools/plan_map.py check`, `python3 tools/task_queue.py summary`. Run no test suite and no job.
 
 ## What to return
 
