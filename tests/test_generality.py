@@ -105,6 +105,14 @@ def test_a_jinja_file_name_with_spaces_is_read_whole(repo: Path) -> None:
     assert hook(repo, "Bash", command=command) == ""
 
 
+def test_a_cd_path_is_not_written_text(repo: Path) -> None:
+    add(repo, "generalise", "template/rules/*.md")
+    moved = "cd /Users/someone/work && echo x > template/rules/a.md"
+    assert hook(repo, "Bash", command=moved) == ""
+    leaked = "cd /tmp && echo /Users/someone/x > template/rules/a.md"
+    assert "/Users/someone/" in hook(repo, "Bash", command=leaked)
+
+
 def test_an_excluded_or_closed_entry_allows_nothing(repo: Path) -> None:
     target = str(repo / "template" / "rules" / "a.md")
     add(repo, "exclude")

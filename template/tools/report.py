@@ -86,7 +86,11 @@ class Plan:
         self.text = self.path.read_text(encoding="utf-8") if self.path.is_file() else ""
 
     def rows(self) -> list[PlanRow]:
-        """Return every row of the Steps table whose first cell is a number."""
+        """Return every row of the Steps table whose first cell is a number.
+
+        The table is read to the next heading, not to the first blank line, so a blank
+        line inside it cannot drop the rows after it from the denominator (4.5).
+        """
         header = re.search(r"^\|\s*#\s*\|.*$", self.text, flags=re.MULTILINE)
         if not header:
             return []
@@ -100,9 +104,9 @@ class Plan:
 
         found: list[PlanRow] = []
         for line in self.text[header.end() :].splitlines():
+            if re.match(r"#{1,6}\s", line):
+                break
             if not line.startswith("|"):
-                if found:
-                    break
                 continue
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             if not cells or not cells[0].isdigit():
@@ -131,6 +135,12 @@ class RunReport:
     def problems(self) -> list[str]:
         """Return the reasons why a report written now would state something untrue."""
         found: list[str] = []
+        numbers = [row.number for row in self.plan.rows()]
+        for number in sorted({n for n in numbers if numbers.count(n) > 1}):
+            found.append(
+                f"plan row {number} appears more than once in the Steps table of {PLAN}, so "
+                "the report cannot tell which row a record belongs to"
+            )
         for record in self.records.all():
             name = f"step {record.number:02d}"
             if record.plan_lock and not record.plan_lock_holds(self.root):
