@@ -117,13 +117,13 @@ expensive has a check. CI is the authority; the other layers report a failure so
 
 | Layer | Check | Effect |
 | --- | --- | --- |
-| Claude Code | `SessionStart` | States the phase, the end goal, unpinned frozen values, uncommitted `src/` files, the recent attempts that did not work, the user's permanent preferences, and the counts of the task queue. |
+| Claude Code | `SessionStart` | States the phase, the end goal, unpinned frozen values, uncommitted files in the code folders (`src/` unless `pyproject.toml` lists others under `[tool.research-agent]`), the recent attempts that did not work, the user's permanent preferences, and the counts of the task queue. |
 | Claude Code | `UserPromptSubmit` → `feedback_recall.py` | Adds the notes of `memory/feedback.jsonl` whose topic the user's message mentions. Non-blocking. |
 | Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. A shell command whose text names the folder, a heredoc included, passes only when it is a plain reader (`ls`, `cat`, `grep`, `git diff`, …); the Read tool always passes, and a script that must name the folder is written with the Write tool. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
-| Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit under `src/` until setup and planning are complete, and then until a person approved the step record of the step in work. A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. |
+| Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit in the code folders until setup and planning are complete, and then until a person approved the step record of the step in work. A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. |
 | Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, a change to the four lines that a person sets, and the commands `step_record.py approve` and `accept`. Blocks on input that it cannot read. |
 | Claude Code | `PostToolUse` → `lint_after_edit.py` | Lints and format-checks an edited file; reports when no ruff was found. |
-| Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files under `src/` have no review record that holds the hash of that state. |
+| Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files in the code folders have no review record that holds the hash of that state. |
 | Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Shows the user the command when a record waits for a person. |
 | Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
 | pre-commit | `.pre-commit-config.yaml` | Lint, format, large files and data files, frozen diff, attempts record, feedback record, step records, task queue, contract registry. |

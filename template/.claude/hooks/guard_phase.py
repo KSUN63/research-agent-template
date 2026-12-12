@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""PreToolUse: refuse an edit under ``src/`` before the work is planned and registered.
+"""PreToolUse: refuse an edit of the code before the work is planned and registered.
+
+The code is in the folders that ``pyproject.toml`` declares under ``[tool.research-agent]``,
+and in ``src/`` when it declares none (``_common.CodeFolders``).
 
 The work has three phases, each in its own session: setup, planning, implementation.
 ``_common.phase`` reads the phase from files. Implementation starts when
 ``.local/environment.json`` exists and ``docs/plan/PLAN.md`` has ``Status: approved``.
 
-A person who needs to edit ``src/`` earlier starts the session with ``SKIP_PHASE_GATE=1``.
+A person who needs to edit the code earlier starts the session with ``SKIP_PHASE_GATE=1``.
 Exploratory code belongs in ``.scratchpad/``, which this gate does not cover.
 
 In the implementation phase the gate also needs one step record in ``docs/plan/steps/`` that
@@ -24,7 +27,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _common import BadEvent, emit, phase, project_dir, read_event, step_records
+from _common import BadEvent, CodeFolders, emit, phase, project_dir, read_event, step_records
 
 
 def step_gate(root: Path, rel: Path) -> None:
@@ -70,7 +73,7 @@ def main() -> None:
         rel = target.resolve().relative_to(root)
     except ValueError:
         return
-    if rel.parts[:1] != ("src",):
+    if not CodeFolders(root).holds(rel):
         return
 
     name, missing = phase(root)

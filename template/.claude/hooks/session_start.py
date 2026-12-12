@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from _common import (
     BadEvent,
+    CodeFolders,
     changed_under,
     context,
     feedback_text,
@@ -48,6 +49,7 @@ def main() -> None:
     except BadEvent:
         event = {}
     root = project_dir(event)
+    code = CodeFolders(root)
     lines: list[str] = []
 
     claude_md = root / "CLAUDE.md"
@@ -65,7 +67,7 @@ def main() -> None:
         "setup": "This is a setup session. /onboard records the machine, the scheduler and "
         "the resources that the user allows.",
         "planning": "This is a planning session. /plan-project writes docs/plan/PLAN.md, "
-        "and the user approves it. Edits under src/ are denied until then.",
+        f"and the user approves it. Edits in {code.label()} are denied until then.",
         "implementation": "This is an implementation session. /work takes the next open "
         "step of docs/plan/PLAN.md.",
     }
@@ -101,20 +103,27 @@ def main() -> None:
                 summary += f"\n- {record.name} is {record.state}."
         if not records.in_work():
             summary += (
-                "\nNo record is approved and open, so edits under src/ are denied. "
+                f"\nNo record is approved and open, so edits in {code.label()} are denied. "
                 "/register-step writes the record of the next step, and the user approves it."
             )
         lines.append(summary)
 
-    changed = changed_under(root)
+    changed = changed_under(root, code.folders)
+    if not code.declared:
+        lines.append(
+            "No code folders are declared under [tool.research-agent] in pyproject.toml, so "
+            "the gates watch src/ only. Code in another folder is not reviewed or gated."
+        )
+    if code.problem():
+        lines.append(str(code.problem()))
     if changed is None:
         lines.append(
-            "git could not report the state of src/ (no repository, or git failed). "
-            "Whether src/ holds unreviewed changes is not-verified."
+            f"git could not report the state of {code.label()} (no repository, or git "
+            "failed). Whether they hold unreviewed changes is not-verified."
         )
     elif changed:
         lines.append(
-            f"{len(changed)} uncommitted or untracked files under src/: "
+            f"{len(changed)} uncommitted or untracked files in {code.label()}: "
             + ", ".join(changed[:10])
             + ". The Stop hook requires a review record for this state."
         )

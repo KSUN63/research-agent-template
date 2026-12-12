@@ -571,7 +571,7 @@ def cmd_status(records: StepRecords) -> int:
     print(
         f"In work: {in_work[0].name}"
         if in_work
-        else "No record is approved and open, so the step gate denies edits under src/."
+        else "No record is approved and open, so the step gate denies edits in the code folders."
     )
     return 0
 

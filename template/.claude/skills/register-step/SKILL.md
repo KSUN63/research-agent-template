@@ -13,8 +13,8 @@ A result is read against what was expected before it existed. An expectation tha
 after the result agrees with the result every time, and so it shows nothing. This skill
 writes the expectation first, for a person to examine, and the approval locks it.
 
-**Do not write code under `src/` and do not start a run during this skill.** The step gate
-denies an edit under `src/` until the record is approved.
+**Do not write code in the code folders and do not start a run during this skill.** The step gate
+denies an edit there until the record is approved.
 
 ## 1. Create the record
 

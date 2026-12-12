@@ -71,13 +71,72 @@ def git(root: Path, *args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def changed_under(root: Path, folder: str = "src") -> list[str] | None:
-    """Return the paths under *folder* that differ from the last commit, untracked included.
+class CodeFolders:
+    """The folders that hold the project's code, which the gates watch.
 
-    Returns ``None`` when git cannot answer. Before the first commit every file is
-    untracked, so every file is reported.
+    A project declares them in ``pyproject.toml``::
+
+        [tool.research-agent]
+        source = ["src", "mypackage"]
+
+    Without that table the gates watch ``src/`` alone, as a generated project lays it out.
+    A declared folder that does not exist is reported in :attr:`missing`, so that a gate
+    says so instead of passing over a folder that it cannot watch (4.6).
     """
-    out = git(root, "status", "--porcelain", "--untracked-files=all", "--", folder)
+
+    DEFAULT = ("src",)
+    TABLE = re.compile(r"^\[tool\.research-agent\][ \t]*$(.*?)(?=^\[|\Z)", re.M | re.S)
+    SOURCE = re.compile(r"^source[ \t]*=[ \t]*\[(.*?)\]", re.M | re.S)
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        declared = self._read(root / "pyproject.toml")
+        self.declared = declared is not None
+        self.folders = declared or list(self.DEFAULT)
+        self.missing = [f for f in self.folders if not (root / f).is_dir()]
+
+    @classmethod
+    def _read(cls, path: Path) -> list[str] | None:
+        """Return the declared folders, or ``None`` when the file declares none."""
+        if not path.is_file():
+            return None
+        table = cls.TABLE.search(path.read_text(errors="replace"))
+        found = cls.SOURCE.search(table.group(1)) if table else None
+        if found is None:
+            return None
+        names = re.findall(r"""["']([^"']+)["']""", found.group(1))
+        folders = [n.strip().strip("/") for n in names]
+        return [f for f in folders if f and ".." not in Path(f).parts] or None
+
+    def holds(self, rel: Path) -> bool:
+        """Return whether the repository-relative path *rel* is inside a code folder."""
+        return any(rel.parts[: len(Path(f).parts)] == Path(f).parts for f in self.folders)
+
+    def label(self) -> str:
+        """Return the folders as one short phrase for a message, such as ``src/, pkg/``."""
+        return ", ".join(f"{f}/" for f in self.folders)
+
+    def problem(self) -> str | None:
+        """Return a sentence about the declared folders that do not exist, or ``None``."""
+        if not self.missing:
+            return None
+        names = ", ".join(f"{f}/" for f in self.missing)
+        return (
+            f"The code folders {names} declared under [tool.research-agent] in pyproject.toml "
+            "do not exist, so no gate watches them and whether they hold unreviewed changes "
+            "is not-verified. Correct the declaration."
+        )
+
+
+def changed_under(root: Path, folders: list[str] | None = None) -> list[str] | None:
+    """Return the paths in the code folders that differ from the last commit.
+
+    Untracked files are included. *folders* defaults to the declared code folders. Returns
+    ``None`` when git cannot answer. Before the first commit every file is untracked, so
+    every file is reported.
+    """
+    folders = CodeFolders(root).folders if folders is None else folders
+    out = git(root, "status", "--porcelain", "--untracked-files=all", "--", *folders)
     if out is None:
         return None
     paths = []

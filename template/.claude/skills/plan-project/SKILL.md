@@ -7,8 +7,8 @@ allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill
 # Planning session
 
 `.claude/rules/sequencing.md` 5.0 and 5.4, and `.claude/rules/change-scope.md` 3.1 to 3.5 are
-the authority. This session ends with a plan file and an approval. It writes no code under
-`src/`; the phase gate denies such an edit until the plan is approved.
+the authority. This session ends with a plan file and an approval. It writes no code in
+the code folders (`src/` unless `pyproject.toml` lists others); the phase gate denies such an edit until the plan is approved.
 
 The plan file is the only thing that the implementation sessions receive from this session.
 Write it for a reader who has none of this conversation.
