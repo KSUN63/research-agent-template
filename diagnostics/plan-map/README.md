@@ -86,11 +86,40 @@ became of each finding.
 The 22 new cases in `template/tests/test_tools.py` were run against the tool before the fix,
 and every one of them failed there.
 
+### The reviewer's second pass
+
+The same reviewer reran its probes and 30 mutants against the first round of fixes. The
+original critical findings no longer reproduced, and 26 of the 30 mutants were caught. It
+found that the fixes had brought in new false statements, and the second round fixed those:
+
+| Finding | What was wrong | Now |
+| --- | --- | --- |
+| N1 | Every row's panel said that its registration was in the plan and locked, also for a row with none | The panel says where the registration is (the plan, an approved record, a drafted record) or that there is none yet |
+| N2 | A row registered at the step showed "Not stated in the plan" although its approved record states the expectation | The panel shows the record's locked expectation and names the record |
+| M1 (rest) | A record whose registration changed after approval, or whose plan row changed, coloured the row and showed the edited expectation | A changed registration is refused; the panel shows the locked expectation from the record |
+| C3 (rest) | `(open)`, `Open question`, `Not decided`, `unknown`, `— (asked …)` and `waiting for the user` counted as answered | Counted as open; an answered decision is still shown with its answer in the goal panel, so wording the tool misreads stays visible |
+| N5, N6 | Proposed steps written as prose caused a refusal, and a struck-through proposal counted as waiting | Prose is not a refusal; a struck-through proposal is decided |
+| N7 | Only the first paragraph of an expected outcome was shown, and `Expected Outcome` was not found | The whole part is shown, whatever the case of its heading |
+| N8 | The summary read "The plan is not approved, not approved." | One sentence quotes the status line |
+| N10, N11 | `3, 3` also reported "row 3 is in no part"; the range limit was not named | Fixed |
+
+The second round's 15 new or changed cases fail on the first-round tool. A plan that the
+phase gate reads as approved and `step_record.py` does not, such as `Status: Approved` with
+a capital letter, is shown as not approved, because the lock follows `step_record.py`. The
+two readers disagree on main as well.
+
 ### Left for later
 
 - M4, the goal panel's paragraph, and M8, a second `## Steps` section, affect all three
   readers of the plan, which also disagree on an escaped pipe, an indented row and reordered
   columns. One shared reader of the Steps table would end the disagreement.
-- `notebook.py` skips a short row silently, and its page data escapes `</` and not `<!--`.
+- N3: the research map, `notebook.py`, colours a result as confirmed before it is accepted,
+  skips a misnamed or short record silently, and adds a node for a record of a missing row.
+  It did all of this before the plan page existed. Now that `/notebook` publishes it alone
+  when the plan page is refused, and beside the plan page otherwise, the two pages of one
+  Artifact can disagree. `notebook.py` should read states as `plan_map.py` now does.
+- The phase gate in `.claude/hooks/_common.py` reads `Status: Approved` as approved, and
+  `step_record.py` does not.
+- `notebook.py`'s page data escapes `</` and not `<!--`.
 - The generality hook reads a trailing `;` after a guarded path as part of the path, and then
   refuses a command that only reads that file.
