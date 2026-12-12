@@ -36,7 +36,7 @@ def project(tmp_path: Path) -> Path:
     (tmp_path / "docs" / "plan" / "frozen").mkdir(parents=True)
     (tmp_path / "docs" / "plan" / "frozen" / "x.yaml").write_text("a: 1\n")
     (tmp_path / "src" / "pkg").mkdir(parents=True)
-    (tmp_path / ".claude" / "reviews").mkdir(parents=True)
+    (tmp_path / "docs" / "reviews").mkdir(parents=True)
     return tmp_path
 
 
@@ -130,7 +130,7 @@ def test_stop_gate_blocks_an_untracked_file_before_the_first_commit(project: Pat
 def test_stop_gate_is_cleared_only_by_a_record_of_the_present_state(project: Path) -> None:
     source = project / "src" / "pkg" / "a.py"
     source.write_text("X = 1\n")
-    reviews = project / ".claude" / "reviews"
+    reviews = project / "docs" / "reviews"
 
     (reviews / "empty.md").write_text("")
     assert stop(project)["decision"] == "block"
@@ -145,6 +145,16 @@ def test_stop_gate_is_cleared_only_by_a_record_of_the_present_state(project: Pat
 
     source.write_text("X = 2\n")
     assert stop(project)["decision"] == "block"
+
+
+def test_stop_gate_still_reads_a_record_in_the_earlier_folder(project: Path) -> None:
+    """A project that wrote its records under .claude/reviews/ keeps passing the gate."""
+    (project / "src" / "pkg" / "a.py").write_text("X = 1\n")
+    state = run_hook("stop_gate.py", project, "", "--state").stdout.splitlines()[0]
+    earlier = project / ".claude" / "reviews"
+    earlier.mkdir(parents=True)
+    (earlier / "a.md").write_text(f"{state}\n")
+    assert stop(project) == {}
 
 
 def test_stop_gate_blocks_once_per_state(project: Path) -> None:

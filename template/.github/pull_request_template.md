@@ -26,7 +26,7 @@
 - [ ] One concern. Refactoring and behaviour changes are in separate pull requests.
 - [ ] Tests for the change are in this pull request. A bug fix has a test that failed before the fix.
 - [ ] `contracts/capabilities.json` was regenerated when a contract changed.
-- [ ] Review record: `.claude/reviews/…` (standard and load-bearing tiers).
+- [ ] Review record: `docs/reviews/…` (standard and load-bearing tiers).
 - [ ] Attempt entries: `memory/attempts.jsonl` ids … (failed attempts included).
 - [ ] Step record: approved before the work, registration unchanged, analysis accepted.
 - [ ] No frozen value changed, or the decision log has the entry.

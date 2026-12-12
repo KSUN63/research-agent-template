@@ -2,7 +2,9 @@
 """Stop: block the end of a turn while changed source has no review record of its state.
 
 Rule 4.4 requires a review by a pass that did not produce the work. This gate checks for
-the record of that review.
+the record of that review. Records are written to ``docs/reviews/``, which every session can
+write; a session that shares a folder may be refused writes under ``.claude/``. Records in the
+earlier folder ``.claude/reviews/`` are still read.
 
 A review record clears the gate only when it holds the line ``reviewed-state: <hash>`` for
 the present content of the changed files. ``python3 .claude/hooks/stop_gate.py --state``
@@ -24,14 +26,18 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _common import BadEvent, changed_under, emit, project_dir, read_event, state_of
 
 MARKER = Path(".claude") / ".stop_gate_state"
+REVIEWS = Path("docs") / "reviews"
+EARLIER_REVIEWS = Path(".claude") / "reviews"
 
 
 def reviewed(root: Path, state: str) -> bool:
-    reviews = root / ".claude" / "reviews"
-    if not reviews.is_dir():
-        return False
+    """Return whether a review record holds the hash of the present state."""
     needle = f"reviewed-state: {state}"
-    return any(needle in f.read_text(errors="replace") for f in reviews.glob("*.md"))
+    return any(
+        needle in f.read_text(errors="replace")
+        for folder in (REVIEWS, EARLIER_REVIEWS)
+        for f in (root / folder).glob("*.md")
+    )
 
 
 def main() -> None:
@@ -89,7 +95,7 @@ def main() -> None:
             "decision": "block",
             "reason": (
                 f"{len(changed)} files under src/ differ from the last commit and no record in "
-                f".claude/reviews/ holds `reviewed-state: {state}`: {files}.\n\n"
+                f"{REVIEWS}/ holds `reviewed-state: {state}`: {files}.\n\n"
                 "/review-component dispatches a reviewer that did not write the code, and "
                 "writes the record. A change in the trivial tier of Rule 3.2 (a comment, a "
                 "docstring, formatting) needs no review: state the tier and finish. This gate "

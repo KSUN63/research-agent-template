@@ -220,11 +220,13 @@ Section 10 of `docs/releases/v0.0.2-plan.md` lists the defects that the example 
 them: the gates on `src/` do not watch a package elsewhere, such as `sarreview/`; no report
 was ever produced; and evidence that points to nothing was accepted. The feedback notes of
 the copy also recorded two preferences: stop at the done-condition instead of building
-more, and approve at plan time rather than at each step. The template changes for them are
-on the branch `docs/stopping-points-trial-2026-12-11`, which is not merged into `main`.
+more, and approve at plan time rather than at each step. The template changes for both,
+together with `tools/report.py` for the missing report, were merged into `main` on
+2026-12-11. The first run of a locked plan then found four more defects, which section 13 of
+the same plan records as fixed.
 
 ### To continue the example
 
-The next action is the user's approval of the revised plan. After it, each row runs in its
-own `/work` session. Rows that need the corpus or the paired data run only on the machine
+The plan was approved again with row 0, and row 0 closed on 2026-12-11 with a generated
+report. Each later row runs in its own `/work` session. Rows that need the corpus or the paired data run only on the machine
 that holds them. Start the session in the copy, never in the original.

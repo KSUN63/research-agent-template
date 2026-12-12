@@ -824,9 +824,11 @@ def test_notebook_map_shows_records_and_attempts_and_flags_a_missing_citation(
 # -- tools/report.py: the report that a run hands to the user (sequencing.md 5.11) --------
 
 
-def finished(repo: Path, verdict: str = "confirmed", analysis: str = "A1 held.") -> Path:
+def finished(
+    repo: Path, verdict: str = "confirmed", analysis: str = "A1 held.", body: str = PLAN_ROW
+) -> Path:
     """Return a locked record of row 3 that holds a result, an analysis and a consequence."""
-    write_plan(repo)
+    write_plan(repo, body=body)
     assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
     record = repo / RECORD
     replace(record, "## Result\n", "## Result\n\n11 of 12 systems within 0.5 kcal/mol.\n")
@@ -888,7 +890,33 @@ def test_report_refuses_confirmed_over_an_assumption_that_did_not_hold(repo: Pat
     finished(repo, verdict="confirmed", analysis="A1 is not held: the unit was kJ/mol.")
     refused = tool("report.py", repo, "check")
     assert refused.returncode == 1
-    assert "records an assumption as not held" in refused.stdout
+    assert "records A1 as not held" in refused.stdout
+
+
+COVERED_ROW = PLAN_ROW.replace(
+    "False when the header states another unit.\n",
+    "False when the header states another unit.\n"
+    "A2. Every system finishes within the budget. Covered by the expectation: a system that\n"
+    "does not finish counts as outside 0.5 kcal/mol, so the count still decides.\n",
+)
+
+
+def test_report_accepts_confirmed_when_the_failed_assumption_was_covered(repo: Path) -> None:
+    """An assumption that the expectation anticipated before the work is not a stop (5.10)."""
+    finished(repo, analysis="A2 is not held: one system ran out of time.", body=COVERED_ROW)
+    assert tool("report.py", repo, "check").returncode == 0
+    assert tool("report.py", repo, "write").returncode == 0
+    written = next((repo / "docs" / "reports").glob("*-run.md")).read_text()
+    assert "A2 not held, covered by the expectation" in written
+
+
+@pytest.mark.adversarial
+def test_report_refuses_confirmed_when_only_another_assumption_was_covered(repo: Path) -> None:
+    """Covering A2 says nothing about A1, so A1 failing still refuses (5.10, 4.6)."""
+    finished(repo, analysis="A1 is not held: the unit was kJ/mol.", body=COVERED_ROW)
+    refused = tool("report.py", repo, "check")
+    assert refused.returncode == 1
+    assert "records A1 as not held" in refused.stdout
 
 
 @pytest.mark.adversarial

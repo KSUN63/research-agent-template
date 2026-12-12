@@ -80,13 +80,14 @@ ask for work the goal does not need go into the task queue.
 2. **What is broken.** List each broken thing with its evidence, the proposed fix and its
    rough size. Ask which fixes come first; a project that is broken is fixed before new work
    starts. Fixes that the user does not choose go into the queue.
-3. **The reorganisation.** Understanding and reorganising the folder is the first task of
-   an adopted project, because every later step reads its documents. Propose a row 0 that
+3. **The reorganisation.** Understanding and reorganising the folder is the first task of an
+   adopted project, because every later step reads its documents. Propose a row 0 that
    retires the superseded documents and removes the tracked files that nothing reads. Show
    the candidates with their evidence, a done-condition that is a command (for example, a
-   `git grep` that finds no reference to a removed path), and a time budget. Row 0 changes
-   no code; a removal that needs a code edit is a fix instead. The user decides whether
-   the row is wanted and what it covers. When the user declines, record that.
+   `git grep` that finds no reference to a removed path outside `docs/plan/steps/`, because
+   the step record names what it removed), and a time budget. Row 0 changes no code; a
+   removal that needs a code edit is a fix instead. The user decides whether the row is
+   wanted and what it covers. When the user declines, record that.
 4. **The roadmap and the next parts.** Show what is done and what is open, the critic's main
    comments, and three to six proposed next parts, each one sentence with what it will show
    and the observation that will show it. Ask whether the parts make sense, and revise until

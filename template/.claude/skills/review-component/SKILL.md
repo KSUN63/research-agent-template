@@ -20,6 +20,12 @@ rationale.
 
 ## Dispatch
 
+**Wait for the reviewer in the same turn.** A subagent's result returns only inside the turn
+that dispatched it; a turn that ends while the reviewer runs loses the review, and waiting
+across turns never succeeds. Dispatch it in the foreground and stay in the turn until it
+returns. Do not end the turn with the step's work staged and the step not closed: when a
+review cannot be obtained, record that as the gap (4.5) and close the step.
+
 Use the Task tool with the `independent-reviewer` agent, supplying the contract from
 `contracts/capabilities.json`, the code path, the test path, and the end goal. Add the
 question the work was meant to answer. Add nothing about why any choice was made.
@@ -51,7 +57,8 @@ case, a feature — is answered "queued as Q<n>" and added with `python3 tools/t
 add --found-in "review of <component>"`. It is not fixed in this step (`change-scope.md`
 3.7).
 
-Then write the record to `.claude/reviews/<component>-<date>.md`:
+Then write the record to `docs/reviews/<component>-<date>.md`. A session that shares the
+folder may be refused writes under `.claude/`, so records are not kept there:
 
 ```bash
 python3 .claude/hooks/stop_gate.py --state
