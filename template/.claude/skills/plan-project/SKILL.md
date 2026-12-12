@@ -60,8 +60,9 @@ an open decision.
   blocks.
 - Write only the steps that the end goal needs. A step that would be useful but that no part
   of the goal needs goes into the task queue (`change-scope.md` 3.7), not into the plan.
-- For an adopted folder, the fixes that `docs/plan/adoption.md` lists as accepted by the user
-  come right after step 1, before any new work.
+- For an adopted folder, the reorganisation that `docs/plan/adoption.md` records as agreed
+  is row 0, before step 1; it changes no code. The fixes that the user accepted come right
+  after step 1, before any new work.
 - Cite the id of each prior attempt that the plan depends on or avoids.
 - For each row that implements or compares a method, cite the entries of
   `docs/plan/prior-work.md` under **Prior work that this plan depends on**. A row whose

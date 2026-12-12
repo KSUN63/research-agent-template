@@ -49,6 +49,7 @@ Write the draft of `docs/plan/adoption.md` with these sections:
 | The goal as found | The goal in the folder's own words, with its path; whether a result could show it false |
 | The roadmap as found | Each item with its source path and its state: done (with the evidence: a commit, a test, a result file), open, abandoned, or `not-verified`. A result that a document reports is "reported", not "reproduced" |
 | What looks broken | Tests that fail, scripts that name missing files, documents that contradict the code, each with its evidence |
+| What looks superseded | Documents that a later document replaces, and tracked files that nothing reads, each with its evidence: the later document, or a `git grep` that finds no reference |
 | Earlier results | The results that later work may depend on, with their files |
 | Critique | Filled in step 3 |
 | Agreed with the user | Filled in step 4 |
@@ -79,19 +80,27 @@ ask for work the goal does not need go into the task queue.
 2. **What is broken.** List each broken thing with its evidence, the proposed fix and its
    rough size. Ask which fixes come first; a project that is broken is fixed before new work
    starts. Fixes that the user does not choose go into the queue.
-3. **The roadmap and the next parts.** Show what is done and what is open, the critic's main
+3. **The reorganisation.** Understanding and reorganising the folder is the first task of
+   an adopted project, because every later step reads its documents. Propose a row 0 that
+   retires the superseded documents and removes the tracked files that nothing reads. Show
+   the candidates with their evidence, a done-condition that is a command (for example, a
+   `git grep` that finds no reference to a removed path), and a time budget. Row 0 changes
+   no code; a removal that needs a code edit is a fix instead. The user decides whether
+   the row is wanted and what it covers. When the user declines, record that.
+4. **The roadmap and the next parts.** Show what is done and what is open, the critic's main
    comments, and three to six proposed next parts, each one sentence with what it will show
    and the observation that will show it. Ask whether the parts make sense, and revise until
    the user confirms them.
-4. **Context.** When the next parts implement or compare a method, ask whether the user
+5. **Context.** When the next parts implement or compare a method, ask whether the user
    wants a literature search first; when yes, run steps 2 to 4 of part 1 of `/onboard`.
 
 ## 5. Record
 
-Complete **Agreed with the user** in `adoption.md`: the goal, the fixes in the chosen order,
-and the next parts, with the user's name and the date. Copy the goal and the parts under
-**Goal and parts** in `docs/plan/README.md`. `/plan-project` reads both: the accepted fixes
-become the first steps after step 1, and the next parts follow them.
+Complete **Agreed with the user** in `adoption.md`: the goal, the reorganisation row or the
+user's refusal of it, the fixes in the chosen order, and the next parts, with the user's
+name and the date. Copy the goal and the parts under **Goal and parts** in
+`docs/plan/README.md`. `/plan-project` reads both: the reorganisation becomes row 0, the
+accepted fixes become the first steps after step 1, and the next parts follow them.
 
 When the goal that the user confirmed differs from the sentence under **The end goal** in
 `CLAUDE.md`, change that sentence as **Changes to the end goal** in `docs/plan/README.md`
@@ -102,6 +111,6 @@ then, commit them as the end of `/onboard` states.
 
 ## Done when
 
-`docs/plan/adoption.md` holds the five sections and the user's confirmation, every part that
+`docs/plan/adoption.md` holds its sections and the user's confirmation, every part that
 was not read is listed, and every comment of the critic has an answer. Return to part 3 of
 `/onboard`.

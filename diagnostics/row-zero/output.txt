@@ -1,0 +1,25 @@
+$ git init -q
+exit 0
+
+$ /Library/Developer/CommandLineTools/usr/bin/python3 tools/step_record.py new 0 reorganise --title Retire superseded documents
+exit 0
+docs/plan/steps/00-reorganise.md was created. Its registration is written before the work.
+
+$ /Library/Developer/CommandLineTools/usr/bin/python3 tools/step_record.py status
+exit 0
+1 step records in docs/plan/steps/
+  00  draft               00-reorganise.md
+No record is approved and open, so the step gate denies edits under src/.
+
+$ /Library/Developer/CommandLineTools/usr/bin/python3 tools/step_record.py check
+exit 0
+1 step records; 0 compared with an earlier version
+
+$ /Library/Developer/CommandLineTools/usr/bin/python3 tools/notebook.py build
+exit 0
+Wrote <work>/project/docs/notebook/index.html with 4 nodes; 0 cited paths not found.
+
+$ /Library/Developer/CommandLineTools/usr/bin/python3 .claude/hooks/session_start.py
+exit 0
+{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "End goal of this project: State X is reached at a cost below Y on system Z.\n\nPhase: setup. This is a setup session. /onboard records the machine, the scheduler and the resources that the user allows. Still open: .local/environment.json is absent (/onboard writes it).\n\nFrozen values that are still TODO: docs/plan/frozen/example.yaml (4). load_frozen() refuses to run while any remain. The maintainer supplies these values.\n\n5 uncommitted or untracked files under src/: src/verify_me/__init__.py, src/verify_me/contracts.py, src/verify_me/endpoints.py, src/verify_me/ledger.py, src/verify_me/provenance.py. The Stop hook requires a review record for this state.\n\nmemory/attempts.jsonl holds 0 recorded attempts\n`python3 tools/memory.py search <terms>` lists prior attempts on a topic.\n\nmemory/PROJECT.md holds what the project has established, and it is true on every machine. .local/notes.md, for what is learned about this machine, does not exist yet.\n\nmemory/feedback.jsonl: 0 permanent preferences of the user and 0 short-term notes.\nThe permanent preferences are read before every question to the user, and a short-term note is searched with `python3 tools/feedback.py search <terms>` (memory-and-data.md 6.9).\n\nTask queue: 0 open items in docs/plan/queue.md; none blocks current work. Work that the current step does not need goes there (change-scope.md 3.7); raise only an item that blocks.\n\nThe project's memory is in these files of the repository: CLAUDE.md, docs/plan/README.md, docs/plan/PLAN.md, docs/plan/steps, docs/plan/queue.md, memory/PROJECT.md, memory/attempts.jsonl, memory/feedback.jsonl. Notes from outside the repository are used only when they name it and agree with its files (memory-and-data.md 6.10).\n\nReview records so far: 0."}}
+ALL PASSED
