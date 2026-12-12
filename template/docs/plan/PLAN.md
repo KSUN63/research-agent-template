@@ -6,6 +6,18 @@ Approved by: —
 <!-- The user changes the two lines above to `Status: approved` and their name and date.
      Until then the phase gate denies edits under src/. `/plan-project` writes this file. -->
 
+## Overview
+
+The parts of the end goal in `CLAUDE.md`, as the user confirmed them in `/onboard`, each
+with what it settles and the rows of **Steps** that serve it. Every row is in exactly one
+part. `python3 tools/plan_map.py build` draws this table as the mind map
+`docs/notebook/plan.html`, and it refuses to draw a plan in which a row is in no part, in two
+parts, or cannot be read.
+
+| Part | What it settles | Rows |
+| --- | --- | --- |
+| Working skeleton | A broken commit fails CI, and one unit runs from input to ledger row | 1, 2 |
+
 ## End goal and its test
 
 Which steps, once closed, make the end goal in `CLAUDE.md` true or false, and by which

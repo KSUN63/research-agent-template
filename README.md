@@ -80,12 +80,13 @@ uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template .
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
 | Sixteen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it; `/notebook` for the research map |
 | Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, review record and analysis before a turn ends |
-| `tools/` | Attempts record, user feedback, step records, task queue, research map, folder survey, data manifest, large-file guard, frozen-value check, machine record |
+| `tools/` | Attempts record, user feedback, step records, task queue, research map and its plan page, folder survey, data manifest, large-file guard, frozen-value check, machine record |
 | `docs/plan/queue.md` | Work that an agent found or thought of and that no current step needs; the user promotes or drops each item in a planning session, and only an item that blocks is raised at once |
 | `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, approved by the user before the work; then the result, the analysis and the proposed changes to the plan |
 | `memory/attempts.jsonl` | What was tried, what was observed, what was learned; failures included |
 | `memory/feedback.jsonl` | What the user said about how to work; a note given three times becomes a permanent preference that every session reads before it asks a question |
 | `docs/notebook/index.html` | The research map: each planned step and each attempt is a node, and clicking one shows what was expected, the conclusion and the evidence; built from the records by `tools/notebook.py` |
+| `docs/notebook/plan.html` | The plan at a glance, a subpage of the research map: the end goal, its parts and every plan row as a mind map whose nodes open the row's gist and take comments; built from `PLAN.md` by `tools/plan_map.py`, which refuses a plan with a row that it cannot show |
 | `docs/playbook/` | Short how-tos for procedures that worked and would help again; the user decides which become skills |
 | `memory/PROJECT.md` | The long-run summary of the project, kept apart from notes on one machine (`.local/notes.md`); a deliverable |
 | `docs/plan/prior-work.md` | What is already published or implemented, found by subagents during planning and cited by the plan rows |

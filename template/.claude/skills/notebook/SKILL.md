@@ -1,6 +1,6 @@
 ---
 name: notebook
-description: Build the research map - the plan, the step records and the attempts as one clickable HTML page in which each node shows its question, its conclusion and the facts behind it - and publish it as a private Artifact where that tool exists. Use after /reevaluate, when the user asks where the project stands, and before a report or slides are written from the records.
+description: Build the research map - the plan, the step records and the attempts as one clickable HTML page in which each node shows its question, its conclusion and the facts behind it - with its subpage, the plan at a glance (the end goal, its parts and every row as a mind map), and publish both as one private Artifact where that tool exists. Use after /plan-project and /reevaluate, when the user asks where the project stands, and before a report or slides are written from the records.
 allowed-tools: Read, Bash
 ---
 
@@ -13,12 +13,26 @@ was expected, the conclusion, the facts and the files and commits that hold the 
 The page holds nothing that the files do not, so a correction is made in the record and the
 page is built again. The page is never edited by hand.
 
+The map has a subpage, **the plan at a glance** (`docs/notebook/plan.html`), which
+`tools/plan_map.py` builds from the end goal in `CLAUDE.md` and the Overview, Steps and Open
+decisions tables of `docs/plan/PLAN.md`. It shows the end goal, the parts of the goal and
+every row under the part that it serves, coloured by status and by the verdict of its step
+record, and it lists what waits on the user. The research map links to it, and it links back.
+
 ## 1. Build and check
 
 ```bash
-python3 tools/notebook.py build      # writes docs/notebook/index.html
+python3 tools/plan_map.py build      # writes docs/notebook/plan.html, or refuses
+python3 tools/notebook.py build      # writes docs/notebook/index.html, linked to plan.html
 python3 tools/notebook.py check      # lists cited paths that do not exist
 ```
+
+Build the plan page first, because the research map links to it only when it exists. When
+`plan_map.py` refuses, it deletes the earlier `plan.html` and names every row that it cannot
+show. Give the user those reasons and do not publish: a map that leaves out a row, or shows
+it as further along than the plan says, is the page that the user would approve. In an
+implementation session the fix is a planning session (`sequencing.md` 5.0), because only a
+planning session changes the plan rows.
 
 A cited path that does not exist is a defect of the record or of the attempt entry that
 cites it. Name each one to the user with the node that cites it. Do not edit a locked
@@ -27,10 +41,12 @@ gets a new entry with `supersedes` (6.2).
 
 ## 2. Publish
 
-Where a tool that publishes Claude Artifacts is available, publish
-`docs/notebook/index.html` as a private Artifact and give the user the link. The links
-inside the page point at repository files, so they work only in the copy that is opened
-from the repository folder.
+Where a tool that publishes Claude Artifacts is available, publish both pages as the files
+of one private Artifact: `docs/notebook/index.html` as `index.html` and
+`docs/notebook/plan.html` as `plan.html`. Give the user the link, and after a planning
+session the link to `plan.html` within it. Publish from the files on disk when the tool can,
+so that the two pages travel together. The links inside the research map's panel point at
+repository files, so they work only in the copy that is opened from the repository folder.
 
 - **One Artifact per project and account.** The first publish writes the Artifact's slug to
   the untracked file `.local/notebook.json` as `{"artifact": "<slug>"}`, because the slug
@@ -42,14 +58,19 @@ from the repository folder.
   `supersedes`. Then build and republish. A comment that proposes work goes to the task
   queue (3.7), and a comment about how to work is a feedback note (6.9). Answer each comment
   with what was done and where.
+- **Comments on the plan page.** A comment on a row or a part of `plan.html` is about the
+  plan. While the plan is a draft, revise it in the planning session and build again. Once
+  it is approved, a change of a row goes under **Proposed steps** and waits for a planning
+  session (5.8). A comment never approves the plan: the user approves it by setting
+  `Status: approved` in `docs/plan/PLAN.md`.
 
 Elsewhere, give the user the path `docs/notebook/index.html` to open in a browser.
 
 ## 3. Commit
 
-The page is committed with the step that changed its sources, by explicit path, in the
-closing commit of `/ship-slice`. A page rebuilt without a change of its sources is not
-committed.
+The pages are committed with the step or the plan revision that changed their sources, by
+explicit path, in the closing commit of `/ship-slice` or with the approved plan. A page
+rebuilt without a change of its sources is not committed.
 
 ## Turning the map into a report or slides
 
@@ -60,5 +81,6 @@ then each step with its verdict, then what changed in the plan because of it.
 
 ## Done when
 
-`python3 tools/notebook.py check` exits 0, or each path that it lists has been named to the
-user, and the user has the link or the path of the page.
+`python3 tools/plan_map.py build` exits 0, or each reason that it lists has been named to the
+user and nothing was published; `python3 tools/notebook.py check` exits 0, or each path that
+it lists has been named to the user; and the user has the link or the paths of the pages.
