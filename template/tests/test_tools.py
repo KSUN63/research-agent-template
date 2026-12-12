@@ -871,6 +871,11 @@ Approved by: —
 | Which baseline is used | 3 | before row 3 | — |
 """
 
+LOCKED_RECORD = MAP_RECORD.replace(
+    "Registered: abc",
+    f"Registered: {step_record.StepRecord('01-loader.md', MAP_RECORD).registration_hash()}",
+)
+
 ROW_4 = "| 4 | The ranking is reported | `pytest` passes | standard | unit | none | open | — | 3 |"
 
 
@@ -894,7 +899,7 @@ def node_state(page: str, row: int) -> str:
 def test_plan_map_shows_the_goal_every_part_and_every_row(repo: Path) -> None:
     page = plan_map_repo(repo)
     (repo / "docs" / "plan" / "steps").mkdir()
-    record = MAP_RECORD.replace("Verdict: confirmed", "Verdict: contradicted")
+    record = LOCKED_RECORD.replace("Verdict: confirmed", "Verdict: contradicted")
     (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
 
     built = tool("plan_map.py", repo, "build")
@@ -968,7 +973,7 @@ def test_plan_map_refuses_a_plan_row_that_the_map_cannot_show(
         ("draft, to be approved by the PI", False),
     ],
 )
-def test_plan_map_reads_the_approval_as_the_phase_gate_does(
+def test_plan_map_reads_the_approval_as_the_step_records_do(
     repo: Path, status: str, approved: bool
 ) -> None:
     """A status line that only mentions approval must not show the plan as approved."""
@@ -976,7 +981,7 @@ def test_plan_map_reads_the_approval_as_the_phase_gate_does(
     assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
     assert ("Approve the plan" not in text) is approved
-    assert (", not approved." not in text) is approved
+    assert ("The plan is not approved: its status line reads" not in text) is approved
 
 
 @pytest.mark.adversarial
@@ -990,6 +995,12 @@ def test_plan_map_reads_the_approval_as_the_phase_gate_does(
         ("`—`", True),
         ("*not yet*", True),
         ("Open", True),
+        ("(open)", True),
+        ("Open question", True),
+        ("Not decided", True),
+        ("unknown", True),
+        ("— (asked 2026-12-01)", True),
+        ("waiting for the user", True),
         ("Use the published baseline, 2026-12-03", False),
     ],
 )
@@ -999,21 +1010,29 @@ def test_plan_map_lists_a_decision_until_it_has_a_real_answer(
     plan = OVERVIEW_PLAN.replace("| before row 3 | — |", f"| before row 3 | {answer} |")
     page = plan_map_repo(repo, plan)
     assert tool("plan_map.py", repo, "build").returncode == 0
-    assert ("Which baseline is used" in page.read_text()) is waits
+    text = page.read_text()
+    waiting = text.split('<div class="wait">', 1)[1].split("</div>", 1)[0]
+    assert ("Which baseline is used" in waiting) is waits
+    assert "Which baseline is used" in text, "an answered decision stays on the page"
 
 
 @pytest.mark.adversarial
 @pytest.mark.parametrize(
     ("name", "record", "reason"),
     [
-        ("1-loader.md", MAP_RECORD, "is not named as a step record is"),
-        ("01_loader.md", MAP_RECORD, "is not named as a step record is"),
+        ("1-loader.md", LOCKED_RECORD, "is not named as a step record is"),
+        ("01_loader.md", LOCKED_RECORD, "is not named as a step record is"),
         (
             "01-loader.md",
-            MAP_RECORD.replace("Status: approved 2026-12-01", "Status: draft"),
+            LOCKED_RECORD.replace("Status: approved 2026-12-01", "Status: draft"),
             "nobody approved its registration",
         ),
-        ("04-later.md", MAP_RECORD, "row 4, which Steps does not have"),
+        ("04-later.md", LOCKED_RECORD, "row 4, which Steps does not have"),
+        (
+            "01-loader.md",
+            LOCKED_RECORD.replace("returns 3 rows.", "returns 4 rows."),
+            "its registration differs from the one that was approved",
+        ),
     ],
 )
 def test_plan_map_refuses_a_record_whose_verdict_it_cannot_place(
@@ -1031,7 +1050,7 @@ def test_plan_map_refuses_two_records_for_one_row(repo: Path) -> None:
     page = plan_map_repo(repo)
     (repo / "docs" / "plan" / "steps").mkdir()
     for name in ("01-loader.md", "001-loader.md"):
-        (repo / "docs" / "plan" / "steps" / name).write_text(MAP_RECORD)
+        (repo / "docs" / "plan" / "steps" / name).write_text(LOCKED_RECORD)
     built = tool("plan_map.py", repo, "build")
     assert built.returncode == 1 and "Row 1 has two step records" in built.stderr
     assert not page.exists()
@@ -1045,8 +1064,10 @@ def test_plan_map_lists_records_and_proposed_steps_that_wait_on_the_user(repo: P
     )
     page = plan_map_repo(repo, plan.replace("| before row 3 | — |", "| before row 3 | B1 |"))
     (repo / "docs" / "plan" / "steps").mkdir()
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(MAP_RECORD)
-    draft = MAP_RECORD.split("## Result")[0].replace("Status: approved 2026-12-01", "Status: draft")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(LOCKED_RECORD)
+    draft = LOCKED_RECORD.split("## Result")[0].replace(
+        "Status: approved 2026-12-01", "Status: draft"
+    )
     draft += "## Result\n\n## Analysis\n\n## Consequence for the plan\n\n## Amendments\n"
     (repo / "docs" / "plan" / "steps" / "02-scorer.md").write_text(
         draft.replace("Step 1", "Step 2")
@@ -1070,6 +1091,8 @@ def test_plan_map_shows_each_row_s_budget_and_expected_outcome(repo: Path) -> No
         "| unit | none | open | — | 1, 2 |", "| unit | 2 CPU-hours | open | — | 1, 2 |"
     )
     page = plan_map_repo(repo, plan + registration)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(LOCKED_RECORD)
     assert tool("plan_map.py", repo, "build").returncode == 0
     data = re.search(r'<script id="data"[^>]*>(.*?)</script>', page.read_text(), re.S)
     assert data, "the page holds no panel data"
@@ -1077,7 +1100,14 @@ def test_plan_map_shows_each_row_s_budget_and_expected_outcome(repo: Path) -> No
     row3 = dict(panels["row-3"]["sections"])
     assert row3["Expected outcome"] == "The method ranks A above B in 9 of 10 cases."
     assert row3["Budget"] == "2 CPU-hours"
-    assert "/register-step writes it" in dict(panels["row-2"]["sections"])["Expected outcome"]
+    assert row3["Registration"].startswith("Under `### Row 3`")
+    row2 = dict(panels["row-2"]["sections"])
+    assert "/register-step writes it" in row2["Expected outcome"]
+    assert row2["Registration"].startswith("None yet")
+    row1 = dict(panels["row-1"]["sections"])
+    locked_in = "(as locked in `docs/plan/steps/01-loader.md`)"
+    assert row1["Expected outcome"] == f"The loader returns 3 rows. {locked_in}"
+    assert row1["Registration"].startswith("In `docs/plan/steps/01-loader.md`")
 
 
 @pytest.mark.adversarial
@@ -1092,6 +1122,40 @@ def test_plan_map_escapes_the_plan_and_keeps_its_placeholders_inert(repo: Path) 
     assert "<b>bold</b>" not in text and "<i>ranks</i>" not in text
     assert text.count("<script") == 2 and text.count("<svg") == 1
     assert text.count('<div class="wait">') == 1
+
+
+def test_plan_map_keeps_a_dropped_row_dropped_whatever_its_verdict(repo: Path) -> None:
+    plan = OVERVIEW_PLAN.replace("| none | closed | — | — |", "| none | dropped | — | — |")
+    page = plan_map_repo(repo, plan)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert node_state(page.read_text(), 1) == "dropped"
+
+
+def test_plan_map_reads_proposed_steps_written_as_prose_or_struck_through(repo: Path) -> None:
+    prose = OVERVIEW_PLAN.replace(
+        "## Open decisions", "## Proposed steps\n\nNone at present.\n\n## Open decisions"
+    )
+    page = plan_map_repo(repo, prose)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "proposed change" not in page.read_text()
+    decided = OVERVIEW_PLAN.replace(
+        "## Open decisions",
+        "## Proposed steps\n\n| Proposed | By | Reason |\n| --- | --- | --- |\n"
+        "| ~~Add row 4~~ (accepted 2026-12-01) | agent | x |\n\n## Open decisions",
+    )
+    page = plan_map_repo(repo, decided)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "proposed change" not in page.read_text()
+
+
+def test_plan_map_names_a_row_listed_twice_without_calling_it_missing(repo: Path) -> None:
+    plan_map_repo(repo, OVERVIEW_PLAN.replace("| 3 |\n", "| 3, 3 |\n", 1))
+    checked = tool("plan_map.py", repo, "check")
+    assert checked.returncode == 1 and "lists row 3 twice" in checked.stderr
+    assert "row 3 is in no part" not in checked.stderr
 
 
 def test_plan_map_refuses_a_goal_it_cannot_find(repo: Path) -> None:

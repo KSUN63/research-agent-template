@@ -51,8 +51,9 @@ OUT = Path("docs/notebook/plan.html")
 PAGE = Path(__file__).resolve().with_name("plan_map_page.html")
 STATUSES = ("open", "in progress", "closed", "dropped")
 OPEN_ANSWER = re.compile(
-    r"^(?:[-—\u2013?]*|open|unanswered|undecided|not-verified|(?:tbd|tbc|todo|pending|awaiting|"
-    r"not yet|to be decided|to be confirmed)\b.*)$"
+    r"^(?:[-—\u2013?]*|unanswered|unknown|n/a|not-verified|(?:open|undecided|not decided|tbd|"
+    r"tbc|todo|pending|awaiting|waiting|ask|none yet|no answer|not yet|to be decided|"
+    r"to be confirmed|[-—\u2013]+ *\()\b.*)$"
 )
 TEMPLATE_PART = "A broken commit fails CI, and one unit runs from input to ledger row"
 WIDEST_RANGE = 500
@@ -150,17 +151,22 @@ def _row_numbers(cell: str) -> list[int] | None:
 
 def _is_open(answer: str) -> bool:
     """Return whether an Answer cell still waits for the user: empty, a dash or a placeholder."""
-    return bool(OPEN_ANSWER.match(answer.strip().strip("`*_~ .").lower()))
+    return bool(OPEN_ANSWER.match(answer.strip().strip("`*_~ .()[]").lower()))
 
 
-def _first_paragraph(text: str, heading: str) -> str:
-    """Return the first paragraph under ``#### <heading>`` in *text*, or ``""``."""
+def _part_text(text: str, heading: str) -> str:
+    """Return the whole text under ``#### <heading>`` in *text*, on one line, or ``""``."""
     found = re.search(
         rf"^#### {re.escape(heading)}[ \t]*\n(.*?)(?=^#{{2,4}} |\Z)",
         text,
-        flags=re.MULTILINE | re.DOTALL,
+        flags=re.MULTILINE | re.DOTALL | re.IGNORECASE,
     )
-    return _plain(found.group(1)) if found else ""
+    return _joined(found.group(1)) if found else ""
+
+
+def _joined(text: str) -> str:
+    """Remove HTML comments and join every line of *text* into one."""
+    return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).split())
 
 
 def _plain(text: str) -> str:
@@ -181,6 +187,7 @@ class Row:
     blocked_by: list[int]
     budget: str
     expected: str
+    registered: bool
     record: StepRecord | None = None
     part: str = ""
 
@@ -227,6 +234,12 @@ class Decision:
     text: str
     blocks: str
     needed_by: str
+    answer: str
+
+    @property
+    def open(self) -> bool:
+        """Return whether the answer is empty, a dash or a placeholder."""
+        return _is_open(self.answer)
 
 
 class PlanOverview:
@@ -343,6 +356,7 @@ class PlanOverview:
                 blocked_by=numbers,
                 budget=cells[budget] if budget >= 0 else "",
                 expected=self._expected(number),
+                registered=bool(re.search(rf"^### Row {number}\b", self.text, re.MULTILINE)),
             )
         if not rows and table.header:
             self.problems.append(f"{PLAN} '## Steps' holds no row.")
@@ -362,7 +376,7 @@ class PlanOverview:
             self.text,
             flags=re.MULTILINE | re.DOTALL,
         )
-        return _first_paragraph(found.group(0), "Expected outcome") if found else ""
+        return _part_text(found.group(0), "Expected outcome") if found else ""
 
     def _parts(self) -> list[Part]:
         table = self._table("Overview", required=True)
@@ -380,7 +394,8 @@ class PlanOverview:
             if not name or numbers is None:
                 self.problems.append(
                     f"{where}: the Overview row '{name or '?'}' needs a part name and a list of "
-                    f"row numbers such as '1, 3-5'; it has '{listed}'."
+                    f"row numbers such as '1, 3-5', a range of at most {WIDEST_RANGE} rows; "
+                    f"it has '{listed}'."
                 )
                 continue
             if any(name == part.name for part in parts):
@@ -390,7 +405,7 @@ class PlanOverview:
             for number in sorted(set(numbers)):
                 if numbers.count(number) > 1:
                     self.problems.append(f"{where}: the part '{name}' lists row {number} twice.")
-                elif number not in self.rows:
+                if number not in self.rows:
                     self.problems.append(
                         f"{where}: the part '{name}' names row {number}, which Steps does not have."
                     )
@@ -420,16 +435,15 @@ class PlanOverview:
         at = {name: table.column(name, self.problems) for name in names}
         if -1 in at.values():
             return []
-        return [
-            Decision(cells[at["decision"]], cells[at["blocks"]], cells[at["needed by"]])
-            for _, cells in table.rows
-            if _is_open(cells[at["answer"]])
-        ]
+        return [Decision(*(cells[at[name]] for name in names)) for _, cells in table.rows]
 
     def _proposed(self) -> list[str]:
         """Return the first cell of each row under Proposed steps, which the user decides."""
-        table = self._table("Proposed steps", required=False)
-        return [cells[0] for _, cells in table.rows if any(cells)] if table else []
+        found = _section(self.text, "Proposed steps")
+        if found is None or not re.search(r"^\s*\|", found[0], flags=re.MULTILINE):
+            return []
+        table = Table.read("Proposed steps", found[0], found[1], self.problems)
+        return [c[0] for _, c in table.rows if c and c[0] and not c[0].startswith("~~")]
 
     def _attach_records(self) -> None:
         try:
@@ -445,6 +459,11 @@ class PlanOverview:
                     "verdict belongs to."
                 )
                 continue
+            if record.approved and record.field("Registered") != record.registration_hash():
+                self.problems.append(
+                    f"docs/plan/steps/{record.name}: its registration differs from the one that "
+                    "was approved, so the map cannot tell which expectation its verdict answers."
+                )
             if record.verdict and not record.approved:
                 self.problems.append(
                     f"docs/plan/steps/{record.name} states a verdict, and nobody approved its "
@@ -620,6 +639,10 @@ class MindMap:
                 ["Statement", plan.goal],
                 ["How the plan tests it", plan.goal_test or "not-verified"],
                 ["Parts", [f"{p.name}: {p.settles}" for p in plan.parts]],
+                [
+                    "Decisions taken",
+                    [f"{d.text}: {d.answer}" for d in plan.decisions if not d.open],
+                ],
                 ["Approved by", plan.approved_by],
             ],
             "source": "CLAUDE.md",
@@ -640,13 +663,34 @@ class MindMap:
             "source": str(PLAN),
         }
 
+    def _registration(self, row: Row) -> str:
+        """Return where the row's registration is and who locked it, stating only what holds."""
+        record = row.record
+        if record is not None and record.approved:
+            return (
+                f"In `docs/plan/steps/{record.name}`, with the investigation, the assumptions "
+                "and the discretion; it was approved, so it is locked."
+            )
+        if row.registered:
+            return (
+                f"Under `### Row {row.number}` in `{PLAN}`, with the investigation, the "
+                "assumptions and the discretion; the plan's approval locks it."
+            )
+        if record is not None:
+            return f"Drafted in `docs/plan/steps/{record.name}`, and not yet approved."
+        return "None yet; /register-step writes one, and a person approves it, when work starts."
+
     def _row_panel(self, row: Row) -> dict[str, Any]:
         rows = self.overview.rows
         record = row.record
-        expected = row.expected or (
-            "Not stated in the plan; /register-step writes it, and a person approves it, "
-            "when the work starts."
-        )
+        locked = _joined(record.part("Expected outcome")) if record is not None else ""
+        if record is not None and locked:
+            expected = f"{locked} (as locked in `docs/plan/steps/{record.name}`)"
+        else:
+            expected = row.expected or (
+                "Not stated yet; /register-step writes it, and a person approves it, when the "
+                "work starts."
+            )
         sections: list[list[Any]] = [
             ["Part", row.part],
             ["Done when", row.done_when],
@@ -654,11 +698,7 @@ class MindMap:
             ["Budget", row.budget or "not stated"],
             ["Tier", row.tier],
             ["Blocked by", [f"Row {n} ({rows[n].status}): {rows[n].step}" for n in row.blocked_by]],
-            [
-                "In the plan",
-                f"The investigation, the assumptions and the discretion of row {row.number} "
-                f"are in `{PLAN}` under Registrations, and the plan's approval locks them.",
-            ],
+            ["Registration", self._registration(row)],
         ]
         if record is not None:
             verdict = f", verdict {record.verdict}" if record.verdict else ""
@@ -717,10 +757,12 @@ class MindMapPage:
         plan = self.map.overview
         counts = ", ".join(f"{n} {status}" for status, n in plan.counts().items() if n)
         state = (
-            f"approved by {plan.approved_by}" if plan.approved else f"{plan.status}, not approved"
+            f"The plan is approved by {plan.approved_by}."
+            if plan.approved
+            else f"The plan is not approved: its status line reads '{plan.status}'."
         )
         return (
-            f"The plan is {state}. It has {len(plan.rows)} rows in {len(plan.parts)} parts "
+            f"{state} It has {len(plan.rows)} rows in {len(plan.parts)} parts "
             f"({counts}), and every row is on the map."
         )
 
@@ -730,6 +772,7 @@ class MindMapPage:
             f'<li>{html.escape(d.text)} <span class="muted">(blocks: {html.escape(d.blocks)}; '
             f"needed by: {html.escape(d.needed_by)})</span></li>"
             for d in plan.decisions
+            if d.open
         ]
         items[:0] = [f"<li>{_code(item)}</li>" for item in plan.waiting_records()]
         if plan.proposed:
