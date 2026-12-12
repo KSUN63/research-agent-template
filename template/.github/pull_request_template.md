@@ -28,6 +28,6 @@
 - [ ] `contracts/capabilities.json` was regenerated when a contract changed.
 - [ ] Review record: `docs/reviews/…` (standard and load-bearing tiers).
 - [ ] Attempt entries: `memory/attempts.jsonl` ids … (failed attempts included).
-- [ ] Step record: approved before the work, registration unchanged, analysis accepted.
+- [ ] Step record: locked before the work (by the approved plan row, or by a person's approval), registration unchanged, analysis written; accepted, or `confirmed` and awaiting acceptance.
 - [ ] No frozen value changed, or the decision log has the entry.
 - [ ] No data file, run output or unrelated formatting.

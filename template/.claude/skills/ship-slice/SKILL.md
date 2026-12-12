@@ -36,8 +36,10 @@ git diff --stat
 3. **Gap analysis** (4.5) — `/gap-analysis`.
 4. **Attempt entry** (6.1) — `/record-attempt`, for the step and for each approach that was
    abandoned inside it.
-5. **Step record** (5.8) — `/reevaluate`, and the acceptance by the user.
-   `python3 tools/step_record.py status` reports the record of this step as `closed`.
+5. **Step record** (5.8) — `/reevaluate`. `python3 tools/step_record.py status` reports the
+   record of this step as `awaiting acceptance` or `closed`. A `confirmed` record is
+   committed before the user accepts it; a `contradicted` or `undecided` one waits for the
+   acceptance first.
 6. **Commit on its own branch**, staging only the files of this step, by explicit path. The
    step record is one of them:
    ```bash

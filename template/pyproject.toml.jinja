@@ -73,3 +73,19 @@ forbidden_modules = [
     "{{ package_name }}.endpoints",
     "{{ package_name }}.provenance",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Provenance depends on nothing in this package"
+type = "forbidden"
+source_modules = ["{{ package_name }}.provenance"]
+forbidden_modules = [
+    "{{ package_name }}.contracts",
+    "{{ package_name }}.ledger",
+    "{{ package_name }}.endpoints",
+]
+
+[[tool.importlinter.contracts]]
+name = "An endpoint does not depend on the ledger"
+type = "forbidden"
+source_modules = ["{{ package_name }}.endpoints"]
+forbidden_modules = ["{{ package_name }}.ledger"]

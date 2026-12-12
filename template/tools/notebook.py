@@ -294,10 +294,24 @@ class ResearchMap:
         return [*(self.steps[n] for n in sorted(self.steps)), *self.attempts, self.goal]
 
     def missing(self) -> list[tuple[str, str]]:
-        """Return each cited path that does not exist, with the node that cites it."""
+        """Return each cited path that does not exist, with the node that cites it.
+
+        An attempt entry is never edited, so a wrong path is corrected by a later entry whose
+        ``supersedes`` names it (6.2). The page still shows the earlier entry; this check
+        reads the correction instead.
+        """
+        nodes = self.nodes()
+        superseded = {
+            target
+            for node in nodes
+            if node.kind == "attempt"
+            for target in node.after
+            if target.startswith("attempt-")
+        }
         return [
             (node.id, item["path"])
-            for node in self.nodes()
+            for node in nodes
+            if node.id not in superseded
             for item in node.evidence
             if "path" in item and not item["exists"]
         ]

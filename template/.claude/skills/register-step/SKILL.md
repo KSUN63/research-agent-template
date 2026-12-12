@@ -1,6 +1,6 @@
 ---
 name: register-step
-description: Before the work of a step starts, write its step record - the investigation, the assumptions, the expected outcome, and what each possible outcome will mean for the plan - and stop for the user's approval. Use at the start of every standard and load-bearing step, before any code, any run and any job submission, and whenever the user asks what a step is expected to show.
+description: Before the work of a step starts, write its step record - the investigation, the assumptions, the expected outcome, and what each possible outcome will mean for the plan - and stop for the user's approval. Use for a standard or load-bearing step whose plan row states no registration, before any code, any run and any job submission; a row that states one is locked by the approval of the plan and starts with `step_record.py new <row> <name> --from-plan` instead. Also use when the user asks what a step is expected to show.
 argument-hint: "[plan row]"
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 ---

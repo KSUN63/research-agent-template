@@ -821,6 +821,25 @@ def test_notebook_map_shows_records_and_attempts_and_flags_a_missing_citation(
     assert tool("notebook.py", repo, "check").returncode == 0
 
 
+@pytest.mark.adversarial
+def test_notebook_check_reads_the_correction_and_not_the_entry_it_supersedes(
+    repo: Path,
+) -> None:
+    """An attempt entry is never edited, so a corrected path lives in a new entry (6.2)."""
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    (repo / "runs").mkdir()
+    (repo / "runs" / "kept.log").write_text("1 row\n")
+    wrong = {"id": "a1", "step": "1", "goal": "g", "evidence": ["runs/moved.log"]}
+    fixed = {"id": "a2", "step": "1", "goal": "g", "evidence": ["runs/kept.log"]}
+    log = repo / "memory" / "attempts.jsonl"
+    log.write_text(json.dumps(wrong) + "\n")
+    assert tool("notebook.py", repo, "check").returncode == 1
+    log.write_text(json.dumps(wrong) + "\n" + json.dumps({**fixed, "supersedes": "a1"}) + "\n")
+    assert tool("notebook.py", repo, "check").returncode == 0
+    log.write_text(json.dumps(wrong) + "\n" + json.dumps(fixed) + "\n")
+    assert tool("notebook.py", repo, "check").returncode == 1  # no supersedes, no excuse
+
+
 # -- tools/report.py: the report that a run hands to the user (sequencing.md 5.11) --------
 
 

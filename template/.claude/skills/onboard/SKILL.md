@@ -160,8 +160,9 @@ parts**; for an existing folder, `docs/plan/adoption.md` is written and confirme
 file.
 
 Before the session ends, commit what was agreed on the current branch, by explicit path:
-`docs/plan/README.md`, `docs/plan/adoption.md` when it exists, `docs/plan/queue.md`,
-`memory/feedback.jsonl`, and `CLAUDE.md` when the goal changed, with the subject
+`docs/plan/README.md`, `docs/plan/adoption.md` when it exists, `docs/plan/prior-work.md`,
+`docs/plan/queue.md`, `memory/feedback.jsonl`, `pyproject.toml` when `/adopt` listed the
+code folders, and `CLAUDE.md` and `README.md` when the goal changed, with the subject
 `docs(plan): goal and parts agreed at setup`. `.local/` stays untracked. A later session, in
 this checkout or in another worktree, starts from that commit and not from this
 conversation. Push only when the repository's own rules allow it. When the session stops

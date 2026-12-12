@@ -59,7 +59,8 @@ A step is closed when, in this order:
 3. its gap analysis (4.5) is written, including what was specified, implemented, tested and
    run, and the difference between them;
 4. its step record holds the result, the analysis and the consequence for the plan, and a
-   person accepted it (5.8);
+   person accepted it, except that a `confirmed` record may be committed first and accepted
+   with the others at the end of the run (5.8);
 5. it is committed on its own branch — **only the files this step created or changed, by
    explicit path, never `git add -A`, and never anyone else's uncommitted work** — as one
    pull request per step (3.4);

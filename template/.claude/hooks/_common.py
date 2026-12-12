@@ -271,14 +271,38 @@ def placeholders_in(text: str) -> int:
     return count
 
 
+def environment_failures(root: Path) -> list[str]:
+    """Return the failures of ``tools/environment.py check``, or none when the tool is absent.
+
+    The check lives in the tool, so that the hooks and the user's own command agree.
+    """
+    tools = root / "tools"
+    if not (tools / "environment.py").is_file():
+        return []
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import environment
+
+    failures, _notes = environment.check(root, compute=False)
+    return list(failures)
+
+
 def phase(root: Path) -> tuple[str, list[str]]:
     """Return the phase of the project and what is still open before the next phase.
 
     The phases are ``setup``, ``planning`` and ``implementation``. The phase is read from
     two files, so that a new session reaches the same answer as the session before it.
+    Setup ends when ``.local/environment.json`` passes ``tools/environment.py check``
+    (5.0), not when the file merely exists.
     """
     if not (root / ".local" / "environment.json").is_file():
         return "setup", [".local/environment.json is absent (/onboard writes it)"]
+    failures = environment_failures(root)
+    if failures:
+        return "setup", [
+            f".local/environment.json fails `python3 tools/environment.py check` "
+            f"({len(failures)} problem(s); first: {failures[0]})"
+        ]
     plan = root / "docs" / "plan" / "PLAN.md"
     if not plan.is_file():
         return "planning", ["docs/plan/PLAN.md is absent (/plan-project writes it)"]

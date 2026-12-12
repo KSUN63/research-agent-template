@@ -9,7 +9,7 @@ A contract in this field states each of the following, or states `not-verified`:
 
 | Item | Write | Never write |
 | --- | --- | --- |
-| A structure input | `<series>/<stage>/<series>__<ID>.sdf, heavy atoms and explicit hydrogens, one conformer, V2000` | "a structure", "a ligand" |
+| A structure input | The path pattern, for example `runs/<run>/<ID>.sdf`; the format and version, for example SDF V2000; whether hydrogens are explicit; how many conformers per file | "a structure", "a ligand" |
 | A protein input | `PDB or mmCIF, which chains, which model, whether waters, ligands and alternate locations are kept` | "a receptor" |
 | A molecule as text | `SMILES, isomeric, which toolkit and version produced it` | "SMILES" |
 | Units | `kcal/mol`, `kJ/mol`, `Å`, `nm`, `K`, `e` | A number with no unit |

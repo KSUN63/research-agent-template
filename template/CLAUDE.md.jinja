@@ -113,7 +113,8 @@ comment, a docstring, formatting — needs lint only.
 ### What is enforced, and where (3.6)
 
 Skills are invoked by the model, which is probabilistic. A rule whose failure is silent and
-expensive has a check. CI is the authority; the other layers report a failure sooner.
+expensive has a check. CI is the authority for the checks that it runs; the Claude Code
+hooks (the gates and the review record) run only in a Claude Code session.
 
 | Layer | Check | Effect |
 | --- | --- | --- |
@@ -126,8 +127,8 @@ expensive has a check. CI is the authority; the other layers report a failure so
 | Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files in the code folders have no review record that holds the hash of that state. |
 | Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Shows the user the command when a record waits for a person. |
 | Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
-| pre-commit | `.pre-commit-config.yaml` | Lint, format, large files and data files, frozen diff, attempts record, feedback record, step records, task queue, contract registry. |
-| CI | `.github/workflows/ci.yml` | All of the above, types, import boundaries, the lock file, and the CI-safe tests. |
+| pre-commit | `.pre-commit-config.yaml` | Lint, format, large files and data files, frozen diff, attempts record, feedback record, step records, run report, task queue, contract registry. |
+| CI | `.github/workflows/ci.yml` | The pre-commit checks (the frozen diff on a pull request only), types, import boundaries, the lock file, and the CI-safe tests. |
 
 Not enforced, and therefore dependent on the author and the reviewer: that an attempt entry
 exists and is true, that a review record reflects a real review, that the submitted job
