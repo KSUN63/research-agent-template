@@ -1071,9 +1071,9 @@ def test_plan_map_shows_each_row_s_budget_and_expected_outcome(repo: Path) -> No
     )
     page = plan_map_repo(repo, plan + registration)
     assert tool("plan_map.py", repo, "build").returncode == 0
-    panels = json.loads(
-        re.search(r'<script id="data"[^>]*>(.*?)</script>', page.read_text(), re.S)[1]
-    )
+    data = re.search(r'<script id="data"[^>]*>(.*?)</script>', page.read_text(), re.S)
+    assert data, "the page holds no panel data"
+    panels = json.loads(data[1])
     row3 = dict(panels["row-3"]["sections"])
     assert row3["Expected outcome"] == "The method ranks A above B in 9 of 10 cases."
     assert row3["Budget"] == "2 CPU-hours"
