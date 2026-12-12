@@ -13,10 +13,10 @@ It does NOT apply to:
 
 ## 1. Plain and Precise
 
-The readers of this project are scientists, such as computational chemists, medicinal
-chemists and biologists. They know the terminology of their field, such as "conformer",
-"force field" and "free energy", and they may not be native English speakers. Assume general English at CEFR B2, and field
-English far above B2.
+The readers of this project are scientists, such as computational, medicinal and synthetic
+chemists, materials scientists, physicists and biologists. They know the terminology of
+their field, such as "conformer", "force field" and "free energy", and they may not be
+native English speakers. Assume general English at CEFR B2, and field English far above B2.
 
 Write **plain** English, and never trade precision for readability. Keep professional
 terminology **exactly as it is**, even when it is long and formal. Replace an informal

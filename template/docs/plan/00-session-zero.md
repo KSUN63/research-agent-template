@@ -43,7 +43,8 @@ and its parts are agreed, and skips any that the folder or an earlier answer set
 ## Group D — conventions and access
 
 - [ ] Which literature tools can the project use: a search service such as Valyu, a
-      command-line tool such as `paperclip`, a connector such as PubMed? The scouts use them
+      command-line tool such as `paperclip`, a connector to arXiv, ChemRxiv, Crossref,
+      OpenAlex or PubMed? The scouts use them
       before web search.
 
 - [ ] Environment manager; is there an existing environment to extend?

@@ -9,7 +9,7 @@ Usage
 -----
 ``python tools/memory.py record --goal ... --outcome failed ...``
     Append one entry. Refuses an entry that breaks a rule in ``check_entry``.
-``python tools/memory.py search docking timeout --outcome failed``
+``python tools/memory.py search sampler timeout --outcome failed``
     List prior attempts that match the terms, most relevant first.
 ``python tools/memory.py validate --base origin/main``
     Check every entry, and check that no line present at the base was changed or removed.

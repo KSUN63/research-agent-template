@@ -51,9 +51,9 @@ files skipped.
 ## Commands
 
 ```bash
-python3 notebook.py skeleton ~/Documents/rat-trials/existing-folder 4 entries/existing-folder
-python3 notebook.py refresh ~/Documents/rat-trials/existing-folder entries/existing-folder
-python3 notebook.py check ~/Documents/rat-trials/existing-folder entries/existing-folder
+python3 notebook.py skeleton <trials folder>/existing-folder 4 entries/existing-folder
+python3 notebook.py refresh <trials folder>/existing-folder entries/existing-folder
+python3 notebook.py check <trials folder>/existing-folder entries/existing-folder
 uvx --with markdown python render.py out/notebook.html new-project=entries/new-project existing-folder=entries/existing-folder
 ```
 

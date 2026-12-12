@@ -59,7 +59,9 @@ and is not in git. The agent never asks for a password or a token.
 
 The agent reads the end goal, the code that exists and the earlier attempts, asks what is
 still open, and writes `docs/plan/PLAN.md`: ordered steps, each with a done-condition, the
-tests it needs and the resource it uses. Read the plan. When you agree, change its header to
+tests it needs and the resource it uses. The `plan-critic` agent, which did not write the
+plan, reviews its steps before you see it. Read the plan and the critic's comments. When you
+agree, change its header to
 `Status: approved`. Until then the agent cannot edit `src/`.
 
 ### 3. Implementation sessions — `/work`

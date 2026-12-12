@@ -14,8 +14,8 @@ produced are in `diagnostics/notebook-examples/`.
 | Agent memory | None. Each session started in a new folder, so Claude Code's per-folder memory was empty. The user's global `~/.claude/CLAUDE.md` was renamed to `CLAUDE.md.trial-off` for the whole trial, so only the project's own files shaped the agents. The only user-level skill, `read-pptx`, is unrelated. |
 | Sessions | Seven Claude Code sessions in the desktop app: setup, planning and implementation for each project, plus the port itself. Each received the user's words only, for example `/onboard`, and the instruction to ask questions as plain text. |
 | The user's role | A Claude session (the one that wrote this report) answered every question and ran every `approve` and `accept` command, in place of the user. The approvals, the decisions and the cap on review rounds therefore came from an agent. |
-| New project | `~/Documents/rat-trials/new-project`, machine-learning domain. End goal: standardized logistic regression on the breast-cancer data set reaches a 5-fold cross-validated ROC AUC at least 0.01 higher than on raw features. |
-| Existing folder | `~/Documents/rat-trials/existing-folder`, a flat Arrhenius-fit analysis with its own README, CLAUDE.md, `.gitignore`, two commits and an unfinished script, written for the trial. Its data are synthetic (21 rate constants, 5 % log-normal noise, generated on 2026-11-30). End goal: the nonlinear fit of k(T) gives an activation energy within 1 kJ/mol of the linear fit of ln k on 1/T. |
+| New project | `<trials folder>/new-project`, machine-learning domain. End goal: standardized logistic regression on the breast-cancer data set reaches a 5-fold cross-validated ROC AUC at least 0.01 higher than on raw features. |
+| Existing folder | `<trials folder>/existing-folder`, a flat Arrhenius-fit analysis with its own README, CLAUDE.md, `.gitignore`, two commits and an unfinished script, written for the trial. Its data are synthetic (21 rate constants, 5 % log-normal noise, generated on 2026-11-30). End goal: the nonlinear fit of k(T) gives an activation energy within 1 kJ/mol of the linear fit of ln k on 1/T. |
 
 ## Results
 

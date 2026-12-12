@@ -6,3 +6,6 @@ __pycache__/
 .mypy_cache/
 .venv/
 .DS_Store
+
+# Files for this machine only: the private term list of the generality check.
+.local/

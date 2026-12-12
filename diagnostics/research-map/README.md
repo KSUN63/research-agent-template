@@ -1,7 +1,7 @@
 # diagnostics/research-map
 
 The research map of `template/tools/notebook.py`, built on the three trial projects of
-`~/Documents/rat-trials` before it was merged into the template, on 2026-12-11.
+`<trials folder>` before it was merged into the template, on 2026-12-11.
 
 | File | Content |
 | --- | --- |

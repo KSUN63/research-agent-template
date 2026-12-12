@@ -7,7 +7,7 @@ bytes it was computed from although the bytes are not in the repository.
 
 Usage
 -----
-``python tools/data_manifest.py add data/raw/x.cif --source "RCSB PDB, 2026-11-28"``
+``python tools/data_manifest.py add data/raw/x.csv --source "<repository or URL>, 2026-11-28"``
     Add or update one entry.
 ``python tools/data_manifest.py verify``
     Compare every listed file with the disk, and report files that the manifest omits.
