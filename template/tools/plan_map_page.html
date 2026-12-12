@@ -20,6 +20,7 @@ nav{font-size:14px;margin-bottom:8px}.goal{margin:0;font-size:17px}.sum{color:va
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin-top:10px}
 .legend span:before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;
 margin-right:5px;vertical-align:-1px;background:var(--c)}
+.legend .await:before{background:var(--card);outline:2px dashed var(--fg);outline-offset:-2px}
 main{display:flex;gap:16px;padding:8px 16px 24px;max-width:1600px;margin:0 auto}
 .map{flex:1;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 aside{width:360px;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--card);
@@ -31,6 +32,7 @@ padding:14px 16px;max-height:80vh;overflow:auto}
 .part rect{fill:var(--part)}.part text{font-weight:600}.part .sub{font-weight:400}
 .s-confirmed rect,.s-closed rect{fill:var(--ok)}.s-contradicted rect{fill:var(--bad)}
 .s-undecided rect{fill:var(--mid)}.s-inprogress rect{fill:var(--work)}
+.s-awaiting rect{fill:var(--card);stroke:var(--fg);stroke-width:2;stroke-dasharray:6 3}
 .s-dropped rect{fill:var(--open);stroke-dasharray:4 3}.s-dropped text{text-decoration:line-through}
 .goal rect{fill:var(--goal)}.goal text{fill:var(--goalfg)}.goal tspan:first-child{font-weight:700}
 .edge{fill:none;stroke:var(--line);stroke-width:1.6}
@@ -44,7 +46,8 @@ footer{max-width:1600px;margin:0 auto;padding:0 16px 24px;color:var(--muted);fon
 <h1>The plan at a glance</h1><p class="goal"><strong>End goal.</strong> @@GOAL@@</p>
 <p class="sum">@@SUMMARY@@ Click a node to see its gist.</p>
 <div class="wait"><h2>Waiting on you</h2>@@WAITING@@</div>
-<div class="legend"><span style="--c:var(--ok)">closed or confirmed</span>
+<div class="legend"><span style="--c:var(--ok)">closed, or a result you accepted</span>
+<span class="await">a result waiting for you</span>
 <span style="--c:var(--bad)">contradicted</span><span style="--c:var(--mid)">undecided</span>
 <span style="--c:var(--work)">in progress</span><span style="--c:var(--open)">open</span></div></header>
 <main><div class="map">@@SVG@@</div><aside id="panel"><p>Select a node.</p></aside></main>

@@ -8,13 +8,19 @@ the ``Steps`` table, the ``Open decisions`` table and the status line. A row's c
 from its step record when there is one. Clicking a node shows its gist, and a comment on the
 published page reaches the next session (``/notebook``). The page is never edited by hand.
 
-Once the user reads this map instead of the plan, the map is what they approve. A map that
-leaves out a row, or shows it as more advanced than the plan says, is worse than no map.
-So the tool writes no page, and deletes an earlier one, when any row cannot be shown as the
-plan states it: a table line that is not a well-formed row, a row number that is not a whole
-number or appears twice, a status that is not one of the four, a ``Blocked by`` cell that
-names a row the plan does not have, a row that is in no part or in two, a part that names a
-row the plan does not have, and a row with more than one step record.
+The user reads this map before approving the plan, often instead of reading the plan. A map
+that leaves out a row, or shows it as more advanced than the plan says, is worse than no map.
+So the tool writes no page, and deletes an earlier one, when the tool itself fails and when
+any row cannot be shown as the plan states it: a table line that is not a well-formed row, a
+row number that is not a whole number or appears twice, a status that is not one of the
+four, a ``Blocked by`` cell that names a row the plan does not have, a row that is in no
+part or in two, a part that names a row the plan does not have, a row with more than one
+step record, a step record whose file name states no row, and a verdict in a record whose
+registration nobody approved.
+
+The plan is approved only as ``tools/step_record.py`` reads it, and a verdict colours a row
+only after a person has accepted its record; until then the row is marked as waiting, and
+"Waiting on you" lists it.
 
 Standard library only. The page is one self-contained HTML file with no external script.
 
@@ -38,13 +44,19 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from step_record import StepRecord, StepRecords
+from step_record import StepRecord, StepRecords, plan_approved
 
 PLAN = Path("docs/plan/PLAN.md")
 OUT = Path("docs/notebook/plan.html")
 PAGE = Path(__file__).resolve().with_name("plan_map_page.html")
 STATUSES = ("open", "in progress", "closed", "dropped")
-NO_ANSWER = ("", "—", "-", "not-verified", "`not-verified`")
+OPEN_ANSWER = re.compile(
+    r"^(?:[-—\u2013?]*|open|unanswered|undecided|not-verified|(?:tbd|tbc|todo|pending|awaiting|"
+    r"not yet|to be decided|to be confirmed)\b.*)$"
+)
+TEMPLATE_PART = "A broken commit fails CI, and one unit runs from input to ledger row"
+WIDEST_RANGE = 500
+PLACEHOLDER = re.compile(r"@@(GOAL|SUMMARY|WAITING|SVG|DATA)@@")
 CELL_BREAK = re.compile(r"(?<!\\)\|")
 EN_DASH = chr(0x2013)
 ROW_LIST = re.compile(rf"^(\d+)(?:\s*[-{EN_DASH}]\s*(\d+))?$")
@@ -130,10 +142,25 @@ def _row_numbers(cell: str) -> list[int] | None:
         if not found:
             return None
         start, end = int(found.group(1)), int(found.group(2) or found.group(1))
-        if end < start:
+        if end < start or end - start > WIDEST_RANGE:
             return None
         numbers.extend(range(start, end + 1))
     return numbers
+
+
+def _is_open(answer: str) -> bool:
+    """Return whether an Answer cell still waits for the user: empty, a dash or a placeholder."""
+    return bool(OPEN_ANSWER.match(answer.strip().strip("`*_~ .").lower()))
+
+
+def _first_paragraph(text: str, heading: str) -> str:
+    """Return the first paragraph under ``#### <heading>`` in *text*, or ``""``."""
+    found = re.search(
+        rf"^#### {re.escape(heading)}[ \t]*\n(.*?)(?=^#{{2,4}} |\Z)",
+        text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    return _plain(found.group(1)) if found else ""
 
 
 def _plain(text: str) -> str:
@@ -152,22 +179,35 @@ class Row:
     tier: str
     status: str
     blocked_by: list[int]
-    registered: bool
+    budget: str
+    expected: str
     record: StepRecord | None = None
     part: str = ""
 
     @property
     def state(self) -> str:
-        """Return the class that colours the node: the record's verdict, else the status."""
-        if self.record is not None and self.record.verdict:
+        """Return the class that colours the node.
+
+        A dropped row stays dropped. A verdict colours the row only once a person has
+        accepted its record, and a result that waits for acceptance has a colour of its own,
+        so the map never shows as settled a result that the user has not read.
+        """
+        if self.status == "dropped" or self.record is None:
+            return self.status
+        if self.record.state == "closed" and self.record.verdict:
             return self.record.verdict
+        if self.record.state == "awaiting acceptance":
+            return "awaiting"
         return self.status
 
     @property
     def label(self) -> str:
         """Return the status line under the step, which never claims more than the plan."""
-        verdict = self.record.verdict if self.record is not None else ""
-        return f"row {self.number} · {self.status}" + (f" · {verdict}" if verdict else "")
+        label = f"row {self.number} · {self.status}"
+        if self.record is None or not self.record.verdict:
+            return label
+        waiting = ", to accept" if self.record.state == "awaiting acceptance" else ""
+        return f"{label} · {self.record.verdict}{waiting}"
 
 
 @dataclass
@@ -203,10 +243,18 @@ class PlanOverview:
         self.goal = self._goal()
         self.goal_test = _plain((_section(self.text, "End goal and its test") or ("", 0))[0])
         self.status, self.approved_by = self._status()
+        self.approved = plan_approved(root)
         self.rows = self._rows()
         self.parts = self._parts()
         self.decisions = self._decisions()
+        self.proposed = self._proposed()
         self._attach_records()
+        if self.problems and TEMPLATE_PART in self.text:
+            self.problems.append(
+                f"{PLAN} '## Overview' still holds the template's example part. An update of "
+                "the template adds it to a plan written before the Overview existed; a planning "
+                "session (/plan-project) replaces it with the parts that the user confirmed."
+            )
 
     def _read(self, path: Path) -> str:
         if not path.is_file():
@@ -216,7 +264,7 @@ class PlanOverview:
 
     def _goal(self) -> str:
         path = self.root / "CLAUDE.md"
-        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
         after = text.split("## The end goal", 1)[1] if "## The end goal" in text else ""
         lines = after.split("\n## ", 1)[0].splitlines()
         goal = " ".join(" ".join(ln.lstrip(">").split()) for ln in lines if ln.startswith(">"))
@@ -254,11 +302,12 @@ class PlanOverview:
         at = {name: table.column(name, self.problems) for name in names}
         if -1 in at.values():
             return {}
+        budget = table.column("resource", [])
         rows: dict[int, Row] = {}
         for line, cells in table.rows:
             cell = {name: cells[index] for name, index in at.items()}
             where = f"{PLAN} line {line}"
-            if not cell["#"].isdigit():
+            if not re.fullmatch(r"[0-9]+", cell["#"]):
                 self.problems.append(
                     f"{where}: the row number '{cell['#']}' is not a whole number, so the row "
                     "cannot be placed on the map."
@@ -292,7 +341,8 @@ class PlanOverview:
                 tier=cell["tier"],
                 status=status,
                 blocked_by=numbers,
-                registered=bool(re.search(rf"^### Row {number}\b", self.text, re.MULTILINE)),
+                budget=cells[budget] if budget >= 0 else "",
+                expected=self._expected(number),
             )
         if not rows and table.header:
             self.problems.append(f"{PLAN} '## Steps' holds no row.")
@@ -304,6 +354,15 @@ class PlanOverview:
                         "does not have."
                     )
         return rows
+
+    def _expected(self, number: int) -> str:
+        """Return the expected outcome of the row's registration, or ``""`` when it has none."""
+        found = re.search(
+            rf"^### Row {number}\b.*?(?=^### |^## |\Z)",
+            self.text,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        return _first_paragraph(found.group(0), "Expected outcome") if found else ""
 
     def _parts(self) -> list[Part]:
         table = self._table("Overview", required=True)
@@ -328,8 +387,10 @@ class PlanOverview:
                 self.problems.append(f"{where}: the part '{name}' appears twice in Overview.")
                 continue
             part = Part(len(parts) + 1, name, settles)
-            for number in numbers:
-                if number not in self.rows:
+            for number in sorted(set(numbers)):
+                if numbers.count(number) > 1:
+                    self.problems.append(f"{where}: the part '{name}' lists row {number} twice.")
+                elif number not in self.rows:
                     self.problems.append(
                         f"{where}: the part '{name}' names row {number}, which Steps does not have."
                     )
@@ -346,7 +407,8 @@ class PlanOverview:
         for number in sorted(set(self.rows) - set(owner)):
             self.problems.append(
                 f"{PLAN}: row {number} is in no part of the Overview, so the map would leave it "
-                "out. Add it to the part that it serves."
+                "out. A planning session places it in the part that it serves, among the parts "
+                "that the user confirmed."
             )
         return parts
 
@@ -361,8 +423,13 @@ class PlanOverview:
         return [
             Decision(cells[at["decision"]], cells[at["blocks"]], cells[at["needed by"]])
             for _, cells in table.rows
-            if cells[at["answer"]].strip() in NO_ANSWER
+            if _is_open(cells[at["answer"]])
         ]
+
+    def _proposed(self) -> list[str]:
+        """Return the first cell of each row under Proposed steps, which the user decides."""
+        table = self._table("Proposed steps", required=False)
+        return [cells[0] for _, cells in table.rows if any(cells)] if table else []
 
     def _attach_records(self) -> None:
         try:
@@ -372,7 +439,17 @@ class PlanOverview:
             return
         for record in records:
             if record.number < 0:
+                self.problems.append(
+                    f"docs/plan/steps/{record.name} is not named as a step record is "
+                    "(`<two digits>-<lowercase-name>.md`), so the map cannot tell which row its "
+                    "verdict belongs to."
+                )
                 continue
+            if record.verdict and not record.approved:
+                self.problems.append(
+                    f"docs/plan/steps/{record.name} states a verdict, and nobody approved its "
+                    "registration, so there is no expectation for the verdict to be read against."
+                )
             row = self.rows.get(record.number)
             if row is None:
                 if self.rows:
@@ -387,6 +464,31 @@ class PlanOverview:
                 )
             else:
                 row.record = record
+
+    def waiting_records(self) -> list[str]:
+        """Return a sentence for each step record that waits on a person, in row order."""
+        items = []
+        for number in sorted(self.rows):
+            record = self.rows[number].record
+            if record is None or self.rows[number].status == "dropped":
+                continue
+            path = f"`docs/plan/steps/{record.name}`"
+            if record.state == "draft":
+                items.append(
+                    f"Row {number}: approve its registration in {path}, with "
+                    f"`python3 tools/step_record.py approve {number}`."
+                )
+            elif record.state == "awaiting acceptance" and record.verdict == "confirmed":
+                items.append(
+                    f"Row {number}: its result confirmed the expectation. Read {path}, then "
+                    f"accept it with `python3 tools/step_record.py accept {number}`."
+                )
+            elif record.state == "awaiting acceptance":
+                items.append(
+                    f"Row {number}: its verdict is {record.verdict}, so the next step waits "
+                    f"until you have read {path}."
+                )
+        return items
 
     def counts(self) -> dict[str, int]:
         """Return the number of rows in each status, in the order of ``STATUSES``."""
@@ -541,17 +643,22 @@ class MindMap:
     def _row_panel(self, row: Row) -> dict[str, Any]:
         rows = self.overview.rows
         record = row.record
-        registration = (
-            "Stated in the plan under Registrations; the plan's approval locks it."
-            if row.registered
-            else "Not stated in the plan; /register-step writes it when the work starts."
+        expected = row.expected or (
+            "Not stated in the plan; /register-step writes it, and a person approves it, "
+            "when the work starts."
         )
         sections: list[list[Any]] = [
             ["Part", row.part],
             ["Done when", row.done_when],
+            ["Expected outcome", expected],
+            ["Budget", row.budget or "not stated"],
             ["Tier", row.tier],
             ["Blocked by", [f"Row {n} ({rows[n].status}): {rows[n].step}" for n in row.blocked_by]],
-            ["Registration", registration],
+            [
+                "In the plan",
+                f"The investigation, the assumptions and the discretion of row {row.number} "
+                f"are in `{PLAN}` under Registrations, and the plan's approval locks them.",
+            ],
         ]
         if record is not None:
             verdict = f", verdict {record.verdict}" if record.verdict else ""
@@ -564,6 +671,11 @@ class MindMap:
             "sections": sections,
             "source": str(PLAN),
         }
+
+
+def _code(text: str) -> str:
+    """Escape *text* for HTML and show each span between backquotes as code."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
 
 
 class MindMapPage:
@@ -604,8 +716,9 @@ class MindMapPage:
     def _summary(self) -> str:
         plan = self.map.overview
         counts = ", ".join(f"{n} {status}" for status, n in plan.counts().items() if n)
-        approved = "approved" in plan.status.lower()
-        state = f"approved by {plan.approved_by}" if approved else f"{plan.status}, not approved"
+        state = (
+            f"approved by {plan.approved_by}" if plan.approved else f"{plan.status}, not approved"
+        )
         return (
             f"The plan is {state}. It has {len(plan.rows)} rows in {len(plan.parts)} parts "
             f"({counts}), and every row is on the map."
@@ -618,7 +731,14 @@ class MindMapPage:
             f"needed by: {html.escape(d.needed_by)})</span></li>"
             for d in plan.decisions
         ]
-        if "approved" not in plan.status.lower():
+        items[:0] = [f"<li>{_code(item)}</li>" for item in plan.waiting_records()]
+        if plan.proposed:
+            items.append(
+                f"<li>{len(plan.proposed)} proposed change(s) to the plan wait under "
+                "<code>Proposed steps</code> in <code>docs/plan/PLAN.md</code>; a planning "
+                "session takes them up with you.</li>"
+            )
+        if not plan.approved:
             items.insert(
                 0,
                 "<li>Approve the plan: change its <code>Status</code> line in "
@@ -632,20 +752,20 @@ class MindMapPage:
     def render(self) -> str:
         """Return the page as one HTML document."""
         panels = {box.id: box.panel for box in self.map.boxes}
-        data = json.dumps(panels).replace("</", "<\\/")
+        data = json.dumps(panels).replace("<", "\\u003c")
         svg = (
             f'<svg viewBox="0 0 {self.map.width} {self.map.height}" width="{self.map.width}" '
             f'height="{self.map.height}" role="img" aria-label="Mind map of the plan">'
             f"{self._edges()}{''.join(self._node(b) for b in self.map.boxes)}</svg>"
         )
-        return (
-            PAGE.read_text(encoding="utf-8")
-            .replace("@@GOAL@@", html.escape(self.map.overview.goal))
-            .replace("@@SUMMARY@@", html.escape(self._summary()))
-            .replace("@@WAITING@@", self._waiting())
-            .replace("@@SVG@@", svg)
-            .replace("@@DATA@@", data)
-        )
+        values = {
+            "GOAL": html.escape(self.map.overview.goal),
+            "SUMMARY": html.escape(self._summary()),
+            "WAITING": self._waiting(),
+            "SVG": svg,
+            "DATA": data,
+        }
+        return PLACEHOLDER.sub(lambda m: values[m.group(1)], PAGE.read_text(encoding="utf-8"))
 
 
 def main() -> int:
@@ -660,8 +780,14 @@ def main() -> int:
     out = shown if shown.is_absolute() else args.root / shown
     try:
         mind_map = MindMap(PlanOverview(args.root))
-    except PlanMapError as exc:
-        for line in str(exc).splitlines():
+        page = MindMapPage(mind_map).render() if args.command == "build" else ""
+    except Exception as exc:
+        reasons = (
+            str(exc).splitlines()
+            if isinstance(exc, PlanMapError)
+            else [f"The tool failed on this plan ({type(exc).__name__}: {exc})."]
+        )
+        for line in reasons:
             print(f"FAIL {line}", file=sys.stderr)
         if args.command == "build" and out.is_file():
             out.unlink()
@@ -674,7 +800,7 @@ def main() -> int:
         print(f"The plan map can show all {rows} rows in {parts} parts.")
         return 0
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(MindMapPage(mind_map).render(), encoding="utf-8")
+    out.write_text(page, encoding="utf-8")
     print(f"Wrote {shown} with {rows} rows in {parts} parts; every row is on the map.")
     return 0
 

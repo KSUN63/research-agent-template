@@ -48,8 +48,12 @@ an open decision.
 
 ## 4. Write `docs/plan/PLAN.md`
 
-- **Start with the Overview.** The user reads the plan through its mind map first, and
-  approves what the map shows. Under `## Overview`, write one row per part of the goal that
+- **Start with the Overview.** The user reads the plan through its mind map first, often
+  instead of the file, so the map must not leave anything out. Each row's panel shows its
+  done-condition, budget and the expected outcome of its registration, and the approval
+  covers the whole file. When you present the map, say that the investigation, assumptions
+  and discretion of each registration are in the file and are locked by the same approval.
+  Under `## Overview`, write one row per part of the goal that
   the user confirmed: the part's name as the user knows it, what it settles in one sentence,
   and the rows that serve it, such as `3, 5-7`. Every row of **Steps** is in exactly one
   part; a row that serves no part is not needed by the goal and goes to the task queue.
