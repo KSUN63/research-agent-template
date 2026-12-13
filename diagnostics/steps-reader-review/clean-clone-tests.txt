@@ -1,0 +1,7 @@
+Clean clone of fix/steps-reader-review at 9431dd9 (round three):
+uvx --with copier --with pytest pytest tests/test_generate.py tests/test_generality.py -q
+
+25 passed in 226.11s (0:03:46)
+(13 tests in tests/test_generate.py and 12 in tests/test_generality.py)
+
+Earlier run, at bd36d05 (round two): 25 passed in 218.37s.

@@ -1,0 +1,692 @@
+#!/usr/bin/env python3
+"""The Steps table of the global plan, and the step record of each row, read in one way.
+
+Three tools show the rows of ``docs/plan/PLAN.md``: ``tools/plan_map.py`` (the plan page),
+``tools/notebook.py`` (the research map) and ``tools/report.py`` (the report of a run). All
+three import this module, so that one plan cannot show a row on one page and leave it out of
+another, or colour it differently on two pages.
+
+The reader never stops at the first defect. It keeps, in plain words, every reason why a
+line of the table cannot be read as a row and why a step record cannot be placed on a row,
+and it sorts them in two. The plan page refuses on any reason, and the research map lists
+every reason at the top of the page and draws no node for the row or record that it
+concerns. The report refuses only on the reasons that change what it states: the number of
+rows, the status of a row, or which record belongs to which row. It runs in pre-commit and
+in CI, so a refusal over a cell that changes no word of the report would block every commit.
+
+A table line inside an HTML comment or a fenced code block is not a row, because Markdown
+does not show it as one.
+
+Standard library only, because the tools run under the system ``python3``.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from step_record import StepRecord
+
+PLAN = Path("docs/plan/PLAN.md")
+STATUSES = ("open", "in progress", "closed", "dropped")
+COLUMNS = ("#", "step", "done when", "tier", "status", "blocked by")
+NO_BLOCKER = ("", "—", "-", "none")
+WIDEST_RANGE = 500
+CELL_BREAK = re.compile(r"(?<!\\)\|")
+EN_DASH = chr(0x2013)
+ROW_LIST = re.compile(rf"^(\d+)(?:\s*[-{EN_DASH}]\s*(\d+))?$")
+SEPARATOR = re.compile(r"\|?[\s:|-]*-[\s:|-]*\|?")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+BARE_ROW = re.compile(r"^\s*[0-9]+\s*\|.*\|")
+ROW_LIKE = re.compile(r"^[\s>]*\|?\s*[0-9]+\s*(?<!\\)\|")
+
+
+class Visible:
+    """The text of a plan as Markdown shows it, with comments and fenced code blanked.
+
+    Fences follow CommonMark: an opening fence is three or more backticks or tildes, the info
+    string of a backtick fence holds no backtick, and a closing fence uses the same character
+    and is at least as long. A ``<!--`` inside a code span is text. Each line keeps its
+    place, so a line number still points at the same line of the file.
+
+    A fence, or a comment that opens a line, that is never closed is named in ``problems``
+    and hides nothing, because the tools must never read less of the file than it holds
+    without saying so. A ``<!--`` inside a line that is never closed is text, as in
+    CommonMark, and is not named.
+    """
+
+    def __init__(self, text: str) -> None:
+        self.problems: list[str] = []
+        literal: set[tuple[int, int]] = set()
+        while True:
+            result = self._blank(text, literal)
+            if isinstance(result, str):
+                self.text = result
+                return
+            line, column, kind = result
+            literal.add((line, column))
+            if kind == "fence":
+                self.problems.append(
+                    f"{PLAN} line {line + 1} opens a code fence that is never closed, so "
+                    "Markdown shows the rest of the file as code. Close it or remove it."
+                )
+            elif not text.split("\n")[line][:column].strip():
+                self.problems.append(
+                    f"{PLAN} line {line + 1} opens an HTML comment that is never closed, so "
+                    "Markdown hides the rest of the file. Close it with '-->' or remove it."
+                )
+
+    def _blank(self, text: str, literal: set[tuple[int, int]]) -> str | tuple[int, int, str]:
+        """Return the blanked text, or where an unclosed fence or comment opens."""
+        lines: list[str] = []
+        fence: tuple[str, int, int] | None = None
+        comment: tuple[int, int] | None = None
+        for index, line in enumerate(text.split("\n")):
+            if fence is not None:
+                lines.append("")
+                closing = rf" {{0,3}}{re.escape(fence[0])}{{{fence[1]},}}[ \t]*"
+                if re.fullmatch(closing, line):
+                    fence = None
+                continue
+            opener = FENCE.match(line)
+            if comment is None and opener and (index, 0) not in literal:
+                marks, info = opener.group(1), opener.group(2)
+                if marks[0] == "~" or "`" not in info:
+                    fence = (marks[0], len(marks), index)
+                    lines.append("")
+                    continue
+            kept, comment = self._comments(line, index, comment, literal)
+            lines.append(kept)
+        if fence is not None:
+            return fence[2], 0, "fence"
+        if comment is not None:
+            return comment[0], comment[1], "comment"
+        return "\n".join(lines)
+
+    @staticmethod
+    def _comments(
+        line: str, index: int, comment: tuple[int, int] | None, literal: set[tuple[int, int]]
+    ) -> tuple[str, tuple[int, int] | None]:
+        """Return *line* without its comments, and the comment that is still open after it."""
+        position = 0
+        if comment is not None:
+            end = line.find("-->")
+            if end < 0:
+                return "", comment
+            position = end + 3
+        kept: list[str] = []
+        while position < len(line):
+            if line[position] == "`":
+                run = len(line[position:]) - len(line[position:].lstrip("`"))
+                closing = re.compile(rf"(?<!`)`{{{run}}}(?!`)").search(line, position + run)
+                stop = closing.end() if closing else position + run
+                kept.append(line[position:stop])
+                position = stop
+            elif line.startswith("<!--", position) and (index, position) not in literal:
+                end = line.find("-->", position + 4)
+                if end < 0:
+                    return "".join(kept), (index, position)
+                position = end + 3
+            else:
+                kept.append(line[position])
+                position += 1
+        return "".join(kept), None
+
+
+def steps_header(names: list[str]) -> bool:
+    """Return whether a table header is that of a table of steps.
+
+    It is when ``#`` comes first and the header has the columns that make a step: a status,
+    a done-condition and the rows that block it. A numbered list of risks or decisions with a
+    status is not one.
+    """
+    plain = [name.strip("`* ").lower() for name in names]
+    wanted = ("status", "done when", "blocked by")
+    return (
+        bool(plain) and plain[0] == "#" and all(any(n.startswith(w) for n in plain) for w in wanted)
+    )
+
+
+def cells(line: str) -> list[str]:
+    """Split a table line into its cells; an escaped ``\\|`` stays inside its cell."""
+    inner = line.strip()
+    inner = inner[1:] if inner.startswith("|") else inner
+    inner = inner[:-1] if inner.endswith("|") and not inner.endswith("\\|") else inner
+    return [cell.strip().replace("\\|", "|") for cell in CELL_BREAK.split(inner)]
+
+
+def section(text: str, title: str) -> tuple[str, int] | None:
+    """Return the body of the first ``## <title>`` and the line number where it starts."""
+    found = re.search(rf"^## {re.escape(title)}[ \t]*$", text, flags=re.MULTILINE)
+    if not found:
+        return None
+    rest = text[found.end() :]
+    following = re.search(r"^## ", rest, flags=re.MULTILINE)
+    body = rest[: following.start()] if following else rest
+    return body, text[: found.end()].count("\n") + 1
+
+
+def row_numbers(cell: str) -> list[int] | None:
+    """Return the rows that a cell such as ``1, 3-5`` names, or ``None`` when it cannot."""
+    numbers: list[int] = []
+    for token in (t.strip() for t in cell.split(",")):
+        found = ROW_LIST.match(token)
+        if not found:
+            return None
+        start, end = int(found.group(1)), int(found.group(2) or found.group(1))
+        if end < start or end - start > WIDEST_RANGE:
+            return None
+        numbers.extend(range(start, end + 1))
+    return numbers
+
+
+def joined(text: str) -> str:
+    """Remove HTML comments and join every line of *text* into one."""
+    return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).split())
+
+
+def part_text(text: str, heading: str) -> str:
+    """Return the whole text under ``#### <heading>`` in *text*, on one line, or ``""``."""
+    found = re.search(
+        rf"^#### {re.escape(heading)}[ \t]*\n(.*?)(?=^#{{2,4}} |\Z)",
+        text,
+        flags=re.MULTILINE | re.DOTALL | re.IGNORECASE,
+    )
+    return joined(found.group(1)) if found else ""
+
+
+@dataclass
+class Table:
+    """One Markdown table of a plan section, read by the names of its columns."""
+
+    section: str
+    header: list[str]
+    rows: list[tuple[int, list[str]]]
+    skipped: dict[int, str] = field(default_factory=dict)
+
+    @classmethod
+    def read(cls, section: str, body: str, first_line: int, problems: list[str]) -> Table:
+        """Return the table of *body*, adding to *problems* each line that is not a row.
+
+        Every line of the section that starts with ``|``, after any indentation, belongs to
+        the table, whatever the blank lines, the prose or the subheadings between them, so no
+        row is dropped silently. The header and separator lines of a second table in the
+        section are not rows either, so they are named rather than read as steps.
+        """
+        lines = [
+            (first_line + offset, line.strip())
+            for offset, line in enumerate(body.splitlines())
+            if line.strip().startswith("|")
+        ]
+        if len(lines) < 2 or not re.fullmatch(r"\|?[\s:|-]+\|?", lines[1][1]):
+            problems.append(f"{PLAN} '## {section}' holds no table with a header row.")
+            return cls(section, [], [])
+        header = [cell.lower() for cell in cells(lines[0][1])]
+        rows = []
+        skipped: dict[int, str] = {}
+        for number, line in lines[2:]:
+            found = cells(line)
+            if len(found) != len(header):
+                skipped[number] = (
+                    f"{PLAN} line {number}: a row of '{section}' has {len(found)} cells and "
+                    f"its header has {len(header)}, so its cells cannot be matched to the columns."
+                )
+                problems.append(skipped[number])
+                continue
+            rows.append((number, found))
+        return cls(section, header, rows, skipped)
+
+    def column(self, name: str, problems: list[str]) -> int:
+        """Return the index of the column whose header starts with *name*, or -1."""
+        for index, title in enumerate(self.header):
+            if title.strip("`*") == name or title.startswith(name):
+                return index
+        if self.header:
+            problems.append(f"{PLAN} '## {self.section}' has no column '{name}'.")
+        return -1
+
+
+@dataclass
+class StepRow:
+    """One row of the Steps table, with its step record when it has one."""
+
+    number: int
+    line: int
+    step: str
+    done_when: str
+    tier: str
+    status: str
+    blocked_by: list[int] = field(default_factory=list)
+    budget: str = ""
+    expected: str = ""
+    registered: bool = False
+    record: StepRecord | None = None
+
+    @property
+    def state(self) -> str:
+        """Return the class that colours the row on both pages.
+
+        A dropped row stays dropped. A verdict colours the row only once a person has
+        accepted its record, and a result that waits for acceptance has a colour of its own,
+        so no page shows as settled a result that the user has not read.
+
+        A row that the plan marks closed while its record is still in work is shown in work,
+        because the plan cannot close a step whose record has not been closed.
+        """
+        if self.status == "dropped" or self.record is None:
+            return self.status
+        if self.record.state == "closed" and self.record.verdict:
+            return self.record.verdict
+        if self.record.state == "awaiting acceptance":
+            return "awaiting"
+        if self.status == "closed" and self.record.state != "closed":
+            return "in progress"
+        return self.status
+
+    @property
+    def label(self) -> str:
+        """Return the status line of the row: the plan's status, then what its record states.
+
+        A verdict that no person has accepted says so, so the label never claims more than
+        the record does.
+        """
+        label = f"row {self.number} · {self.status}"
+        record = self.record
+        if record is None:
+            return label
+        if record.state == "closed":
+            return f"{label} · {record.verdict or 'record closed'}"
+        if record.verdict:
+            waiting = "to accept" if record.state == "awaiting acceptance" else "not yet accepted"
+            return f"{label} · {record.verdict}, {waiting}"
+        return f"{label} · record {record.state}"
+
+
+class StepsTable:
+    """The rows of the Steps table of one plan, and every reason why a line is not a row.
+
+    The table is read in two views. ``rows`` holds the rows that the two pages show: every
+    table line of the section, as the plan page has always read it, and none when a column
+    that the pages need is missing. ``counted`` holds the rows that the report counts: the
+    lines of the Steps table itself, without any other table that the section holds, read
+    whenever the ``#`` and ``Status`` columns exist.
+
+    ``problems`` holds every reason, for the pages. ``report_problems`` holds the reasons
+    that change the number of rows, the status of a row, or which record belongs to which
+    row, for the report. ``faulty`` holds the rows that a reason concerns, which the research
+    map does not draw, and ``unreadable`` the row numbers of lines that cannot be read.
+    """
+
+    def __init__(self, text: str, required: bool = True) -> None:
+        """Read the Steps table of the plan *text*.
+
+        With *required*, a plan that has text and no ``## Steps`` section is a problem. The
+        report passes ``False``, because it states an absent table in its own text.
+        """
+        visible = Visible(text)
+        self.raw = text
+        self.text = visible.text
+        self.problems: list[str] = []
+        self.report_problems: list[str] = []
+        self.named_lines: set[int] = set()
+        self.header: list[str] = []
+        self.rows: dict[int, StepRow] = {}
+        self.counted: dict[int, StepRow] = {}
+        self.faulty: set[int] = set()
+        self.unreadable: set[int] = set()
+        for problem in visible.problems:
+            self._note(problem)
+        headings = list(re.finditer(r"^## Steps[ \t]*$", self.text, flags=re.MULTILINE))
+        self.found = bool(headings)
+        self._later_sections(headings[1:])
+        if required and text and not self.found:
+            self._note(
+                f"{PLAN} has no '## Steps' section, so no row can be shown. "
+                "/plan-project writes it.",
+                report=False,
+            )
+        self._tables_elsewhere()
+        self._read()
+        self._uncounted_rows()
+
+    @classmethod
+    def load(cls, root: Path, required: bool = True) -> StepsTable:
+        """Return the Steps table of the plan in *root*; a plan that does not exist has none."""
+        path = root / PLAN
+        text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+        return cls(text, required)
+
+    @property
+    def planned(self) -> int:
+        """Return how many rows the plan holds: every row number that any view found."""
+        return len(set(self.rows) | set(self.counted) | self.unreadable)
+
+    def _note(
+        self, text: str, page: bool = True, report: bool = True, line: int | None = None
+    ) -> None:
+        if page:
+            self.problems.append(text)
+        if report:
+            self.report_problems.append(text)
+            if line is not None:
+                self.named_lines.add(line)
+
+    def _later_sections(self, headings: list[re.Match[str]]) -> None:
+        """Name a second ``## Steps`` section when it holds rows that no tool would read."""
+        holding = 0
+        for heading in headings:
+            rest = self.text[heading.end() :]
+            following = re.search(r"^## ", rest, flags=re.MULTILINE)
+            body = rest[: following.start()] if following else rest
+            if re.search(r"^\s*\|\s*(#|\d+)\s*\|", body, flags=re.MULTILINE):
+                holding += 1
+        if holding:
+            self._note(
+                f"{PLAN} has {holding + 1} '## Steps' sections that hold rows. Each tool reads "
+                "only the first, so the rows of the others would be left out; join them into "
+                "one table."
+            )
+
+    def _tables_elsewhere(self) -> None:
+        """Name each table of steps that stands under a heading other than ``## Steps``."""
+        lines = self.text.split("\n")
+        heading = ""
+        for index, line in enumerate(lines[:-1]):
+            found = re.match(r"^## (.+?)[ \t]*$", line)
+            if found:
+                heading = found.group(1)
+                continue
+            following = lines[index + 1].strip()
+            if heading == "Steps" or not line.strip().startswith("|"):
+                continue
+            header = following.startswith("|") and SEPARATOR.fullmatch(following)
+            if header and steps_header(cells(line)):
+                where = f"under '## {heading}'" if heading else "before any '## ' heading"
+                self._note(
+                    f"{PLAN} line {index + 1} holds a table of steps {where}, outside "
+                    "'## Steps', so no tool reads its rows. Move them into the Steps table."
+                )
+
+    def _read(self) -> None:
+        found = section(self.text, "Steps")
+        if found is None:
+            return
+        body, first = found
+        pipe = [
+            (first + offset, line.strip())
+            for offset, line in enumerate(body.splitlines())
+            if line.strip().startswith("|")
+        ]
+        messages: list[str] = []
+        table = Table.read("Steps", body, first, messages)
+        kinds = self._kinds(pipe) if table.header else {}
+        for message in messages:
+            line = next((n for n, text in table.skipped.items() if text == message), None)
+            own = bool(pipe) if line is None else kinds.get(line) == "own"
+            self._note(message, report=own, line=line)
+        if not table.header:
+            return
+        self.header = table.header
+        for number, text in pipe:
+            first_cell = cells(text)[0]
+            own = number in table.skipped and kinds.get(number) == "own"
+            if own and re.fullmatch(r"[0-9]+", first_cell):
+                self.unreadable.add(int(first_cell))
+        self._bare_rows(body, first, pipe[0][0])
+        at: dict[str, int] = {}
+        for name in COLUMNS:
+            missing: list[str] = []
+            at[name] = table.column(name, missing)
+            for message in missing:
+                self._note(message, report=name in ("#", "status"))
+        if at["#"] < 0 or at["status"] < 0:
+            return
+        complete = -1 not in at.values()
+        budget = table.column("resource", [])
+        for line, row_cells in table.rows:
+            cell = {name: row_cells[index] if index >= 0 else "" for name, index in at.items()}
+            row = self._row(line, cell, complete, kinds.get(line) == "own")
+            if row is not None:
+                row.budget = row_cells[budget] if budget >= 0 else ""
+        if complete and not self.rows:
+            self._note(f"{PLAN} '## Steps' holds no row.", report=False)
+        for row in self.rows.values():
+            for other in row.blocked_by:
+                if other not in self.rows:
+                    self.faulty.add(row.number)
+                    self._note(
+                        f"{PLAN}: row {row.number} is blocked by row {other}, which the plan "
+                        "does not have.",
+                        report=False,
+                    )
+
+    def _uncounted_rows(self) -> None:
+        """Name each line of Steps that looks like a row and that the report does not count.
+
+        The section is found in the text as Markdown shows it, and its lines are then read
+        as the file holds them, without blanking comments or code. So a row hidden by a
+        comment, a fence or a quote, or written outside the table, is named and refused by
+        the report, never left out in silence. Lines of another table inside the section,
+        such as a numbered list of notes, are not rows of Steps.
+        """
+        found = section(self.text, "Steps")
+        if found is None:
+            return
+        body, first = found
+        raw = self.raw.split("\n")[first - 1 : first - 1 + len(body.split("\n"))]
+        counted = {row.line for row in self.counted.values()}
+        header = self.header
+        foreign = False
+        for offset, line in enumerate(raw):
+            number = first + offset
+            following = raw[offset + 1].strip() if offset + 1 < len(raw) else ""
+            if line.strip().startswith("|") and SEPARATOR.fullmatch(following):
+                foreign = [name.lower() for name in cells(line)] != header
+            elif not line.strip():
+                foreign = False
+            if foreign or not ROW_LIKE.match(line):
+                continue
+            if number not in counted and number not in self.named_lines:
+                self._note(
+                    f"{PLAN} line {number} looks like a row of Steps, and the report does not "
+                    "count it, so the report would leave it out. A comment, a code fence, a "
+                    "quote or a line outside the table hides a row; make it a row of the "
+                    "table or remove it.",
+                    page=False,
+                    line=number,
+                )
+
+    def _kinds(self, pipe: list[tuple[int, str]]) -> dict[int, str]:
+        """Return, for each table line after the header, which table of the section it is in.
+
+        ``own`` is a line of the Steps table, also after a repeated header; ``head`` is the
+        header or separator line of a later table; ``foreign`` is a line of a table with
+        other columns, such as a note or a registration that stands inside the section. A
+        table ends where its lines stop, as in Markdown, so a row after a blank line or a
+        heading belongs to the Steps table again.
+        """
+        header = [name.lower() for name in cells(pipe[0][1])]
+        kinds: dict[int, str] = {}
+        kind = "own"
+        index = 2
+        while index < len(pipe):
+            number, line = pipe[index]
+            if number != pipe[index - 1][0] + 1:
+                kind = "own"
+            following = pipe[index + 1][1] if index + 1 < len(pipe) else ""
+            if not SEPARATOR.fullmatch(following):
+                kinds[number] = kind
+                index += 1
+                continue
+            names = [name.lower() for name in cells(line)]
+            kind = "own" if names == header else "foreign"
+            if kind == "foreign" and steps_header(names):
+                self._note(
+                    f"{PLAN} line {number}: a second table of steps starts inside '## Steps' "
+                    "with other columns, so its rows are not counted with the first. Join the "
+                    "two tables.",
+                    page=False,
+                )
+            kinds[number] = kinds[pipe[index + 1][0]] = "head"
+            index += 2
+        return kinds
+
+    def _bare_rows(self, body: str, first: int, header_line: int) -> None:
+        """Name each line after the header that is a row without its leading ``|``."""
+        for offset, line in enumerate(body.splitlines()):
+            number = first + offset
+            if number > header_line and not line.strip().startswith("|") and BARE_ROW.match(line):
+                self.unreadable.add(int(line.split("|", 1)[0]))
+                self._note(
+                    f"{PLAN} line {number} looks like a row of Steps without its leading '|', "
+                    "so no tool reads it as a row. Start the line with '|'.",
+                    line=number,
+                )
+
+    def _row(self, line: int, cell: dict[str, str], complete: bool, own: bool) -> StepRow | None:
+        """Return the row of one table line and file it in each view it belongs to.
+
+        The pages see it when every column is present, as the plan page has always read the
+        table; the report sees it when it is a line of the Steps table itself. A reason that
+        concerns only the pages, such as a ``Blocked by`` cell, never reaches the report.
+        """
+        where = f"{PLAN} line {line}"
+        if not re.fullmatch(r"[0-9]+", cell["#"]):
+            self._note(
+                f"{where}: the row number '{cell['#']}' is not a whole number, so the row "
+                "cannot be placed.",
+                page=complete,
+                report=own,
+                line=line,
+            )
+            return None
+        number = int(cell["#"])
+        page_twice = complete and number in self.rows
+        report_twice = own and number in self.counted
+        if page_twice or report_twice:
+            self.faulty.add(number)
+            self._note(
+                f"{where}: row {number} appears more than once in Steps.",
+                page=page_twice,
+                report=report_twice,
+                line=line,
+            )
+        page, report = complete and not page_twice, own and not report_twice
+        if not page and not report:
+            return None
+        status = cell["status"].strip("`* ").lower()
+        if status not in STATUSES:
+            self.faulty.add(number)
+            self._note(
+                f"{where}: row {number} has the status '{cell['status']}', which is not one "
+                f"of {', '.join(STATUSES)}, so its progress cannot be shown truthfully.",
+                page=page,
+                report=report,
+            )
+        numbers = self._blockers(where, number, cell, page)
+        registration = re.search(
+            rf"^### Row {number}\b.*?(?=^### |^## |\Z)", self.text, flags=re.MULTILINE | re.DOTALL
+        )
+        row = StepRow(
+            number=number,
+            line=line,
+            step=cell["step"],
+            done_when=cell["done when"],
+            tier=cell["tier"],
+            status=status,
+            blocked_by=numbers,
+            expected=part_text(registration.group(0), "Expected outcome") if registration else "",
+            registered=registration is not None,
+        )
+        if page:
+            self.rows[number] = row
+        if report:
+            self.counted[number] = row
+        return row
+
+    def _blockers(self, where: str, number: int, cell: dict[str, str], page: bool) -> list[int]:
+        """Return the rows that block this one; a problem in the cell concerns only the pages."""
+        if page and not cell["step"]:
+            self.faulty.add(number)
+            self._note(f"{where}: row {number} states no step.", report=False)
+        blocked = cell["blocked by"].strip("`* ")
+        numbers = [] if blocked.lower() in NO_BLOCKER else row_numbers(blocked)
+        if numbers is None:
+            if page:
+                self.faulty.add(number)
+                self._note(
+                    f"{where}: row {number} is blocked by '{cell['blocked by']}', which is not "
+                    "a list of row numbers.",
+                    report=False,
+                )
+            return []
+        return numbers
+
+    def attach(self, records: list[StepRecord]) -> list[str]:
+        """Give each row its step record, and return why each other record has no place.
+
+        A record whose verdict cannot be read against an approved expectation, and every
+        record of a row that has two, are not attached, and the row joins ``faulty``,
+        because its colour would come from a verdict that the reason calls into question.
+        Every reason except a record of a row that cannot be found also goes to
+        ``report_problems``, because it changes which result the report pairs with a row.
+        """
+        problems: list[str] = []
+
+        def note(text: str, report: bool = True) -> None:
+            problems.append(text)
+            if report:
+                self.report_problems.append(text)
+
+        seen: dict[int, StepRecord] = {}
+        for record in records:
+            path = f"docs/plan/steps/{record.name}"
+            if record.number < 0:
+                note(
+                    f"{path} is not named as a step record is "
+                    "(`<two digits>-<lowercase-name>.md`), so it cannot be paired with a row."
+                )
+                continue
+            number, sound = record.number, True
+            if record.approved and record.field("Registered") != record.registration_hash():
+                sound = False
+                note(
+                    f"{path}: its registration differs from the one that was approved, so it "
+                    "is not clear which expectation its verdict answers."
+                )
+            if record.verdict and not record.approved:
+                sound = False
+                note(
+                    f"{path} states a verdict, and nobody approved its registration, so there "
+                    "is no expectation for the verdict to be read against."
+                )
+            if number in seen:
+                sound = False
+                note(
+                    f"Row {number} has two step records, {seen[number].name} and "
+                    f"{record.name}, so it is not clear which verdict holds."
+                )
+            seen.setdefault(number, record)
+            row = self.rows.get(number)
+            if row is None:
+                if number in self.unreadable:
+                    reason = (
+                        "whose line in Steps cannot be read, so the record has no place either."
+                    )
+                elif number in self.counted:
+                    reason = (
+                        "which the pages cannot show, because '## Steps' lacks a column that "
+                        "they need."
+                    )
+                else:
+                    reason = "which Steps does not have. Mark a row dropped instead of deleting it."
+                note(f"{path} belongs to row {number}, {reason}", report=False)
+            elif sound and number not in self.faulty:
+                row.record = record
+            else:
+                row.record = None
+                self.faulty.add(number)
+        return problems

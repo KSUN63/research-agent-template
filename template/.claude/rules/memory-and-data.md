@@ -252,11 +252,16 @@ understood the hypotheses, how a job was split, how a data set was cleaned.
 - **The research map.** `python3 tools/notebook.py build` writes `docs/notebook/index.html`,
   a clickable view of the plan, the step records and the attempts (`/notebook`). It is
   generated from those files and never edited by hand; `check` lists the cited paths that do
-  not exist. Its subpage `docs/notebook/plan.html`, from `python3 tools/plan_map.py build`,
-  is the plan at a glance: the end goal, its parts and every row as a mind map. It refuses to
-  draw a plan with a row that it cannot show, because the user reads the map before approving
-  the plan. Each row's panel shows its done-condition, budget and expected outcome; the
-  approval still covers the whole of `docs/plan/PLAN.md`, the registrations included.
+  not exist, and each row or step record that the map cannot show. The map leaves such a row
+  or record out and names it at the top of the page. Its subpage `docs/notebook/plan.html`,
+  from `python3 tools/plan_map.py build`, is the plan at a glance: the end goal, its parts
+  and every row as a mind map. It refuses to draw a plan with a row that it cannot show,
+  because the user reads the map before approving the plan. Each row's panel shows its
+  done-condition, budget and expected outcome; the approval still covers the whole of
+  `docs/plan/PLAN.md`, the registrations included.
 
 That a how-to is written when one would help is **not enforced**. It depends on the agent.
-That the map agrees with the records holds because the map is built from them.
+That the map agrees with the records holds because the map is built from them. The two
+pages and `tools/report.py` read the Steps table and pair each step record with its row
+through one module, `tools/plan_steps.py`, so the pages cannot show one row in two ways. The
+report refuses only on a defect that changes what it states (`sequencing.md` 5.11).

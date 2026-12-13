@@ -110,16 +110,19 @@ two readers disagree on main as well.
 
 ### Left for later
 
-- M4, the goal panel's paragraph, and M8, a second `## Steps` section, affect all three
-  readers of the plan, which also disagree on an escaped pipe, an indented row and reordered
-  columns. One shared reader of the Steps table would end the disagreement.
+- M4, the goal panel's paragraph, is still open. M8, a second `## Steps` section, and the
+  disagreement of the three readers on an escaped pipe, an indented row and reordered columns
+  are fixed on the branch `fix/steps-reader`, which gives them one shared reader
+  (`diagnostics/steps-reader/`).
 - N3: the research map, `notebook.py`, colours a result as confirmed before it is accepted,
   skips a misnamed or short record silently, and adds a node for a record of a missing row.
   It did all of this before the plan page existed. Now that `/notebook` publishes it alone
   when the plan page is refused, and beside the plan page otherwise, the two pages of one
   Artifact can disagree. `notebook.py` should read states as `plan_map.py` now does.
+  Fixed on `fix/steps-reader` (`diagnostics/steps-reader/`).
 - The phase gate in `.claude/hooks/_common.py` reads `Status: Approved` as approved, and
   `step_record.py` does not.
-- `notebook.py`'s page data escapes `</` and not `<!--`.
+- `notebook.py`'s page data escapes `</` and not `<!--`. Fixed on `fix/steps-reader`, which
+  escapes every `<`.
 - The generality hook reads a trailing `;` after a guarded path as part of the path, and then
   refuses a command that only reads that file.

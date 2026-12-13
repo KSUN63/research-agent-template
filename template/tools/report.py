@@ -14,11 +14,11 @@ expectation as it was locked, the result, and the verdict stand next to each oth
 block per step, where a reader sees a mismatch between them in one line.
 
 .. note::
-   Four checks refuse to write the report, because under each of them it would state
-   something untrue. Everything else that is missing is written as ``not-verified`` or as a
-   count with its denominator, never left out in silence. No check here judges whether a
-   verdict is a fair reading of its result; a person does that at the acceptance, which is
-   why the three are printed next to each other.
+   Five checks refuse to write the report, because under each of them it would state
+   something untrue; ``sequencing.md`` 5.11 lists them. Everything else that is missing is
+   written as ``not-verified`` or as a count with its denominator, never left out in silence.
+   No check here judges whether a verdict is a fair reading of its result; a person does that
+   at the acceptance, which is why the three are printed next to each other.
 
 Usage
 -----
@@ -39,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import plan_steps
 import step_record
 import task_queue
 
@@ -79,47 +80,28 @@ class PlanRow:
 
 
 class Plan:
-    """The Steps table of ``docs/plan/PLAN.md``, read by the names of its columns."""
+    """The Steps table of ``docs/plan/PLAN.md``, read through ``tools/plan_steps.py``.
+
+    The report counts the rows of the Steps table itself, and it refuses only on a reason
+    that changes what it states: the number of rows, the status of a row, or which record
+    belongs to which row. A cell that only the plan page needs, such as ``Blocked by``, is
+    the plan page's concern.
+    """
 
     def __init__(self, root: Path) -> None:
-        self.path = root / PLAN
-        self.text = self.path.read_text(encoding="utf-8") if self.path.is_file() else ""
+        self.table = plan_steps.StepsTable.load(root, required=False)
+
+    @property
+    def problems(self) -> list[str]:
+        """Return every reason why the report would count or pair the rows wrongly."""
+        return self.table.report_problems
 
     def rows(self) -> list[PlanRow]:
-        """Return every row of the Steps table whose first cell is a number.
-
-        The table is read to the next heading, not to the first blank line, so a blank
-        line inside it cannot drop the rows after it from the denominator (4.5).
-        """
-        header = re.search(r"^\|\s*#\s*\|.*$", self.text, flags=re.MULTILINE)
-        if not header:
-            return []
-        names = [c.strip().lower() for c in header.group(0).strip("|").split("|")]
-
-        def cell(cells: list[str], want: str) -> str:
-            for index, name in enumerate(names):
-                if want in name and index < len(cells):
-                    return cells[index]
-            return NOT_VERIFIED
-
-        found: list[PlanRow] = []
-        for line in self.text[header.end() :].splitlines():
-            if re.match(r"#{1,6}\s", line):
-                break
-            if not line.startswith("|"):
-                continue
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if not cells or not cells[0].isdigit():
-                continue
-            found.append(
-                PlanRow(
-                    number=int(cells[0]),
-                    step=cell(cells, "step"),
-                    tier=cell(cells, "tier"),
-                    status=cell(cells, "status"),
-                )
-            )
-        return found
+        """Return every row that the report counts, in the order of the plan."""
+        return [
+            PlanRow(number=r.number, step=r.step, tier=r.tier, status=r.status)
+            for r in self.table.counted.values()
+        ]
 
 
 class RunReport:
@@ -129,18 +111,13 @@ class RunReport:
         self.root = root
         self.plan = Plan(root)
         self.records = step_record.StepRecords(root)
+        self.plan.table.attach(self.records.all())
 
     # -- what the report refuses to state ------------------------------------
 
     def problems(self) -> list[str]:
         """Return the reasons why a report written now would state something untrue."""
-        found: list[str] = []
-        numbers = [row.number for row in self.plan.rows()]
-        for number in sorted({n for n in numbers if numbers.count(n) > 1}):
-            found.append(
-                f"plan row {number} appears more than once in the Steps table of {PLAN}, so "
-                "the report cannot tell which row a record belongs to"
-            )
+        found: list[str] = list(self.plan.problems)
         for record in self.records.all():
             name = f"step {record.number:02d}"
             if record.plan_lock and not record.plan_lock_holds(self.root):
@@ -275,7 +252,9 @@ class RunReport:
             "",
         ]
 
-        if not rows:
+        if not rows and self.plan.table.found:
+            out += [f"'## Steps' in `{PLAN}` holds no row, so this run counts no rows.", ""]
+        elif not rows:
             out += [f"`{PLAN}` holds no Steps table, so this run counts no rows.", ""]
         else:
             out += [

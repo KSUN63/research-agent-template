@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="Research map: the plan, the step records and the attempts of this project, with the verdict and the evidence of each step">
+<title>Research map</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1f2328;--muted:#5b616b;--line:#c9ccd1;--card:#ffffff;
+--open:#e6e8eb;--work:#cfe3ff;--ok:#cdebd3;--bad:#f6d0cc;--mid:#fbe7b5;--goal:#1f2328;--goalfg:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8e9eb;
+--muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;
+--bad:#5a2420;--mid:#5a4515;--goal:#e8e9eb;--goalfg:#15171a}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#e8e9eb;--muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;
+--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;--bad:#5a2420;--mid:#5a4515;--goal:#e8e9eb;--goalfg:#15171a}
+nav{font-size:14px;margin-bottom:8px}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);
+font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:20px 16px 8px;max-width:1600px;margin:0 auto}h1{font-size:20px;margin:0 0 6px}
+.goal{margin:0;color:var(--fg)}.sum{color:var(--muted);margin:6px 0 0;font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin-top:10px}
+.legend span:before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;
+margin-right:5px;vertical-align:-1px;background:var(--c)}
+main{display:flex;gap:16px;padding:8px 16px 24px;max-width:1600px;margin:0 auto}
+.map{flex:1;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+aside{width:360px;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--card);
+padding:14px 16px;max-height:80vh;overflow:auto}
+@media (max-width:820px){main{flex-direction:column}aside{width:auto;max-height:none}}
+.node{cursor:pointer}.node rect{fill:var(--open);stroke:var(--line)}.node text{fill:var(--fg);font-size:12.5px}
+.node:focus rect,.node.sel rect{stroke:var(--fg);stroke-width:2}
+.s-confirmed rect,.s-worked rect,.s-closed rect{fill:var(--ok)}.s-contradicted rect,.s-failed rect{fill:var(--bad)}
+.s-undecided rect,.s-partial rect,.s-inconclusive rect{fill:var(--mid)}
+.s-inprogress rect,.s-awaitinganalysis rect,.s-awaitingacceptance rect,.s-draft rect{fill:var(--work)}
+.s-dropped rect,.s-abandoned rect{fill:var(--open);stroke-dasharray:4 3}
+.legend .await:before{border:1px dashed var(--fg)}
+.s-awaiting rect{fill:var(--card);stroke:var(--fg);stroke-width:2;stroke-dasharray:6 3}
+.problems{margin:12px 0 0;padding:10px 14px;border:1px solid var(--bad);border-radius:8px;background:var(--card)}
+.problems h2{font-size:15px;margin:0 0 4px}.problems p{margin:0 0 6px;font-size:14px}
+.problems ul{margin:0;padding-left:18px;font-size:14px}
+.goal rect{fill:var(--goal)}.goal text{fill:var(--goalfg);font-weight:600}
+.edge{fill:none;stroke:var(--line);stroke-width:1.6}.edge.thin{stroke-width:1}
+aside h2{font-size:16px;margin:0 0 4px}aside h3{font-size:13px;text-transform:uppercase;
+letter-spacing:.04em;color:var(--muted);margin:14px 0 4px}aside p,aside li{margin:0 0 6px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--open)}
+.miss{color:#b3261e}a{color:inherit}aside code{font-size:12.5px;background:var(--open);padding:0 3px;border-radius:3px}aside ul{padding-left:18px;margin:0}
+</style></head><body>
+<header><h1>Research map</h1><p class="goal"><strong>End goal.</strong> The method ranks A above B.</p>
+<p class="sum">3 planned steps: 1 with a result that you accepted and 1 with a result waiting for you to accept. 0 recorded attempts, and 2 cited paths not found. Click a node to see its conclusion and the facts behind it.</p>
+<div class="legend"><span style="--c:var(--ok)">confirmed or worked</span>
+<span style="--c:var(--bad)">contradicted or failed</span><span style="--c:var(--mid)">undecided</span>
+<span style="--c:var(--work)">in work</span><span style="--c:var(--open)">open</span>
+<span class="await" style="--c:var(--card)">result waiting for you to accept</span></div><section class="problems"><h2>What this map cannot show</h2><p>The map leaves out, or cannot read, each row or step record named below. Fix it in the plan or in the record, then build the map again.</p><ul><li>docs/plan/PLAN.md line 19: a row of &#x27;Steps&#x27; has 3 cells and its header has 9, so the map cannot tell which cell is which.</li><li>docs/plan/steps/scorer-notes.md is not named as a step record is (`&lt;two digits&gt;-&lt;lowercase-name&gt;.md`), so the map cannot tell which row its verdict belongs to.</li></ul></section></header>
+<main><div class="map"><svg viewBox="0 0 960 138" width="960" height="138" role="img" aria-label="Research map"><path class="edge" d="M228,56 C244,56 244,56 260,56"/><path class="edge" d="M228,56 C362,56 362,56 496,56"/><path class="edge" d="M464,56 C480,56 480,56 496,56"/><path class="edge" d="M700,56 C716,56 716,57 732,57"/><g class="node step s-confirmed" data-id="step-1" tabindex="0" role="button"><rect x="24" y="24" width="204" height="64" rx="8"/><text x="34" y="44"><tspan x="34" dy="0">1. The loader reads one file</tspan></text></g><g class="node step s-awaiting" data-id="step-2" tabindex="0" role="button"><rect x="260" y="24" width="204" height="64" rx="8"/><text x="270" y="44"><tspan x="270" dy="0">2. The scorer ranks two inputs</tspan></text></g><g class="node step s-open" data-id="step-3" tabindex="0" role="button"><rect x="496" y="24" width="204" height="64" rx="8"/><text x="506" y="44"><tspan x="506" dy="0">3. The method beats the</tspan><tspan x="506" dy="15">baseline</tspan></text></g><g class="node goal s-goal" data-id="goal" tabindex="0" role="button"><rect x="732" y="25" width="204" height="64" rx="8"/><text x="742" y="45"><tspan x="742" dy="0">End goal</tspan></text></g></svg></div><aside id="panel"><p>Select a node.</p></aside></main>
+<script id="data" type="application/json">{"step-1": {"id": "step-1", "kind": "step", "title": "1. The loader reads one file", "state": "confirmed", "label": "row 1 \u00b7 closed \u00b7 confirmed", "question": "The loader returns 3 rows.", "conclusion": "The expectation held: 3 of 3 rows.", "facts": ["The loader returned 3 rows; the log is `runs/one/loader.log`."], "lesson": "", "source": "docs/plan/steps/01-loader.md", "evidence": [{"path": "runs/one/loader.log", "exists": false}]}, "step-2": {"id": "step-2", "kind": "step", "title": "2. The scorer ranks two inputs", "state": "awaiting", "label": "row 2 \u00b7 open \u00b7 confirmed, to accept", "question": "The loader returns 3 rows.", "conclusion": "The expectation held: 3 of 3 rows.", "facts": ["The loader returned 3 rows; the log is `runs/one/loader.log`."], "lesson": "", "source": "docs/plan/steps/02-scorer.md", "evidence": [{"path": "runs/one/loader.log", "exists": false}]}, "step-3": {"id": "step-3", "kind": "step", "title": "3. The method beats the baseline", "state": "open", "label": "row 3 \u00b7 open", "question": "Done when: `pytest` passes", "conclusion": "", "facts": [], "lesson": "", "source": "docs/plan/PLAN.md", "evidence": []}, "goal": {"id": "goal", "kind": "goal", "title": "End goal", "state": "goal", "label": "", "question": "The method ranks A above B.", "conclusion": "", "facts": [], "lesson": "", "source": "CLAUDE.md", "evidence": []}}</script>
+<script>
+const data = JSON.parse(document.getElementById("data").textContent);
+const panel = document.getElementById("panel");
+function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;}
+function inline(text){const e=document.createElement("span");e.textContent=text;
+  e.innerHTML=e.innerHTML.replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
+  return e;}
+function block(text){const wrap=document.createElement("div");let ul=null;
+  text.split("\n").forEach(line=>{const item=line.match(/^(?:[-*]|\d+\.)\s+(.*)$/);
+    if(item){if(!ul){ul=el("ul");wrap.append(ul);}const li=el("li");li.append(inline(item[1]));ul.append(li);}
+    else{ul=null;const p=el("p");p.append(inline(line));wrap.append(p);}});
+  return wrap;}
+function section(title, body){if(!body||(Array.isArray(body)&&!body.length))return;
+  panel.append(el("h3", title));
+  if(Array.isArray(body)){const ul=el("ul");body.forEach(t=>{const li=el("li");li.append(inline(t));ul.append(li);});panel.append(ul);}
+  else panel.append(block(body));}
+function show(id){
+  const n=data[id];panel.replaceChildren();
+  document.querySelectorAll(".node.sel").forEach(x=>x.classList.remove("sel"));
+  document.querySelector(`.node[data-id="${CSS.escape(id)}"]`)?.classList.add("sel");
+  panel.append(el("h2", n.title));panel.append(el("span", n.label||(n.kind+" · "+n.state), "tag"));
+  const label = n.kind==="attempt" ? "Approach" : n.kind==="goal" ? "Statement" : "Expected";
+  section(label, n.question);section("Conclusion", n.conclusion);
+  section(n.kind==="attempt" ? "Observed" : "Facts", n.facts);section("Lesson", n.lesson);
+  if(n.evidence.length){panel.append(el("h3","Evidence"));const ul=el("ul");
+    n.evidence.forEach(e=>{const li=el("li");
+      if(e.commit){li.textContent="commit "+e.commit;}
+      else if(e.exists){const a=el("a",e.path);a.href="../../"+e.path;li.append(a);}
+      else{li.append(el("span",e.path+" (not found)","miss"));}
+      ul.append(li);});panel.append(ul);}
+  if(n.source){panel.append(el("h3","Source"));const a=el("a",n.source);a.href="../../"+n.source;
+    const p=el("p");p.append(a);panel.append(p);}
+}
+document.querySelectorAll(".node").forEach(g=>{
+  g.addEventListener("click",()=>show(g.dataset.id));
+  g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show(g.dataset.id);}});});
+</script></body></html>

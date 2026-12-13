@@ -44,23 +44,28 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from step_record import StepRecord, StepRecords, plan_approved
+from plan_steps import (
+    PLAN,
+    STATUSES,
+    WIDEST_RANGE,
+    StepRow,
+    StepsTable,
+    Table,
+    joined,
+    row_numbers,
+    section,
+)
+from step_record import StepRecords, plan_approved
 
-PLAN = Path("docs/plan/PLAN.md")
 OUT = Path("docs/notebook/plan.html")
 PAGE = Path(__file__).resolve().with_name("plan_map_page.html")
-STATUSES = ("open", "in progress", "closed", "dropped")
 OPEN_ANSWER = re.compile(
     r"^(?:[-—\u2013?]*|unanswered|unknown|n/a|not-verified|(?:open|undecided|not decided|tbd|"
     r"tbc|todo|pending|awaiting|waiting|ask|none yet|no answer|not yet|to be decided|"
     r"to be confirmed|[-—\u2013]+ *\()\b.*)$"
 )
 TEMPLATE_PART = "A broken commit fails CI, and one unit runs from input to ledger row"
-WIDEST_RANGE = 500
 PLACEHOLDER = re.compile(r"@@(GOAL|SUMMARY|WAITING|SVG|DATA)@@")
-CELL_BREAK = re.compile(r"(?<!\\)\|")
-EN_DASH = chr(0x2013)
-ROW_LIST = re.compile(rf"^(\d+)(?:\s*[-{EN_DASH}]\s*(\d+))?$")
 GOAL_W, PART_W, ROW_W, GAP, PAD = 220, 200, 340, 48, 20
 ROW_H, ROW_GAP, PART_GAP, PART_H = 62, 8, 22, 58
 SUB = ' class="sub"'
@@ -70,151 +75,15 @@ class PlanMapError(Exception):
     """The plan cannot be drawn without leaving out or changing a row."""
 
 
-@dataclass
-class Table:
-    """One Markdown table of a plan section, read by the names of its columns."""
-
-    section: str
-    header: list[str]
-    rows: list[tuple[int, list[str]]]
-
-    @classmethod
-    def read(cls, section: str, body: str, first_line: int, problems: list[str]) -> Table:
-        """Return the table of *body*, adding to *problems* each line that is not a row.
-
-        Every line of the section that starts with ``|`` belongs to the table, whatever the
-        blank lines or the prose between them, so no row is dropped silently.
-        """
-        lines = [
-            (first_line + offset, line.strip())
-            for offset, line in enumerate(body.splitlines())
-            if line.strip().startswith("|")
-        ]
-        if len(lines) < 2 or not re.fullmatch(r"\|?[\s:|-]+\|?", lines[1][1]):
-            problems.append(f"{PLAN} '## {section}' holds no table with a header row.")
-            return cls(section, [], [])
-        header = [cell.lower() for cell in _cells(lines[0][1])]
-        rows = []
-        for number, line in lines[2:]:
-            cells = _cells(line)
-            if len(cells) != len(header):
-                problems.append(
-                    f"{PLAN} line {number}: a row of '{section}' has {len(cells)} cells and "
-                    f"its header has {len(header)}, so the map cannot tell which cell is which."
-                )
-                continue
-            rows.append((number, cells))
-        return cls(section, header, rows)
-
-    def column(self, name: str, problems: list[str]) -> int:
-        """Return the index of the column whose header starts with *name*, or -1."""
-        for index, title in enumerate(self.header):
-            if title.strip("`*") == name or title.startswith(name):
-                return index
-        if self.header:
-            problems.append(f"{PLAN} '## {self.section}' has no column '{name}'.")
-        return -1
-
-
-def _cells(line: str) -> list[str]:
-    """Split a table line into its cells; an escaped ``\\|`` stays inside its cell."""
-    inner = line.strip()
-    inner = inner[1:] if inner.startswith("|") else inner
-    inner = inner[:-1] if inner.endswith("|") and not inner.endswith("\\|") else inner
-    return [cell.strip().replace("\\|", "|") for cell in CELL_BREAK.split(inner)]
-
-
-def _section(text: str, title: str) -> tuple[str, int] | None:
-    """Return the body of ``## <title>`` and the line number where it starts."""
-    found = re.search(rf"^## {re.escape(title)}[ \t]*$", text, flags=re.MULTILINE)
-    if not found:
-        return None
-    rest = text[found.end() :]
-    following = re.search(r"^## ", rest, flags=re.MULTILINE)
-    body = rest[: following.start()] if following else rest
-    return body, text[: found.end()].count("\n") + 1
-
-
-def _row_numbers(cell: str) -> list[int] | None:
-    """Return the rows that a cell such as ``1, 3-5`` names, or ``None`` when it cannot."""
-    numbers: list[int] = []
-    for token in (t.strip() for t in cell.split(",")):
-        found = ROW_LIST.match(token)
-        if not found:
-            return None
-        start, end = int(found.group(1)), int(found.group(2) or found.group(1))
-        if end < start or end - start > WIDEST_RANGE:
-            return None
-        numbers.extend(range(start, end + 1))
-    return numbers
-
-
 def _is_open(answer: str) -> bool:
     """Return whether an Answer cell still waits for the user: empty, a dash or a placeholder."""
     return bool(OPEN_ANSWER.match(answer.strip().strip("`*_~ .()[]").lower()))
-
-
-def _part_text(text: str, heading: str) -> str:
-    """Return the whole text under ``#### <heading>`` in *text*, on one line, or ``""``."""
-    found = re.search(
-        rf"^#### {re.escape(heading)}[ \t]*\n(.*?)(?=^#{{2,4}} |\Z)",
-        text,
-        flags=re.MULTILINE | re.DOTALL | re.IGNORECASE,
-    )
-    return _joined(found.group(1)) if found else ""
-
-
-def _joined(text: str) -> str:
-    """Remove HTML comments and join every line of *text* into one."""
-    return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).split())
 
 
 def _plain(text: str) -> str:
     """Remove HTML comments and join the lines of the first paragraph."""
     text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).strip()
     return " ".join(text.split("\n\n", 1)[0].split()) if text else ""
-
-
-@dataclass
-class Row:
-    """One row of the Steps table, with the verdict of its step record when there is one."""
-
-    number: int
-    step: str
-    done_when: str
-    tier: str
-    status: str
-    blocked_by: list[int]
-    budget: str
-    expected: str
-    registered: bool
-    record: StepRecord | None = None
-    part: str = ""
-
-    @property
-    def state(self) -> str:
-        """Return the class that colours the node.
-
-        A dropped row stays dropped. A verdict colours the row only once a person has
-        accepted its record, and a result that waits for acceptance has a colour of its own,
-        so the map never shows as settled a result that the user has not read.
-        """
-        if self.status == "dropped" or self.record is None:
-            return self.status
-        if self.record.state == "closed" and self.record.verdict:
-            return self.record.verdict
-        if self.record.state == "awaiting acceptance":
-            return "awaiting"
-        return self.status
-
-    @property
-    def label(self) -> str:
-        """Return the status line under the step, which never claims more than the plan."""
-        label = f"row {self.number} · {self.status}"
-        if self.record is None or not self.record.verdict:
-            return label
-        waiting = ", to accept" if self.record.state == "awaiting acceptance" else ""
-        return f"{label} · {self.record.verdict}{waiting}"
 
 
 @dataclass
@@ -254,9 +123,11 @@ class PlanOverview:
         self.problems: list[str] = []
         self.text = self._read(root / PLAN)
         self.goal = self._goal()
-        self.goal_test = _plain((_section(self.text, "End goal and its test") or ("", 0))[0])
+        self.goal_test = _plain((section(self.text, "End goal and its test") or ("", 0))[0])
         self.status, self.approved_by = self._status()
         self.approved = plan_approved(root)
+        self.part_of: dict[int, str] = {}
+        self.steps = StepsTable(self.text)
         self.rows = self._rows()
         self.parts = self._parts()
         self.decisions = self._decisions()
@@ -297,7 +168,7 @@ class PlanOverview:
         )
 
     def _table(self, title: str, required: bool) -> Table | None:
-        found = _section(self.text, title)
+        found = section(self.text, title)
         if found is None:
             if required and self.text:
                 self.problems.append(
@@ -307,76 +178,9 @@ class PlanOverview:
             return None
         return Table.read(title, found[0], found[1], self.problems)
 
-    def _rows(self) -> dict[int, Row]:
-        table = self._table("Steps", required=True)
-        if table is None:
-            return {}
-        names = ("#", "step", "done when", "tier", "status", "blocked by")
-        at = {name: table.column(name, self.problems) for name in names}
-        if -1 in at.values():
-            return {}
-        budget = table.column("resource", [])
-        rows: dict[int, Row] = {}
-        for line, cells in table.rows:
-            cell = {name: cells[index] for name, index in at.items()}
-            where = f"{PLAN} line {line}"
-            if not re.fullmatch(r"[0-9]+", cell["#"]):
-                self.problems.append(
-                    f"{where}: the row number '{cell['#']}' is not a whole number, so the row "
-                    "cannot be placed on the map."
-                )
-                continue
-            number = int(cell["#"])
-            if number in rows:
-                self.problems.append(f"{where}: row {number} appears more than once in Steps.")
-                continue
-            status = cell["status"].strip("`* ").lower()
-            if status not in STATUSES:
-                self.problems.append(
-                    f"{where}: row {number} has the status '{cell['status']}', which is not one "
-                    f"of {', '.join(STATUSES)}, so the map cannot colour it truthfully."
-                )
-            if not cell["step"]:
-                self.problems.append(f"{where}: row {number} states no step.")
-            blocked = cell["blocked by"].strip("`* ")
-            none = blocked.lower() in ("", "—", "-", "none")
-            numbers: list[int] | None = [] if none else _row_numbers(blocked)
-            if numbers is None:
-                self.problems.append(
-                    f"{where}: row {number} is blocked by '{cell['blocked by']}', which is not "
-                    "a list of row numbers."
-                )
-                numbers = []
-            rows[number] = Row(
-                number=number,
-                step=cell["step"],
-                done_when=cell["done when"],
-                tier=cell["tier"],
-                status=status,
-                blocked_by=numbers,
-                budget=cells[budget] if budget >= 0 else "",
-                expected=self._expected(number),
-                registered=bool(re.search(rf"^### Row {number}\b", self.text, re.MULTILINE)),
-            )
-        if not rows and table.header:
-            self.problems.append(f"{PLAN} '## Steps' holds no row.")
-        for row in rows.values():
-            for other in row.blocked_by:
-                if other not in rows:
-                    self.problems.append(
-                        f"{PLAN}: row {row.number} is blocked by row {other}, which the plan "
-                        "does not have."
-                    )
-        return rows
-
-    def _expected(self, number: int) -> str:
-        """Return the expected outcome of the row's registration, or ``""`` when it has none."""
-        found = re.search(
-            rf"^### Row {number}\b.*?(?=^### |^## |\Z)",
-            self.text,
-            flags=re.MULTILINE | re.DOTALL,
-        )
-        return _part_text(found.group(0), "Expected outcome") if found else ""
+    def _rows(self) -> dict[int, StepRow]:
+        self.problems.extend(self.steps.problems)
+        return self.steps.rows
 
     def _parts(self) -> list[Part]:
         table = self._table("Overview", required=True)
@@ -390,7 +194,7 @@ class PlanOverview:
         for line, cells in table.rows:
             name, settles, listed = (cells[at[n]] for n in ("part", "what it settles", "rows"))
             where = f"{PLAN} line {line}"
-            numbers = _row_numbers(listed.strip("`* "))
+            numbers = row_numbers(listed.strip("`* "))
             if not name or numbers is None:
                 self.problems.append(
                     f"{where}: the Overview row '{name or '?'}' needs a part name and a list of "
@@ -417,7 +221,7 @@ class PlanOverview:
                 else:
                     owner[number] = name
                     part.rows.append(number)
-                    self.rows[number].part = name
+                    self.part_of[number] = name
             parts.append(part)
         for number in sorted(set(self.rows) - set(owner)):
             self.problems.append(
@@ -439,7 +243,7 @@ class PlanOverview:
 
     def _proposed(self) -> list[str]:
         """Return the first cell of each row under Proposed steps, which the user decides."""
-        found = _section(self.text, "Proposed steps")
+        found = section(self.text, "Proposed steps")
         if found is None or not re.search(r"^\s*\|", found[0], flags=re.MULTILINE):
             return []
         table = Table.read("Proposed steps", found[0], found[1], self.problems)
@@ -451,38 +255,7 @@ class PlanOverview:
         except OSError as exc:
             self.problems.append(f"The step records cannot be read: {exc}")
             return
-        for record in records:
-            if record.number < 0:
-                self.problems.append(
-                    f"docs/plan/steps/{record.name} is not named as a step record is "
-                    "(`<two digits>-<lowercase-name>.md`), so the map cannot tell which row its "
-                    "verdict belongs to."
-                )
-                continue
-            if record.approved and record.field("Registered") != record.registration_hash():
-                self.problems.append(
-                    f"docs/plan/steps/{record.name}: its registration differs from the one that "
-                    "was approved, so the map cannot tell which expectation its verdict answers."
-                )
-            if record.verdict and not record.approved:
-                self.problems.append(
-                    f"docs/plan/steps/{record.name} states a verdict, and nobody approved its "
-                    "registration, so there is no expectation for the verdict to be read against."
-                )
-            row = self.rows.get(record.number)
-            if row is None:
-                if self.rows:
-                    self.problems.append(
-                        f"docs/plan/steps/{record.name} belongs to row {record.number}, which "
-                        "Steps does not have. Mark a row dropped instead of deleting it."
-                    )
-            elif row.record is not None:
-                self.problems.append(
-                    f"Row {record.number} has two step records, {row.record.name} and "
-                    f"{record.name}, so the map cannot tell which verdict holds."
-                )
-            else:
-                row.record = record
+        self.problems.extend(self.steps.attach(records))
 
     def waiting_records(self) -> list[str]:
         """Return a sentence for each step record that waits on a person, in row order."""
@@ -663,7 +436,7 @@ class MindMap:
             "source": str(PLAN),
         }
 
-    def _registration(self, row: Row) -> str:
+    def _registration(self, row: StepRow) -> str:
         """Return where the row's registration is and who locked it, stating only what holds."""
         record = row.record
         if record is not None and record.approved:
@@ -680,10 +453,10 @@ class MindMap:
             return f"Drafted in `docs/plan/steps/{record.name}`, and not yet approved."
         return "None yet; /register-step writes one, and a person approves it, when work starts."
 
-    def _row_panel(self, row: Row) -> dict[str, Any]:
+    def _row_panel(self, row: StepRow) -> dict[str, Any]:
         rows = self.overview.rows
         record = row.record
-        locked = _joined(record.part("Expected outcome")) if record is not None else ""
+        locked = joined(record.part("Expected outcome")) if record is not None else ""
         if record is not None and locked:
             expected = f"{locked} (as locked in `docs/plan/steps/{record.name}`)"
         else:
@@ -692,7 +465,7 @@ class MindMap:
                 "work starts."
             )
         sections: list[list[Any]] = [
-            ["Part", row.part],
+            ["Part", self.overview.part_of.get(row.number, "")],
             ["Done when", row.done_when],
             ["Expected outcome", expected],
             ["Budget", row.budget or "not stated"],

@@ -334,7 +334,7 @@ produced a result, and which records are still in work (4.5).
 
 ### What the report refuses to state
 
-Four conditions stop the report from being written, because under each of them it would
+Five conditions stop the report from being written, because under each of them it would
 state something untrue:
 
 | Condition | Why the report would be wrong |
@@ -343,9 +343,12 @@ state something untrue:
 | A verdict of `confirmed` while a line of the analysis marks an assumption as not held, and the locked Assumptions part does not mark that assumption as covered by the expectation | The result was read against a prediction that had already stopped applying (5.10, third edge) |
 | A verdict with an empty Result section | There is nothing for the verdict to be a reading of |
 | A plan row whose status says it ran, with no step record | The report would leave that row out without saying so |
+| The rows or the records cannot be read as the plan states them: a row line that cannot be read; a status outside the four; a row number that appears twice; a Steps table without its `#` or `Status` column; a second `## Steps` section that holds rows; a second table of steps with other columns; a table of steps outside `## Steps`; a code fence, or a comment that opens a line, that is never closed; a line of Steps that looks like a row and is not counted, such as a row inside a comment, a code fence or a quote; or a record that is misnamed, that has a registration changed after approval, that states a verdict nobody approved, or that shares its row with another record | The report would count the rows, their status or the pairing of results with rows wrongly |
 
 Everything else that is missing is written as `not-verified` or as a count with its
-denominator, never left out in silence.
+denominator, never left out in silence. A defect that changes no word of the report, such as
+a `Blocked by` cell that is not a list of rows, is left to the plan page (6.11), because the
+report runs in pre-commit and in CI and would otherwise block every commit over it.
 
 ### What the report cannot check
 

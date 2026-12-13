@@ -1,0 +1,15 @@
+=========================== short test summary info ============================
+FAILED tests/test_tools.py::test_report_counts_a_row_that_follows_another_table_inside_steps
+FAILED tests/test_tools.py::test_report_names_a_fence_or_comment_that_is_never_closed[unclosed-fence]
+FAILED tests/test_tools.py::test_report_names_a_fence_or_comment_that_is_never_closed[fence-closed-by-a-shorter-one]
+FAILED tests/test_tools.py::test_report_names_a_fence_or_comment_that_is_never_closed[unclosed-comment]
+FAILED tests/test_tools.py::test_prose_in_steps_hides_no_row[backticks-in-an-info-string]
+FAILED tests/test_tools.py::test_prose_in_steps_hides_no_row[comment-opener-in-a-code-span]
+FAILED tests/test_tools.py::test_report_accepts_a_numbered_table_that_is_not_a_table_of_steps[risks]
+FAILED tests/test_tools.py::test_report_accepts_a_numbered_table_that_is_not_a_table_of_steps[open-decisions]
+FAILED tests/test_tools.py::test_report_names_each_numbered_line_of_steps_that_it_does_not_count[comment]
+FAILED tests/test_tools.py::test_report_names_each_numbered_line_of_steps_that_it_does_not_count[code-fence]
+FAILED tests/test_tools.py::test_report_names_each_numbered_line_of_steps_that_it_does_not_count[quoted]
+FAILED tests/test_tools.py::test_research_map_counts_the_rows_it_shows - asse...
+FAILED tests/test_tools.py::test_research_map_says_why_a_record_of_a_readable_row_has_no_node
+13 failed, 168 passed in 78.46s (0:01:18)
