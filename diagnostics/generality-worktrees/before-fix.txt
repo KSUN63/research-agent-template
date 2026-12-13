@@ -1,0 +1,28 @@
+............FFFFFF                                                       [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert False
+     +  where False = is_file()
+     +    where is_file = (((PosixPath('<tmp> / 'diagnostics') / 'generality') / 'log.jsonl').is_file
+<repo>/tests/test_generality.py:235: AssertionError: assert False
+E   AssertionError: assert 'No open generality entry' in ''
+     +  where '' = hook(PosixPath('<tmp> 'Write', file_path='<tmp> content='x')
+<repo>/tests/test_generality.py:246: AssertionError: assert 'No open generality entry' in ''
+E   AssertionError: assert 'No open generality entry' in ''
+     +  where '' = hook(PosixPath('<tmp> 'Bash', cwd=PosixPath('<tmp> command='cd <tmp> && echo x > template/rules/a.md')
+<repo>/tests/test_generality.py:256: AssertionError: assert 'No open generality entry' in ''
+E   AssertionError: assert 'No open generality entry covers template/rules/a.md' in ''
+<repo>/tests/test_generality.py:265: AssertionError: assert 'No open generality entry covers template/rules/a.md' in ''
+E   AssertionError: assert 'AcmeSecret' in ''
+     +  where '' = hook(PosixPath('<tmp> 'Write', file_path='<tmp> content='see acmesecret')
+<repo>/tests/test_generality.py:272: AssertionError: assert 'AcmeSecret' in ''
+E   AssertionError: assert 'no private terms' in ''
+     +  where '' = CompletedProcess(args=['<home>/.cache/uv/builds-v0/.tmpWOnPJO/bin/python', '<home>/Documents/research-ag...s/generality.py', 'check'], returncode=0, stdout='1 file(s) scanned against 0 private term(s); 0 hit(s).\n', stderr='').stderr
+<repo>/tests/test_generality.py:283: AssertionError: assert 'no private terms' in ''
+=========================== short test summary info ============================
+FAILED tests/test_generality.py::test_an_entry_recorded_in_a_worktree_goes_to_its_own_log
+FAILED tests/test_generality.py::test_a_file_write_in_a_worktree_is_guarded_by_that_worktree
+FAILED tests/test_generality.py::test_a_command_that_moves_into_a_worktree_is_judged_there
+FAILED tests/test_generality.py::test_a_commit_in_a_worktree_checks_the_files_staged_there
+FAILED tests/test_generality.py::test_the_private_terms_of_the_main_checkout_reach_a_worktree
+FAILED tests/test_generality.py::test_a_scan_without_private_terms_says_so - ...
+6 failed, 12 passed in 6.07s

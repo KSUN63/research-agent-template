@@ -72,6 +72,18 @@ projects:
 | Any guarded text, or log entry, that holds a term of `.local/generality-denylist.txt` or an absolute home-folder path | The list is untracked because its terms are private; each machine keeps its own |
 | Input that it cannot read | An input that cannot be read cannot be shown to be safe |
 
+A session often works in a linked worktree, such as one under `.claude/worktrees/`, while
+`CLAUDE_PROJECT_DIR` names the main checkout. The hook judges each write in the checkout
+that holds it: a file tool by the file's path, and a shell command by its leading `cd`, or
+else by the session's working folder. That checkout's log, guarded paths and staged files
+decide, so an entry is recorded with `generality.py add` run inside the worktree, and it
+travels with the worktree's branch. The commands `add`, `close`, `list` and `check` act on
+the checkout of the folder they are run from. The untracked list of private terms is read
+from the checkout and from the main checkout, because a new worktree has no `.local/`, and
+`check` warns when it found no terms at all, as in CI. A shell command that names a guarded
+file by an absolute path in another checkout, without a leading `cd`, is judged in the
+session's own checkout.
+
 What the hook cannot check is whether the judgement is right. The entry makes it readable:
 the user reads the log with the diff, and an entry whose test names only the source project
 is the sign that the judgement was skipped. Its tests are in `tests/test_generality.py`.
