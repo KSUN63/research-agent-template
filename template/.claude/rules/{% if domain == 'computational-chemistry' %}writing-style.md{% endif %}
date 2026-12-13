@@ -173,3 +173,17 @@ has no content, keep the heading and write "None." under it.
 This structure does not replace the formats that have their own rules: a step record in
 `docs/plan/steps/`, the project summary in `memory/PROJECT.md`, and a reply in the
 conversation.
+
+## 8. Before anything is shown
+
+**Run `/unslop` before a page, an Artifact, a report, slide text or a plan summary is shown
+to a person or published.** It runs `tools/unslop.py`, which reports gestures in place of
+claims, padding, a denial set up to be answered and sentences over 40 words. Then the
+`plain-reader` agent, which did not write the text, reads it as its reader would and
+rewrites what is unclear. `tools/unslop.py compare` then checks that the rewrite kept every
+number, code span and link. An agent cannot see its own habits in a text that it has just
+written, so the pass is made by a reader who has none of the author's reasoning.
+
+The plan map is read instead of the plan, so its nodes hold plain words only:
+`tools/plan_map.py` refuses a plain line of `## At a glance` that holds code, a file path or
+an error of `tools/unslop.py`.

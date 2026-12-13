@@ -54,6 +54,12 @@ gets a new entry with `supersedes` (6.2).
 
 ## 2. Publish
 
+Run `/unslop` on both pages before each publish: `python3 tools/unslop.py check
+docs/notebook/index.html docs/notebook/plan.html`, then the fresh-eyes pass on the text that
+changed since the last publish. The pages are generated, so fix a finding in the file that
+the text comes from, such as `## At a glance` or a step record's result, and build again.
+A finding in a locked registration is not edited; name it to the user instead.
+
 Where a tool that publishes Claude Artifacts is available, publish both pages as the files
 of one private Artifact: `docs/notebook/index.html` as `index.html` and
 `docs/notebook/plan.html` as `plan.html`. Give the user the link, and after a planning
