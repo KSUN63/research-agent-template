@@ -53,6 +53,7 @@ GUARDED_IN_COMMAND = re.compile(
 
 
 CD = re.compile(r"\bcd\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s*(?:&&|;|\n)")
+LEADING_CD = re.compile(r"^\s*cd\s+(\"[^\"]*\"|'[^']*'|\S+)\s*(?:&&|;|\n)")
 
 
 class GeneralityError(Exception):
@@ -85,6 +86,44 @@ class Entry:
         return any(fnmatch.fnmatch(rel, pattern) or rel == pattern for pattern in self.files)
 
 
+class Checkouts:
+    """The checkouts of one repository: its main working tree and its linked worktrees.
+
+    A session in a linked worktree edits that worktree, while ``CLAUDE_PROJECT_DIR`` names
+    the main working tree. Each checkout keeps its own log and its own staged files, so a
+    write is judged in the checkout that holds it.
+    """
+
+    def __init__(self, project: Path) -> None:
+        self.project = project.resolve()
+        self.common = self._common_dir(self.project)
+
+    @staticmethod
+    def _common_dir(folder: Path) -> Path | None:
+        out = _try_git(folder, "rev-parse", "--git-common-dir")
+        if out is None:
+            return None
+        return (folder / out.strip()).resolve()
+
+    def of(self, path: Path) -> Path:
+        """Return the checkout of this repository that holds *path*, else the project."""
+        probe = path.resolve()
+        while not probe.is_dir():
+            if probe.parent == probe:
+                return self.project
+            probe = probe.parent
+        top = _try_git(probe, "rev-parse", "--show-toplevel")
+        if top is None or self.common is None or self._common_dir(probe) != self.common:
+            return self.project
+        return Path(top.strip()).resolve()
+
+    def main(self) -> Path:
+        """Return the main working tree, which holds the untracked list of private terms."""
+        if self.common is not None and self.common.name == ".git":
+            return self.common.parent
+        return self.project
+
+
 @dataclass
 class Denylist:
     """The private terms and the path pattern that no guarded file may hold."""
@@ -92,13 +131,15 @@ class Denylist:
     terms: list[str] = field(default_factory=list)
 
     @classmethod
-    def load(cls, root: Path) -> Denylist:
-        """Read the local list; an absent list holds no terms."""
-        path = root / DENYLIST
-        if not path.is_file():
-            return cls()
-        lines = path.read_text(encoding="utf-8").splitlines()
-        return cls([t.strip() for t in lines if t.strip() and not t.startswith("#")])
+    def load(cls, *roots: Path) -> Denylist:
+        """Read the local list of each root; an absent list holds no terms."""
+        terms: list[str] = []
+        for root in dict.fromkeys(roots):
+            path = root / DENYLIST
+            if path.is_file():
+                lines = path.read_text(encoding="utf-8").splitlines()
+                terms += [t.strip() for t in lines if t.strip() and not t.startswith("#")]
+        return cls(list(dict.fromkeys(terms)))
 
     def hits(self, text: str) -> list[str]:
         """Return each private term or home path that *text* holds."""
@@ -111,10 +152,10 @@ class Denylist:
 class GeneralityLog:
     """The append-only log of judgements, ``diagnostics/generality/log.jsonl``."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, main: Path | None = None) -> None:
         self.root = root
         self.path = root / LOG
-        self.denylist = Denylist.load(root)
+        self.denylist = Denylist.load(root, main or root)
 
     def events(self) -> list[dict[str, Any]]:
         """Return the events of the log in order."""
@@ -210,9 +251,16 @@ class Gate:
         "--test ... --decision include|generalise|exclude --general-form ... --files ..."
     )
 
-    def __init__(self, root: Path) -> None:
-        self.root = root
-        self.log = GeneralityLog(root)
+    def __init__(self, project: Path) -> None:
+        self.checkouts = Checkouts(project)
+        self.root = self.checkouts.project
+        self.log = GeneralityLog(self.root, self.checkouts.main())
+
+    def _enter(self, checkout: Path) -> None:
+        """Judge the event in *checkout*: its log, its staged files, its paths."""
+        if checkout != self.root:
+            self.root = checkout
+            self.log = GeneralityLog(checkout, self.checkouts.main())
 
     def decide(self, event: dict[str, Any]) -> str | None:
         """Return the reason to deny *event*, or ``None`` to allow it."""
@@ -221,8 +269,18 @@ class Gate:
         if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
             return self._file_write(data)
         if tool == "Bash":
-            return self._command(str(data.get("command", "")))
+            command = str(data.get("command", ""))
+            self._enter(self.checkouts.of(self._folder(command, event.get("cwd"))))
+            return self._command(command)
         return None
+
+    def _folder(self, command: str, cwd: object) -> Path:
+        """Return the folder that *command* runs in: its leading ``cd``, else the event's."""
+        folder = Path(str(cwd)) if cwd else self.root
+        moved = LEADING_CD.match(command)
+        if moved:
+            folder = folder / os.path.expanduser(moved.group(1).strip("'\""))
+        return folder
 
     def _relative(self, path: str) -> str | None:
         try:
@@ -231,7 +289,10 @@ class Gate:
             return None
 
     def _file_write(self, data: dict[str, Any]) -> str | None:
-        rel = self._relative(str(data.get("file_path") or data.get("notebook_path") or ""))
+        target = str(data.get("file_path") or data.get("notebook_path") or "")
+        if target:
+            self._enter(self.checkouts.of(Path(target)))
+        rel = self._relative(target)
         if rel is None or not guarded(rel):
             return None
         parts = [data.get("content"), data.get("new_string"), data.get("new_source")]
@@ -282,6 +343,14 @@ def _git(root: Path, *args: str) -> str:
     return result.stdout
 
 
+def _try_git(folder: Path, *args: str) -> str | None:
+    """Return the output of git in *folder*, or ``None`` where git cannot answer."""
+    try:
+        return _git(folder, *args)
+    except (GeneralityError, OSError):
+        return None
+
+
 def run_hook(root: Path) -> int:
     """Read one PreToolUse event from stdin and print a deny decision when needed."""
     try:
@@ -306,9 +375,9 @@ def run_hook(root: Path) -> int:
     return 0
 
 
-def check(root: Path, scan_all: bool) -> int:
+def check(root: Path, main: Path, scan_all: bool) -> int:
     """Validate the log and scan the tracked files for private text; return the exit code."""
-    log = GeneralityLog(root)
+    log = GeneralityLog(root, main)
     log.entries()
     names = _git(root, "ls-files").splitlines()
     scope = names if scan_all else [n for n in names if guarded(n)]
@@ -326,6 +395,12 @@ def check(root: Path, scan_all: bool) -> int:
     for line in problems:
         print(line, file=sys.stderr)
     terms = len(log.denylist.terms)
+    if not terms:
+        print(
+            f"warning: no private terms were loaded, because {DENYLIST} is absent here and in "
+            "the main checkout; only home-folder paths were searched.",
+            file=sys.stderr,
+        )
     print(f"{len(scope)} file(s) scanned against {terms} private term(s); {len(problems)} hit(s).")
     return 1 if problems else 0
 
@@ -348,11 +423,13 @@ def main() -> int:
     scan.add_argument("--all", action="store_true", help="scan every tracked file")
     sub.add_parser("hook", help="PreToolUse hook; the event is on stdin")
     args = parser.parse_args()
-    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
+    project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
     if args.command == "hook":
-        return run_hook(root)
+        return run_hook(project)
+    checkouts = Checkouts(project)
+    root = checkouts.of(Path.cwd())  # a command run in a worktree records in that worktree
     try:
-        log = GeneralityLog(root)
+        log = GeneralityLog(root, checkouts.main())
         if args.command == "add":
             entry = log.add(
                 source=args.source,
@@ -371,7 +448,7 @@ def main() -> int:
                 if not entry.closed and entry.decision != "exclude":
                     print(f"{entry.id}  {entry.decision}  {' '.join(entry.files)}")
         else:
-            return check(root, args.all)
+            return check(root, checkouts.main(), args.all)
     except GeneralityError as exc:
         print(f"FAIL {exc}", file=sys.stderr)
         return 1

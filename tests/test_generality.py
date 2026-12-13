@@ -27,16 +27,30 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def run(repo: Path, *args: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
+def run(
+    repo: Path, *args: str, stdin: str = "", cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run the tool as a session of *repo* would, from *cwd* when it is given."""
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(repo)}
     return subprocess.run(
-        [sys.executable, str(TOOL), *args], input=stdin, capture_output=True, text=True, env=env
+        [sys.executable, str(TOOL), *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=cwd,
     )
 
 
-def hook(repo: Path, tool: str, **tool_input: object) -> str:
+def hook(repo: Path, tool: str, cwd: Path | None = None, **tool_input: object) -> str:
     """Return the deny reason for one event, or an empty string when it is allowed."""
-    event = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input}
+    event: dict[str, object] = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": tool,
+        "tool_input": tool_input,
+    }
+    if cwd is not None:
+        event["cwd"] = str(cwd)
     out = run(repo, "hook", stdin=json.dumps(event))
     assert out.returncode == 0, out.stderr
     if not out.stdout.strip():
@@ -180,3 +194,80 @@ def test_check_scans_the_tracked_template(repo: Path) -> None:
     (repo / "template" / "rules" / "a.md").write_text("from AcmeSecret\n")
     failed = run(repo, "check")
     assert failed.returncode == 1 and "template/rules/a.md: AcmeSecret" in failed.stderr
+
+
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+
+
+@pytest.fixture
+def worktree(repo: Path) -> Path:
+    """A linked worktree of *repo* under ``.claude/worktrees/``, as a desktop session has."""
+    subprocess.run(["git", "add", "template"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "-qm", "init"], cwd=repo, check=True)
+    path = repo / ".claude" / "worktrees" / "w"
+    subprocess.run(["git", "worktree", "add", "-q", "-b", "w", str(path)], cwd=repo, check=True)
+    return path
+
+
+def test_an_entry_recorded_in_a_worktree_goes_to_its_own_log(repo: Path, worktree: Path) -> None:
+    add_out = run(
+        repo,
+        "add",
+        "--source",
+        "s",
+        "--feedback",
+        "f",
+        "--test",
+        "t",
+        "--decision",
+        "include",
+        "--general-form",
+        "g",
+        "--files",
+        "template/rules/*.md",
+        cwd=worktree,
+    )
+    assert add_out.returncode == 0, add_out.stderr
+    assert (worktree / "diagnostics" / "generality" / "log.jsonl").is_file()
+    assert not (repo / "diagnostics" / "generality" / "log.jsonl").exists()
+    command = "echo x > template/rules/a.md"
+    assert hook(repo, "Bash", cwd=worktree, command=command) == ""
+    assert "No open generality entry" in hook(repo, "Bash", cwd=repo, command=command)
+
+
+def test_a_file_write_in_a_worktree_is_guarded_by_that_worktree(repo: Path, worktree: Path) -> None:
+    target = str(worktree / "template" / "rules" / "a.md")
+    assert "No open generality entry" in hook(repo, "Write", file_path=target, content="x")
+    add(repo, "generalise", "template/rules/*.md")  # in the main checkout's log only
+    assert "No open generality entry" in hook(repo, "Write", file_path=target, content="x")
+
+
+def test_a_command_that_moves_into_a_worktree_is_judged_there(repo: Path, worktree: Path) -> None:
+    command = f"cd {worktree} && echo x > template/rules/a.md"
+    add(repo, "generalise", "template/rules/*.md")  # in the main checkout's log only
+    assert "No open generality entry" in hook(repo, "Bash", cwd=repo, command=command)
+
+
+def test_a_commit_in_a_worktree_checks_the_files_staged_there(repo: Path, worktree: Path) -> None:
+    (worktree / "template" / "rules" / "a.md").write_text("changed\n")
+    subprocess.run(["git", "add", "template/rules/a.md"], cwd=worktree, check=True)
+    reason = hook(repo, "Bash", cwd=worktree, command="git commit -m x")
+    assert "No open generality entry covers template/rules/a.md" in reason
+
+
+def test_the_private_terms_of_the_main_checkout_reach_a_worktree(
+    repo: Path, worktree: Path
+) -> None:
+    target = str(worktree / "template" / "rules" / "a.md")
+    assert "AcmeSecret" in hook(repo, "Write", file_path=target, content="see acmesecret")
+    (worktree / "template" / "rules" / "a.md").write_text("from AcmeSecret\n")
+    scanned = run(repo, "check", cwd=worktree)
+    assert scanned.returncode == 1 and "AcmeSecret" in scanned.stderr
+
+
+def test_a_scan_without_private_terms_says_so(repo: Path) -> None:
+    (repo / ".local" / "generality-denylist.txt").unlink()
+    subprocess.run(["git", "add", "template"], cwd=repo, check=True)
+    scanned = run(repo, "check")
+    assert scanned.returncode == 0
+    assert "no private terms" in scanned.stderr
