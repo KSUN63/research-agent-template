@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """The research map: the plan, the step records and the attempts as one clickable page.
 
-Each row of ``docs/plan/PLAN.md`` is a node, coloured by its state and the verdict of its
-step record. Each entry of ``memory/attempts.jsonl`` hangs below the step that it belongs
+Each row of ``docs/plan/PLAN.md`` is a node, coloured by its status and, once a person has
+accepted its step record, by the verdict of that record. The rows and the records are read
+by ``tools/plan_steps.py``, as the plan page reads them, so the two pages show every row
+alike. A row or a record that the map cannot show gets no node, and the page names it at the
+top in plain words. Each entry of ``memory/attempts.jsonl`` hangs below the step that it belongs
 to, and the end goal closes the map. Clicking a node shows its question, its conclusion and
 the facts behind it, with a link to every cited file that exists and a mark on every cited
 file that does not. The page is generated from the repository and holds nothing that the
@@ -13,9 +16,11 @@ Standard library only. The page is one self-contained HTML file with no external
 Usage
 -----
 ``python3 tools/notebook.py build [--out docs/notebook/index.html]``
-    Write the page, and print the number of nodes and of cited paths that do not exist.
+    Write the page, and print the number of nodes, of rows or records that the map cannot
+    show, and of cited paths that do not exist.
 ``python3 tools/notebook.py check``
-    List the cited paths that do not exist; exit 1 when there is one.
+    List the rows or records that the map cannot show and the cited paths that do not exist;
+    exit 1 when there is one.
 """
 
 from __future__ import annotations
@@ -31,9 +36,9 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plan_steps import PLAN, StepRow, StepsTable
 from step_record import StepRecord, StepRecords
 
-PLAN = Path("docs/plan/PLAN.md")
 ATTEMPTS = Path("memory/attempts.jsonl")
 OUT = Path("docs/notebook/index.html")
 PAGE = Path(__file__).resolve().with_name("notebook_page.html")
@@ -42,6 +47,8 @@ PATH_TOKEN = re.compile(
     r"yaml|yml|toml|html|png|svg|pdf|ipynb))(?![\w/-])"
 )
 COMMIT_TOKEN = re.compile(r"\b[0-9a-f]{7,40}\b")
+PLACEHOLDER = re.compile(r"@@(PLANLINK|GOAL|SUMMARY|PROBLEMS|SVG|DATA)@@")
+VERDICTS = ("confirmed", "contradicted", "undecided")
 COLUMN, ROW, BOX_W, BOX_H, PILL_H, PAD = 236, 18, 204, 64, 24, 24
 MAX_FACTS = 10
 MAX_TEXT = 900
@@ -59,6 +66,7 @@ class Node:
     kind: str
     title: str
     state: str
+    label: str = ""
     question: str = ""
     conclusion: str = ""
     facts: list[str] = field(default_factory=list)
@@ -71,9 +79,9 @@ class Node:
 
     def panel(self) -> dict[str, Any]:
         """Return what the page needs to show this node."""
-        keys = ("id", "kind", "title", "state", "question", "conclusion", "facts", "lesson")
+        keys = ("id", "kind", "title", "state", "label", "question", "conclusion", "facts")
         data = {key: getattr(self, key) for key in keys}
-        data.update(source=self.source, evidence=self.evidence)
+        data.update(lesson=self.lesson, source=self.source, evidence=self.evidence)
         return data
 
 
@@ -90,6 +98,11 @@ def _clip(text: str, limit: int = MAX_TEXT) -> str:
             lines.append(line)
     text = "\n".join(lines)
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _count(number: int, noun: str) -> str:
+    """Return *number* and *noun*, with the noun in the plural unless the number is one."""
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
 def _paragraph(text: str) -> str:
@@ -109,9 +122,10 @@ class ResearchMap:
     def __init__(self, root: Path) -> None:
         self.root = root
         self._names: dict[str, list[str]] | None = None
+        self.problems: list[str] = []
+        self.planned = 0
         self.goal = self._goal()
         self.steps = self._steps()
-        self._add_records()
         self.attempts = self._attempts()
         self._layout()
 
@@ -124,44 +138,43 @@ class ResearchMap:
         return Node("goal", "goal", "End goal", "goal", question=goal, source="CLAUDE.md")
 
     def _steps(self) -> dict[int, Node]:
-        path = self.root / PLAN
-        if not path.is_file():
-            return {}
-        text = path.read_text()
-        if "\n## Steps" in text:
-            text = text.split("\n## Steps", 1)[1].split("\n## ", 1)[0]
-        rows = re.findall(r"^\|\s*(\d+)\s*\|(.*)\|\s*$", text, flags=re.MULTILINE)
+        """Return a node for each row that the plan page can also show, in plan order.
+
+        The rows and their records are read by ``tools/plan_steps.py``, as the plan page
+        reads them. A row or a record that a reason concerns gets no node, because the map
+        cannot show it as the plan states it; the reason is kept in ``problems`` and shown at
+        the top of the page.
+        """
+        if not (self.root / PLAN).is_file():
+            self.problems.append(f"{PLAN} does not exist, so the map shows no rows.")
+        table = StepsTable.load(self.root)
+        self.problems.extend(table.problems)
+        try:
+            records = StepRecords(self.root).all()
+        except OSError as exc:
+            raise MapError(f"The step records cannot be read: {exc}") from exc
+        self.problems.extend(table.attach(records))
+        self.planned = table.planned
+        shown = {n: row for n, row in table.rows.items() if n not in table.faulty}
         steps: dict[int, Node] = {}
-        for number_text, rest in rows:
-            cells = [cell.strip() for cell in rest.split("|")]
-            if len(cells) < 8:
-                continue
-            number = int(number_text)
-            node = Node(f"step-{number}", "step", f"{number}. {cells[0]}", cells[5] or "open")
-            node.question = f"Done when: {cells[1]}"
-            node.source = str(PLAN)
-            blockers = [f"step-{n}" for n in re.findall(r"\d+", cells[7])]
-            if not blockers and steps:
-                blockers = [f"step-{max(steps)}"]
-            node.after = blockers
+        for number, row in shown.items():
+            node = self._node(row)
+            blockers = [f"step-{n}" for n in row.blocked_by if n in shown]
+            node.after = blockers or ([f"step-{max(steps)}"] if steps else [])
             steps[number] = node
         return steps
 
-    def _add_records(self) -> None:
-        for record in StepRecords(self.root).all():
-            if record.number < 0:
-                continue
-            node = self.steps.get(record.number)
-            if node is None:
-                title = record.text.split("\n", 1)[0].lstrip("# ").strip()
-                node = Node(f"step-{record.number}", "step", title, "open")
-                node.after = [f"step-{max(self.steps)}"] if self.steps else []
-                self.steps[record.number] = node
-            self._fill(node, record)
+    def _node(self, row: StepRow) -> Node:
+        node = Node(f"step-{row.number}", "step", f"{row.number}. {row.step}", row.state)
+        node.label = row.label
+        node.question = f"Done when: {row.done_when}"
+        node.source = str(PLAN)
+        if row.record is not None:
+            self._fill(node, row.record)
+        return node
 
     def _fill(self, node: Node, record: StepRecord) -> None:
         node.source = f"docs/plan/steps/{record.name}"
-        node.state = record.verdict or record.state
         node.question = _paragraph(record.part("Expected outcome")) or node.question
         analysis = re.sub(r"^Verdict:.*$", "", record.section("Analysis"), flags=re.MULTILINE)
         node.conclusion = _paragraph(analysis)
@@ -383,25 +396,40 @@ class MapPage:
             else ""
         )
         nodes = self.map.nodes()
-        data = json.dumps({n.id: n.panel() for n in nodes}).replace("</", "<\\/")
+        data = json.dumps({n.id: n.panel() for n in nodes}).replace("<", "\\u003c")
         steps = list(self.map.steps.values())
-        closed = sum(1 for s in steps if s.state in ("confirmed", "contradicted", "undecided"))
+        accepted = sum(1 for s in steps if s.state in VERDICTS)
+        waiting = sum(1 for s in steps if s.state == "awaiting")
         svg = (
             f'<svg viewBox="0 0 {self.map.width} {self.map.height}" width="{self.map.width}" '
             f'height="{self.map.height}" role="img" aria-label="Research map">'
             f"{self._edges()}{''.join(self._box(n) for n in nodes)}</svg>"
         )
         summary = (
-            f"{len(steps)} planned steps, {closed} with a verdict, {len(self.map.attempts)} "
-            f"recorded attempts, {len(self.map.missing())} cited paths not found."
+            f"The plan has {_count(self.map.planned, 'row')}, and the map shows {len(steps)} "
+            f"of them: {accepted} with a result that you accepted and {waiting} with a result "
+            f"waiting for you to accept. {_count(len(self.map.attempts), 'recorded attempt')} "
+            f"and {_count(len(self.map.missing()), 'cited path')} not found."
         )
+        values = {
+            "PLANLINK": link,
+            "GOAL": html.escape(self.map.goal.question),
+            "SUMMARY": html.escape(summary),
+            "PROBLEMS": self._problems(),
+            "SVG": svg,
+            "DATA": data,
+        }
+        return PLACEHOLDER.sub(lambda m: values[m.group(1)], PAGE.read_text(encoding="utf-8"))
+
+    def _problems(self) -> str:
+        """Return the box that names each row or record the map cannot show, or ``""``."""
+        if not self.map.problems:
+            return ""
+        items = "".join(f"<li>{html.escape(p)}</li>" for p in self.map.problems)
         return (
-            PAGE.read_text()
-            .replace("@@PLANLINK@@", link)
-            .replace("@@GOAL@@", html.escape(self.map.goal.question))
-            .replace("@@SUMMARY@@", html.escape(summary))
-            .replace("@@SVG@@", svg)
-            .replace("@@DATA@@", data)
+            '<section class="problems"><h2>What this map cannot show</h2><p>The map leaves '
+            "out, or cannot read, each row or step record named below. Fix it in the plan or "
+            f"in the record, then build the map again.</p><ul>{items}</ul></section>"
         )
 
 
@@ -411,7 +439,7 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=Path.cwd())
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("build", help="write the page").add_argument("--out", type=Path, default=OUT)
-    sub.add_parser("check", help="list cited paths that do not exist")
+    sub.add_parser("check", help="list what the map cannot show and cited paths not found")
     args = parser.parse_args()
     try:
         research_map = ResearchMap(args.root)
@@ -419,17 +447,24 @@ def main() -> int:
         print(exc, file=sys.stderr)
         return 2
     missing = research_map.missing()
+    problems = research_map.problems
+    for problem in problems:
+        print(f"The map cannot show this: {problem}", file=sys.stderr)
     if args.command == "check":
         for node_id, path in missing:
             print(f"{node_id} cites {path}, which does not exist.", file=sys.stderr)
-        print(f"{len(missing)} cited paths not found.")
-        return 1 if missing else 0
+        print(
+            f"{len(problems)} rows or records the map cannot show; "
+            f"{len(missing)} cited paths not found."
+        )
+        return 1 if missing or problems else 0
     out = args.out if args.out.is_absolute() else args.root / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     plan_page = out.with_name("plan.html").is_file()
-    out.write_text(MapPage(research_map).render(plan_link=plan_page))
+    out.write_text(MapPage(research_map).render(plan_link=plan_page), encoding="utf-8")
     print(
-        f"Wrote {out} with {len(research_map.nodes())} nodes; {len(missing)} cited paths not found."
+        f"Wrote {out} with {len(research_map.nodes())} nodes; {len(problems)} rows or records "
+        f"it cannot show, listed at the top of the page; {len(missing)} cited paths not found."
     )
     return 0
 

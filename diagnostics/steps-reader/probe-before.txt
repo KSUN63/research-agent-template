@@ -1,0 +1,28 @@
+== baseline
+  plan page: {1: ('Load', 'closed'), 2: ('Score', 'open')}; names: []
+  report:    {1: ('Load', 'closed'), 2: ('Score', 'open')}
+  map:       {1: ('Load', 'closed'), 2: ('Score', 'open')}
+== escaped pipe
+  plan page: {1: ('Load', 'closed'), 2: ('Score a | b', 'open')}; names: []
+  report:    {1: ('Load', 'closed'), 2: ('Score a \\', 'none')}
+  map:       {1: ('Load', 'closed'), 2: ('Score a \\', 'none')}
+== indented row
+  plan page: {1: ('Load', 'closed'), 2: ('Score', 'open')}; names: []
+  report:    {1: ('Load', 'closed')}
+  map:       {1: ('Load', 'closed')}
+== no trailing pipe
+  plan page: {1: ('Load', 'closed'), 2: ('Score', 'open')}; names: []
+  report:    {1: ('Load', 'closed'), 2: ('Score', 'open')}
+  map:       {1: ('Load', 'closed')}
+== reordered columns
+  plan page: {1: ('Load', 'closed'), 2: ('Score', 'open')}; names: []
+  report:    {1: ('Load', 'closed'), 2: ('Score', 'open')}
+  map:       {1: ('closed', 'none'), 2: ('open', 'none')}
+== ### heading in Steps
+  plan page: {1: ('Load', 'closed'), 2: ('Score', 'open')}; names: []
+  report:    {1: ('Load', 'closed')}
+  map:       {1: ('Load', 'closed'), 2: ('Score', 'open')}
+== second ## Steps
+  plan page: {1: ('Load', 'closed')}; names: ["docs/plan/PLAN.md line 9: the part 'P' names row 2, which Steps does not have."]
+  report:    {1: ('Load', 'closed')}
+  map:       {1: ('Load', 'closed')}

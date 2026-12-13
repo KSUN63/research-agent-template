@@ -1,0 +1,32 @@
+== The cases that the review named
+blocked by '1 (CI)': research map check: exit 0 -> 1
+blocked by 'row 1': research map check: exit 0 -> 1
+blocked by 'after row 1': research map check: exit 0 -> 1
+blocked by a row it lacks: research map check: exit 0 -> 1
+notes table inside Steps: research map check: exit 0 -> 1
+registration table inside Steps: research map check: exit 0 -> 1
+no Done when column: research map check: exit 0 -> 1
+no Blocked by column: research map check: exit 0 -> 1
+Steps heading in a code fence: same
+empty second Steps heading: same
+row in a comment: plan page check: exit 1 -> 0; plan page: the written page differs; report check: exit 0 -> 1
+row in a code fence: plan page check: exit 1 -> 0; plan page: the written page differs; report check: exit 0 -> 1
+row without leading pipe: plan page check: exit 0 -> 1; plan page: the written page differs; report check: exit 0 -> 1; research map check: exit 0 -> 1
+Steps renamed: plan page check: exit 1 -> 1; report check: exit 0 -> 1; research map check: exit 0 -> 1
+empty Steps table: research map check: exit 0 -> 1
+row after a notes table: report: '# Run of PLAN.md: 0 of 2 rows produced a result' -> '# Run of PLAN.md: 0 of 3 rows produced a result'; research map check: exit 0 -> 1
+unclosed fence before Steps: plan page check: exit 0 -> 1; plan page: the written page differs; report check: exit 0 -> 1; research map check: exit 0 -> 1
+fence closed by a shorter one: plan page check: exit 0 -> 1; plan page: the written page differs; report check: exit 0 -> 1; research map check: exit 0 -> 1
+backticks in an info string: same
+comment opener in a code span: same
+numbered risks table: same
+
+== 300 plans, each made by one to three random changes
+  37  plan page
+ 127  plan page check
+  23  plans with no difference
+  35  report
+ 169  report check
+ 261  research map check
+
+== Differences that no intended change explains: 0

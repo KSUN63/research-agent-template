@@ -1,10 +1,12 @@
 """Tests of the standalone tools. Each tool runs as a subprocess against a temporary repo."""
 
+import html
 import json
 import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,9 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import notebook  # noqa: E402
+import plan_map  # noqa: E402
+import report  # noqa: E402
 import step_record  # noqa: E402
 
 
@@ -803,7 +808,8 @@ def test_notebook_map_shows_records_and_attempts_and_flags_a_missing_citation(
     (repo / "CLAUDE.md").write_text("## The end goal\n\n> The scorer ranks A above B.\n\nIf that\n")
     (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
     (repo / "docs" / "plan" / "steps").mkdir()
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(MAP_RECORD)
+    accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
     attempt = {"id": "a1", "step": "1", "goal": "Read with pandas", "outcome": "failed"}
     (repo / "memory" / "attempts.jsonl").write_text(json.dumps(attempt) + "\n")
 
@@ -1190,7 +1196,7 @@ def test_plan_map_deletes_the_earlier_page_when_the_tool_itself_fails(
 ) -> None:
     """A copy of the tool without its page template fails while rendering."""
     copy = tmp_path_factory.mktemp("tools")
-    for name in ("plan_map.py", "step_record.py"):
+    for name in ("plan_map.py", "plan_steps.py", "step_record.py"):
         shutil.copy(ROOT / "tools" / name, copy / name)
     page = plan_map_repo(repo)
     built = subprocess.run(
@@ -1201,6 +1207,346 @@ def test_plan_map_deletes_the_earlier_page_when_the_tool_itself_fails(
     )
     assert built.returncode == 1 and "The tool failed on this plan" in built.stderr
     assert not page.exists()
+
+
+# -- tools/plan_steps.py: the plan page, the research map and the report read one plan ----
+
+STEPS_HEAD = (
+    "| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |\n"
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+)
+LOAD_ROW = "| 1 | Load | `pytest` passes | standard | unit | none | open | — | — |\n"
+SCORE_ROW = "| 2 | Score | `pytest` passes | standard | unit | none | open | — | 1 |\n"
+ROW_3 = "| 3 | Hidden | `pytest` passes | standard | unit | none | closed | — | 2 |\n"
+REORDERED = (
+    "| # | Status | Step | Done when | Tier | Tests | Resource | Branch / PR | Blocked by |\n"
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+    "| 1 | open | Load | `pytest` passes | standard | unit | none | — | — |\n"
+    "| 2 | open | Score | `pytest` passes | standard | unit | none | — | 1 |\n"
+)
+
+
+def steps_plan(steps: str, more: str = "") -> str:
+    """Return a plan whose one part holds rows 1 and 2, with *steps* as its Steps section."""
+    return (
+        "# Global plan\n\nStatus: draft\n\n## Overview\n\n"
+        "| Part | What it settles | Rows |\n| --- | --- | --- |\n| Skeleton | It runs | 1, 2 |\n\n"
+        f"## Steps\n\n{steps}\n{more}"
+    )
+
+
+def rows_read_by_each_tool(repo: Path) -> list[dict[int, tuple[str, str]]]:
+    """Return the number, the step and the status of every row, as each of the three reads it."""
+    by_plan_page = {n: (r.step, r.status) for n, r in plan_map.PlanOverview(repo).rows.items()}
+    by_report = {r.number: (r.step, r.status) for r in report.Plan(repo).rows()}
+    research = notebook.ResearchMap(repo)
+    by_map = {n: (s.title.split(". ", 1)[1], s.state) for n, s in research.steps.items()}
+    return [by_plan_page, by_report, by_map]
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("steps", "second_step"),
+    [
+        (STEPS_HEAD + LOAD_ROW + SCORE_ROW, "Score"),
+        (STEPS_HEAD + LOAD_ROW + SCORE_ROW.replace("Score", "Score a \\| b"), "Score a | b"),
+        (STEPS_HEAD + LOAD_ROW + "  " + SCORE_ROW, "Score"),
+        (STEPS_HEAD + LOAD_ROW + SCORE_ROW.rstrip().rstrip("|") + "\n", "Score"),
+        (REORDERED, "Score"),
+        (STEPS_HEAD + LOAD_ROW + "\n### Later rows\n\n" + SCORE_ROW, "Score"),
+        (STEPS_HEAD + LOAD_ROW + SCORE_ROW + "<!--\n" + ROW_3 + "-->\n", "Score"),
+        (STEPS_HEAD + LOAD_ROW + SCORE_ROW + "```\n" + ROW_3 + "```\n", "Score"),
+    ],
+    ids=[
+        "plain",
+        "escaped-pipe",
+        "indented",
+        "no-trailing-pipe",
+        "reordered",
+        "subheading",
+        "row-in-a-comment",
+        "row-in-a-code-fence",
+    ],
+)
+def test_the_three_tools_read_the_same_rows_from_one_steps_table(
+    repo: Path, steps: str, second_step: str
+) -> None:
+    """The plan page, the report and the research map show every row as the plan states it."""
+    (repo / "docs" / "plan" / "PLAN.md").write_text(steps_plan(steps))
+    expected = {1: ("Load", "open"), 2: (second_step, "open")}
+    assert rows_read_by_each_tool(repo) == [expected, expected, expected]
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("plan", "reason"),
+    [
+        (
+            steps_plan(STEPS_HEAD + LOAD_ROW, "## Steps\n\n" + STEPS_HEAD + SCORE_ROW),
+            "'## Steps' sections",
+        ),
+        (
+            steps_plan(STEPS_HEAD + LOAD_ROW + SCORE_ROW + "| 3 | Short | x |\n"),
+            "has 3 cells and its header has 9",
+        ),
+    ],
+    ids=["second-steps-section", "short-row"],
+)
+def test_the_three_tools_name_a_steps_table_they_cannot_read(
+    repo: Path, plan: str, reason: str
+) -> None:
+    """No tool shows a plan with a row left out, and each one says why."""
+    plan_map_repo(repo, plan)
+    for name in ("plan_map.py", "report.py", "notebook.py"):
+        checked = tool(name, repo, "check")
+        assert checked.returncode == 1, name
+        assert reason in checked.stdout + checked.stderr, name
+    assert tool("notebook.py", repo, "build").returncode == 0
+    assert html.escape(reason) in (repo / "docs" / "notebook" / "index.html").read_text()
+
+
+ACCEPTED_RECORD = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t")
+RESULT_LINE = "- The loader returned 3 rows; the log is `runs/one/loader.log`.\n"
+
+
+@pytest.mark.parametrize(
+    ("record", "row_status", "state", "label"),
+    [
+        (None, "closed", "closed", "row 1 · closed"),
+        (
+            LOCKED_RECORD.replace("Status: approved 2026-12-01", "Status: draft").replace(
+                "Verdict: confirmed", "Verdict: —"
+            ),
+            "closed",
+            "inprogress",
+            "row 1 · closed · record draft",
+        ),
+        (
+            LOCKED_RECORD.replace(RESULT_LINE, "").replace("Verdict: confirmed", "Verdict: —"),
+            "closed",
+            "inprogress",
+            "row 1 · closed · record open",
+        ),
+        (
+            LOCKED_RECORD.replace("## Consequence for the plan\n\nNone.\n", ""),
+            "closed",
+            "inprogress",
+            "row 1 · closed · confirmed, not yet accepted",
+        ),
+        (LOCKED_RECORD, "closed", "awaiting", "row 1 · closed · confirmed, to accept"),
+        (ACCEPTED_RECORD, "closed", "confirmed", "row 1 · closed · confirmed"),
+        (ACCEPTED_RECORD, "dropped", "dropped", "row 1 · dropped · confirmed"),
+    ],
+    ids=[
+        "no-record",
+        "draft",
+        "open",
+        "awaiting-analysis",
+        "awaiting-acceptance",
+        "accepted",
+        "dropped-row",
+    ],
+)
+def test_the_plan_page_and_the_research_map_colour_a_row_alike(
+    repo: Path, record: str | None, row_status: str, state: str, label: str
+) -> None:
+    """A verdict colours a row only after a person has accepted its record (5.8, row 7).
+
+    A row that the plan marks closed while its record is still in work is not drawn as
+    closed, and the label says which of the two the colour comes from.
+    """
+    plan = OVERVIEW_PLAN.replace("| none | closed |", f"| none | {row_status} |", 1)
+    plan_page = plan_map_repo(repo, plan)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    if record is not None:
+        (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+    assert tool("notebook.py", repo, "build").returncode == 0
+    research = (repo / "docs" / "notebook" / "index.html").read_text()
+    found = re.search(r'<g class="node step s-([a-z]+)" data-id="step-1"', research)
+    assert found, "row 1 has no node on the research map"
+    assert node_state(plan_page.read_text(), 1) == state
+    assert found.group(1) == state
+    assert html.escape(label) in plan_page.read_text()
+    assert page_data(research)["step-1"]["label"] == label
+    for page in (research, plan_page.read_text()):
+        assert ">closed, or a result you accepted" in page
+        assert "confirmed or worked" not in page
+
+
+@pytest.mark.adversarial
+def test_the_research_map_names_each_record_it_cannot_place_and_draws_no_node_for_it(
+    repo: Path,
+) -> None:
+    """A misnamed record and a record of a row the plan does not have are named, not drawn."""
+    plan_map_repo(repo)
+    steps = repo / "docs" / "plan" / "steps"
+    steps.mkdir()
+    unfinished = MAP_RECORD.split("## Result")[0] + "## Result\n\n## Analysis\n\n## Amendments\n"
+    (steps / "loader.md").write_text(unfinished)
+    (steps / "07-extra.md").write_text(unfinished)
+    reasons = ("loader.md is not named as a step record is", "belongs to row 7, which Steps")
+    for name in ("plan_map.py", "notebook.py"):
+        checked = tool(name, repo, "check")
+        assert checked.returncode == 1, name
+        assert all(reason in checked.stderr for reason in reasons), name
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    assert 'data-id="step-7"' not in page
+    assert all(reason in page for reason in reasons)
+
+
+@pytest.mark.adversarial
+def test_the_research_map_keeps_an_html_comment_in_the_plan_inert(repo: Path) -> None:
+    """A ``<!--`` in the page data would change how the browser reads the script block."""
+    plan = MAP_PLAN.replace("The loader reads one file", "The loader <!-- reads </script>")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(plan)
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    data = page.split('<script id="data" type="application/json">', 1)[1].split("</script>")[0]
+    assert "<" not in data
+    assert json.loads(data)["step-1"]["title"] == "1. The loader <!-- reads </script>"
+
+
+def page_data(page: str) -> dict[str, dict[str, object]]:
+    """Return the panel data of every node of a research map page."""
+    data = page.split('<script id="data" type="application/json">', 1)[1].split("</script>")[0]
+    found: dict[str, dict[str, object]] = json.loads(data)
+    return found
+
+
+@pytest.mark.adversarial
+def test_the_research_map_keeps_a_placeholder_in_the_goal_or_a_cell_inert(repo: Path) -> None:
+    """Text that looks like a placeholder of the page is shown as text, never filled in."""
+    (repo / "CLAUDE.md").write_text("## The end goal\n\n> The goal @@SUMMARY@@ stays.\n")
+    plan = MAP_PLAN.replace("The loader reads one file", "The loader @@DATA@@ @@GOAL@@")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(plan)
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    assert "<strong>End goal.</strong> The goal @@SUMMARY@@ stays.</p>" in page
+    assert page.count('<script id="data"') == 1
+    assert page.count('"id": "step-1"') == 1
+    assert page_data(page)["step-1"]["title"] == "1. The loader @@DATA@@ @@GOAL@@"
+
+
+ROW_WITHOUT_PIPE = "2 | Score | `pytest` passes | standard | unit | none | open | — | 1 |\n"
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("plan", "reason"),
+    [
+        (steps_plan(STEPS_HEAD + LOAD_ROW + ROW_WITHOUT_PIPE), "leading '|'"),
+        (
+            steps_plan(STEPS_HEAD + LOAD_ROW + SCORE_ROW).replace(
+                "## Steps\n", "## Steps (revised)\n"
+            ),
+            "outside '## Steps'",
+        ),
+        (
+            steps_plan(STEPS_HEAD + LOAD_ROW, "## Later\n\n" + STEPS_HEAD + SCORE_ROW),
+            "outside '## Steps'",
+        ),
+    ],
+    ids=["row-without-leading-pipe", "renamed-section", "rows-under-another-heading"],
+)
+def test_no_tool_passes_a_plan_whose_rows_it_does_not_read(
+    repo: Path, plan: str, reason: str
+) -> None:
+    """A row that no tool reads would leave the report's denominator short in silence (4.5)."""
+    plan_map_repo(repo, plan)
+    for name in ("plan_map.py", "report.py", "notebook.py"):
+        checked = tool(name, repo, "check")
+        assert checked.returncode == 1, name
+        assert reason in checked.stdout + checked.stderr, name
+    assert "map" not in tool("report.py", repo, "check").stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "plan",
+    [steps_plan(STEPS_HEAD), steps_plan("No table yet.\n"), None],
+    ids=["empty-table", "no-table", "no-plan"],
+)
+def test_the_research_map_names_a_record_that_the_plan_has_no_row_for(
+    repo: Path, plan: str | None
+) -> None:
+    """A record that the map cannot place is named, whatever the plan lacks."""
+    if plan is not None:
+        (repo / "docs" / "plan" / "PLAN.md").write_text(plan)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(ACCEPTED_RECORD)
+    checked = tool("notebook.py", repo, "check")
+    assert checked.returncode == 1
+    assert "01-loader.md belongs to row 1" in checked.stderr
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    assert "01-loader.md belongs to row 1" in page
+    assert 'data-id="step-1"' not in page
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("plan", "record", "reason"),
+    [
+        (
+            MAP_PLAN,
+            ACCEPTED_RECORD.replace("returns 3 rows.", "returns 4 rows."),
+            "its registration differs from the one that was approved",
+        ),
+        (
+            MAP_PLAN,
+            MAP_RECORD.replace("Status: approved 2026-12-01", "Status: draft"),
+            "nobody approved its registration",
+        ),
+        (MAP_PLAN.replace("| none | closed |", "| none | done |", 1), ACCEPTED_RECORD, "'done'"),
+        (
+            MAP_PLAN.replace("| none | closed | — | — |", "| none | closed | — | row 0 |"),
+            ACCEPTED_RECORD,
+            "not a list of row numbers",
+        ),
+    ],
+    ids=["registration-edited", "verdict-without-approval", "bad-status", "bad-blocked-by"],
+)
+def test_the_research_map_draws_no_node_for_a_row_it_names_as_a_problem(
+    repo: Path, plan: str, record: str, reason: str
+) -> None:
+    """The page never colours a row that its own list of problems says it cannot show."""
+    (repo / "docs" / "plan" / "PLAN.md").write_text(plan)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    assert reason in html.unescape(page)
+    assert 'data-id="step-1"' not in page
+    assert 'data-id="step-2"' in page
+
+
+@pytest.mark.adversarial
+def test_the_research_map_counts_every_row_and_names_why_a_record_has_no_place(
+    repo: Path,
+) -> None:
+    """A record of an unreadable row is not said to have no row, and the count says 2 rows."""
+    plan_map_repo(repo, steps_plan(STEPS_HEAD + LOAD_ROW + "| 2 | Short | x |\n"))
+    (repo / "docs" / "plan" / "steps").mkdir()
+    (repo / "docs" / "plan" / "steps" / "02-score.md").write_text(ACCEPTED_RECORD)
+    checked = tool("notebook.py", repo, "check")
+    assert "02-score.md belongs to row 2, whose line in Steps cannot be read" in checked.stderr
+    assert "which Steps does not have" not in checked.stderr
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    assert "The plan has 2 rows, and the map shows 1 of them" in page
+    assert "planned steps" not in page
+
+
+def test_the_plan_page_does_not_call_a_table_with_a_missing_column_empty(repo: Path) -> None:
+    """A missing column is named once, and the rows under it are not said to be absent."""
+    plan_map_repo(repo, OVERVIEW_PLAN.replace("| Done when |", "| Done |"))
+    checked = tool("plan_map.py", repo, "check")
+    assert checked.returncode == 1
+    assert "has no column 'done when'" in checked.stderr
+    assert "holds no row" not in checked.stderr
 
 
 # -- tools/report.py: the report that a run hands to the user (sequencing.md 5.11) --------
@@ -1367,3 +1713,271 @@ def test_report_counts_a_result_that_matches_no_plan_row_outside_the_denominator
     assert "0 of 0 rows produced a result" in written
     assert "1 record(s) with a result match no row of the plan: step 03" in written
     assert "### Step 03" in written
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (
+            lambda text: re.sub(r"^Status: approved.*$", "Status: draft", text, flags=re.M),
+            "nobody approved its registration",
+        ),
+        (
+            lambda text: text.replace("At least 10 of the 12", "At least 9 of the 12", 1),
+            "its registration differs from the one that was approved",
+        ),
+        (None, "Row 3 has two step records"),
+    ],
+    ids=["verdict-without-approval", "registration-edited", "two-records"],
+)
+def test_report_refuses_a_record_that_the_plan_pages_refuse(
+    repo: Path, change: Callable[[str], str] | None, reason: str
+) -> None:
+    """The report pairs records with rows as the plan page does (5.11)."""
+    path = finished(repo)
+    if change is None:
+        (path.parent / "03-other.md").write_text(path.read_text())
+    else:
+        path.write_text(change(path.read_text()))
+    refused = tool("report.py", repo, "check")
+    assert refused.returncode == 1
+    assert reason in refused.stdout
+    assert tool("report.py", repo, "write").returncode == 1
+
+
+REPORT_HEAD = "## Steps\n\n" + STEPS_HEAD
+SCORER_ROW = "| 3 | The scorer runs | the test passes | standard | unit | none | open | — | — |\n"
+NEXT_ROW = (
+    "| 4 | The ranking is reported | the test passes | standard | unit | none | open | — | {} |\n"
+)
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("steps", "more"),
+    [
+        (REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("3 (CI)"), ""),
+        (REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("row 3"), ""),
+        (REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("after row 3"), ""),
+        (REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("9"), ""),
+        (
+            REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("3"),
+            "\n### Notes\n\n| Note | Detail |\n| --- | --- |\n| a | b |\n",
+        ),
+        (
+            REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("3"),
+            "\n### Row 4 — The ranking\n\n#### What each outcome will mean\n\n"
+            "| Outcome | What it means | Consequence for the plan |\n| --- | --- | --- |\n"
+            "| As expected | It ranks | Row 5 starts |\n",
+        ),
+        (
+            (REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("3"))
+            .replace(" Done when |", "")
+            .replace(" the test passes |", ""),
+            "",
+        ),
+        (
+            (REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("3"))
+            .replace(" Blocked by |", "")
+            .replace(" — | 3 |", " — |")
+            .replace(" — | — |\n", " — |\n"),
+            "",
+        ),
+        (
+            REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("3"),
+            "\n## Notes\n\n```\n## Steps\n\n" + STEPS_HEAD + SCORER_ROW + "```\n",
+        ),
+        (REPORT_HEAD + SCORER_ROW + NEXT_ROW.format("3"), "\n## Steps\n\n"),
+    ],
+    ids=[
+        "blocked-by-with-a-note",
+        "blocked-by-row-n",
+        "blocked-by-after-row-n",
+        "blocked-by-an-unknown-row",
+        "notes-table-inside-steps",
+        "registration-table-inside-steps",
+        "no-done-when-column",
+        "no-blocked-by-column",
+        "steps-heading-in-a-code-fence",
+        "empty-second-steps-heading",
+    ],
+)
+def test_report_writes_a_plan_whose_rows_it_reads_whatever_the_plan_page_needs(
+    repo: Path, steps: str, more: str
+) -> None:
+    """The report refuses only what changes the row count, a status or a pairing (5.11).
+
+    It runs in pre-commit and in CI, so a refusal over a cell that changes no word of the
+    report would block every commit.
+    """
+    write_plan(repo, body=steps + more + "\n" + PLAN_ROW)
+    checked = tool("report.py", repo, "check")
+    assert checked.returncode == 0, checked.stdout
+    assert [row.number for row in report.Plan(repo).rows()] == [3, 4]
+
+
+@pytest.mark.parametrize(
+    "more",
+    ["\n## Notes\n\n```\n## Steps\n\n" + STEPS_HEAD + "```\n", "\n## Steps\n\n"],
+    ids=["steps-heading-in-a-code-fence", "empty-second-steps-heading"],
+)
+def test_plan_map_draws_a_plan_with_a_steps_heading_that_holds_no_rows(
+    repo: Path, more: str
+) -> None:
+    """A heading in a code fence, or one with nothing under it, adds no row and no refusal."""
+    plan_map_repo(repo, OVERVIEW_PLAN + more)
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+
+
+def test_report_states_an_empty_steps_table_as_it_is(repo: Path) -> None:
+    """An empty table is not called absent, and a missing one is not called empty."""
+    write_plan(repo, body=REPORT_HEAD + "\n" + PLAN_ROW)
+    assert tool("report.py", repo, "write").returncode == 0
+    written = next((repo / "docs" / "reports").glob("*-run.md")).read_text()
+    assert "'## Steps' in `docs/plan/PLAN.md` holds no row" in written
+    assert "holds no Steps table" not in written
+
+
+# -- round three: the report never leaves a row out in silence ----------------------------
+
+NOTES = "\n### Notes\n\n| Note | Detail |\n| --- | --- |\n| a | b |\n\n"
+ROW_2_IN_PROGRESS = SCORE_ROW.replace("| open |", "| in progress |")
+
+
+def plan_rows_and_check(
+    repo: Path, plan: str
+) -> tuple[list[int], subprocess.CompletedProcess[str]]:
+    """Write *plan* and return the rows that the report counts and its check."""
+    (repo / "docs" / "plan" / "PLAN.md").write_text(plan)
+    return [row.number for row in report.Plan(repo).rows()], tool("report.py", repo, "check")
+
+
+@pytest.mark.adversarial
+def test_report_counts_a_row_that_follows_another_table_inside_steps(repo: Path) -> None:
+    """A table run ends at a blank line, so a row after a notes table is a row again (N1)."""
+    rows, checked = plan_rows_and_check(
+        repo, steps_plan(STEPS_HEAD + LOAD_ROW + NOTES + ROW_2_IN_PROGRESS)
+    )
+    assert rows == [1, 2]
+    assert checked.returncode == 1 and "row 2 of docs/plan/PLAN.md says" in checked.stdout
+
+    rows, checked = plan_rows_and_check(
+        repo, steps_plan(STEPS_HEAD + LOAD_ROW + SCORE_ROW + NOTES + ROW_2_IN_PROGRESS)
+    )
+    assert checked.returncode == 1 and "row 2 appears more than once" in checked.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "plan",
+    [
+        "# Plan\n\n## Inventory\n\n```\nnot closed\n\n" + steps_plan(STEPS_HEAD + LOAD_ROW),
+        "# Plan\n\n## Inventory\n\n~~~~\nclosed by a shorter fence\n~~~\n\n"
+        + steps_plan(STEPS_HEAD + LOAD_ROW),
+        "# Plan\n\n<!--\nnot closed\n\n" + steps_plan(STEPS_HEAD + LOAD_ROW),
+    ],
+    ids=["unclosed-fence", "fence-closed-by-a-shorter-one", "unclosed-comment"],
+)
+def test_report_names_a_fence_or_comment_that_is_never_closed(repo: Path, plan: str) -> None:
+    """An unclosed fence or comment is a problem, and it hides no row (N2)."""
+    rows, checked = plan_rows_and_check(repo, plan)
+    assert rows == [1]
+    assert checked.returncode == 1 and "never closed" in checked.stdout
+    assert "holds no Steps table" not in checked.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "prose",
+    ["```python3 tools/x.py``` runs it.\n\n", "Never use `<!--` in a cell.\n\n"],
+    ids=["backticks-in-an-info-string", "comment-opener-in-a-code-span"],
+)
+def test_prose_in_steps_hides_no_row(repo: Path, prose: str) -> None:
+    """Text that only looks like a fence or a comment opener hides nothing (N3, N6)."""
+    plan = steps_plan(prose + STEPS_HEAD + LOAD_ROW + SCORE_ROW, "\n<!-- a real comment -->\n")
+    rows, checked = plan_rows_and_check(repo, plan)
+    assert rows == [1, 2]
+    assert checked.returncode == 0, checked.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "table",
+    [
+        "## Risks\n\n| # | Risk | Status |\n| --- | --- | --- |\n| 1 | Late data | open |\n",
+        "## Open decisions\n\n| # | Decision | Blocks step | Status |\n"
+        "| --- | --- | --- | --- |\n| 1 | Which baseline | 2 | open |\n",
+    ],
+    ids=["risks", "open-decisions"],
+)
+def test_report_accepts_a_numbered_table_that_is_not_a_table_of_steps(
+    repo: Path, table: str
+) -> None:
+    """Only a table with the columns of a step is a table of steps (N4)."""
+    rows, checked = plan_rows_and_check(repo, steps_plan(STEPS_HEAD + LOAD_ROW, "\n" + table))
+    assert rows == [1]
+    assert checked.returncode == 0, checked.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("hidden", "line"),
+    [
+        ("<!--\n" + SCORE_ROW + "-->\n", 17),
+        ("```\n" + SCORE_ROW + "```\n", 17),
+        ("\n> " + SCORE_ROW, 17),
+    ],
+    ids=["comment", "code-fence", "quoted"],
+)
+def test_report_names_each_numbered_line_of_steps_that_it_does_not_count(
+    repo: Path, hidden: str, line: int
+) -> None:
+    """The report counts every line of Steps that looks like a row, read without masking."""
+    rows, checked = plan_rows_and_check(repo, steps_plan(STEPS_HEAD + LOAD_ROW + hidden))
+    assert rows == [1]
+    assert checked.returncode == 1
+    assert f"line {line} looks like a row of Steps, and the report does not count it" in (
+        checked.stdout
+    )
+
+
+def test_research_map_counts_the_rows_it_shows(repo: Path) -> None:
+    """The count of the plan's rows is never smaller than the rows the map shows (N5)."""
+    (repo / "docs" / "plan" / "PLAN.md").write_text(
+        steps_plan(STEPS_HEAD + LOAD_ROW + NOTES + SCORE_ROW)
+    )
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    assert "The plan has 2 rows, and the map shows 2 of them" in page
+
+
+def test_research_map_says_why_a_record_of_a_readable_row_has_no_node(repo: Path) -> None:
+    """A row that the pages cannot show for a missing column is not called unreadable (N6)."""
+    head = "| # | Step | Tier | Status |\n| --- | --- | --- | --- |\n"
+    (repo / "docs" / "plan" / "PLAN.md").write_text(
+        steps_plan(head + "| 1 | Load | standard | open |\n")
+    )
+    (repo / "docs" / "plan" / "steps").mkdir()
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(ACCEPTED_RECORD)
+    checked = tool("notebook.py", repo, "check")
+    assert "cannot be read" not in checked.stderr
+    assert "01-loader.md belongs to row 1, which the pages cannot show" in checked.stderr
+
+
+def test_research_map_names_an_empty_steps_table(repo: Path) -> None:
+    """With no row and no record, the empty table is still named."""
+    (repo / "docs" / "plan" / "PLAN.md").write_text(steps_plan(STEPS_HEAD))
+    checked = tool("notebook.py", repo, "check")
+    assert checked.returncode == 1
+    assert "'## Steps' holds no row" in checked.stderr
+
+
+def test_report_refuses_a_status_outside_the_four(repo: Path) -> None:
+    """A status the report cannot read would decide in silence whether the row ran."""
+    rows, checked = plan_rows_and_check(
+        repo, steps_plan(STEPS_HEAD + LOAD_ROW.replace("| open |", "| done |"))
+    )
+    assert rows == [1]
+    assert checked.returncode == 1 and "the status 'done'" in checked.stdout

@@ -1,0 +1,641 @@
+..FFFFFFFFFFF.FFF                                                        [100%]
+=================================== FAILURES ===================================
+__ test_the_three_tools_read_the_same_rows_from_one_steps_table[escaped-pipe] __
+
+repo = PosixPath('<pytest tmp>/test_the_three_tools_read_the_1')
+steps = '| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |\n| --- | --- | --- | --- | ---...dard | unit | none | open | — | — |\n| 2 | Score a \\| b | `pytest` passes | standard | unit | none | open | — | 1 |\n'
+second_step = 'Score a | b'
+
+    @pytest.mark.adversarial
+    @pytest.mark.parametrize(
+        ("steps", "second_step"),
+        [
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.replace("Score", "Score a \\| b"), "Score a | b"),
+            (STEPS_HEAD + LOAD_ROW + "  " + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.rstrip().rstrip("|") + "\n", "Score"),
+            (REORDERED, "Score"),
+            (STEPS_HEAD + LOAD_ROW + "\n### Later rows\n\n" + SCORE_ROW, "Score"),
+        ],
+        ids=["plain", "escaped-pipe", "indented", "no-trailing-pipe", "reordered", "subheading"],
+    )
+    def test_the_three_tools_read_the_same_rows_from_one_steps_table(
+        repo: Path, steps: str, second_step: str
+    ) -> None:
+        """The plan page, the report and the research map show every row as the plan states it."""
+        (repo / "docs" / "plan" / "PLAN.md").write_text(steps_plan(steps))
+        expected = {1: ("Load", "open"), 2: (second_step, "open")}
+>       assert rows_read_by_each_tool(repo) == [expected, expected, expected]
+E       AssertionError: assert [{1: ('Load',...\\', 'none')}] == [{1: ('Load',... b', 'open')}]
+E         
+E         At index 1 diff: {1: ('Load', 'open'), 2: ('Score a \\', 'none')} != {1: ('Load', 'open'), 2: ('Score a | b', 'open')}
+E         Use -v to get more diff
+
+tests/test_tools.py:1264: AssertionError
+____ test_the_three_tools_read_the_same_rows_from_one_steps_table[indented] ____
+
+repo = PosixPath('<pytest tmp>/test_the_three_tools_read_the_2')
+steps = '| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |\n| --- | --- | --- | --- | ---...| standard | unit | none | open | — | — |\n  | 2 | Score | `pytest` passes | standard | unit | none | open | — | 1 |\n'
+second_step = 'Score'
+
+    @pytest.mark.adversarial
+    @pytest.mark.parametrize(
+        ("steps", "second_step"),
+        [
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.replace("Score", "Score a \\| b"), "Score a | b"),
+            (STEPS_HEAD + LOAD_ROW + "  " + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.rstrip().rstrip("|") + "\n", "Score"),
+            (REORDERED, "Score"),
+            (STEPS_HEAD + LOAD_ROW + "\n### Later rows\n\n" + SCORE_ROW, "Score"),
+        ],
+        ids=["plain", "escaped-pipe", "indented", "no-trailing-pipe", "reordered", "subheading"],
+    )
+    def test_the_three_tools_read_the_same_rows_from_one_steps_table(
+        repo: Path, steps: str, second_step: str
+    ) -> None:
+        """The plan page, the report and the research map show every row as the plan states it."""
+        (repo / "docs" / "plan" / "PLAN.md").write_text(steps_plan(steps))
+        expected = {1: ("Load", "open"), 2: (second_step, "open")}
+>       assert rows_read_by_each_tool(repo) == [expected, expected, expected]
+E       AssertionError: assert [{1: ('Load',...ad', 'open')}] == [{1: ('Load',...re', 'open')}]
+E         
+E         At index 1 diff: {1: ('Load', 'open')} != {1: ('Load', 'open'), 2: ('Score', 'open')}
+E         Use -v to get more diff
+
+tests/test_tools.py:1264: AssertionError
+_ test_the_three_tools_read_the_same_rows_from_one_steps_table[no-trailing-pipe] _
+
+repo = PosixPath('<pytest tmp>/test_the_three_tools_read_the_3')
+steps = '| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |\n| --- | --- | --- | --- | ---...es | standard | unit | none | open | — | — |\n| 2 | Score | `pytest` passes | standard | unit | none | open | — | 1 \n'
+second_step = 'Score'
+
+    @pytest.mark.adversarial
+    @pytest.mark.parametrize(
+        ("steps", "second_step"),
+        [
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.replace("Score", "Score a \\| b"), "Score a | b"),
+            (STEPS_HEAD + LOAD_ROW + "  " + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.rstrip().rstrip("|") + "\n", "Score"),
+            (REORDERED, "Score"),
+            (STEPS_HEAD + LOAD_ROW + "\n### Later rows\n\n" + SCORE_ROW, "Score"),
+        ],
+        ids=["plain", "escaped-pipe", "indented", "no-trailing-pipe", "reordered", "subheading"],
+    )
+    def test_the_three_tools_read_the_same_rows_from_one_steps_table(
+        repo: Path, steps: str, second_step: str
+    ) -> None:
+        """The plan page, the report and the research map show every row as the plan states it."""
+        (repo / "docs" / "plan" / "PLAN.md").write_text(steps_plan(steps))
+        expected = {1: ("Load", "open"), 2: (second_step, "open")}
+>       assert rows_read_by_each_tool(repo) == [expected, expected, expected]
+E       AssertionError: assert [{1: ('Load',...ad', 'open')}] == [{1: ('Load',...re', 'open')}]
+E         
+E         At index 2 diff: {1: ('Load', 'open')} != {1: ('Load', 'open'), 2: ('Score', 'open')}
+E         Use -v to get more diff
+
+tests/test_tools.py:1264: AssertionError
+___ test_the_three_tools_read_the_same_rows_from_one_steps_table[reordered] ____
+
+repo = PosixPath('<pytest tmp>/test_the_three_tools_read_the_4')
+steps = '| # | Status | Step | Done when | Tier | Tests | Resource | Branch / PR | Blocked by |\n| --- | --- | --- | --- | ---...` passes | standard | unit | none | — | — |\n| 2 | open | Score | `pytest` passes | standard | unit | none | — | 1 |\n'
+second_step = 'Score'
+
+    @pytest.mark.adversarial
+    @pytest.mark.parametrize(
+        ("steps", "second_step"),
+        [
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.replace("Score", "Score a \\| b"), "Score a | b"),
+            (STEPS_HEAD + LOAD_ROW + "  " + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.rstrip().rstrip("|") + "\n", "Score"),
+            (REORDERED, "Score"),
+            (STEPS_HEAD + LOAD_ROW + "\n### Later rows\n\n" + SCORE_ROW, "Score"),
+        ],
+        ids=["plain", "escaped-pipe", "indented", "no-trailing-pipe", "reordered", "subheading"],
+    )
+    def test_the_three_tools_read_the_same_rows_from_one_steps_table(
+        repo: Path, steps: str, second_step: str
+    ) -> None:
+        """The plan page, the report and the research map show every row as the plan states it."""
+        (repo / "docs" / "plan" / "PLAN.md").write_text(steps_plan(steps))
+        expected = {1: ("Load", "open"), 2: (second_step, "open")}
+>       assert rows_read_by_each_tool(repo) == [expected, expected, expected]
+E       AssertionError: assert [{1: ('Load',...en', 'none')}] == [{1: ('Load',...re', 'open')}]
+E         
+E         At index 2 diff: {1: ('open', 'none'), 2: ('open', 'none')} != {1: ('Load', 'open'), 2: ('Score', 'open')}
+E         Use -v to get more diff
+
+tests/test_tools.py:1264: AssertionError
+___ test_the_three_tools_read_the_same_rows_from_one_steps_table[subheading] ___
+
+repo = PosixPath('<pytest tmp>/test_the_three_tools_read_the_5')
+steps = '| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |\n| --- | --- | --- | --- | ---...| none | open | — | — |\n\n### Later rows\n\n| 2 | Score | `pytest` passes | standard | unit | none | open | — | 1 |\n'
+second_step = 'Score'
+
+    @pytest.mark.adversarial
+    @pytest.mark.parametrize(
+        ("steps", "second_step"),
+        [
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.replace("Score", "Score a \\| b"), "Score a | b"),
+            (STEPS_HEAD + LOAD_ROW + "  " + SCORE_ROW, "Score"),
+            (STEPS_HEAD + LOAD_ROW + SCORE_ROW.rstrip().rstrip("|") + "\n", "Score"),
+            (REORDERED, "Score"),
+            (STEPS_HEAD + LOAD_ROW + "\n### Later rows\n\n" + SCORE_ROW, "Score"),
+        ],
+        ids=["plain", "escaped-pipe", "indented", "no-trailing-pipe", "reordered", "subheading"],
+    )
+    def test_the_three_tools_read_the_same_rows_from_one_steps_table(
+        repo: Path, steps: str, second_step: str
+    ) -> None:
+        """The plan page, the report and the research map show every row as the plan states it."""
+        (repo / "docs" / "plan" / "PLAN.md").write_text(steps_plan(steps))
+        expected = {1: ("Load", "open"), 2: (second_step, "open")}
+>       assert rows_read_by_each_tool(repo) == [expected, expected, expected]
+E       AssertionError: assert [{1: ('Load',...re', 'open')}] == [{1: ('Load',...re', 'open')}]
+E         
+E         At index 1 diff: {1: ('Load', 'open')} != {1: ('Load', 'open'), 2: ('Score', 'open')}
+E         Use -v to get more diff
+
+tests/test_tools.py:1264: AssertionError
+_ test_the_three_tools_name_a_steps_table_they_cannot_read[second-steps-section] _
+
+repo = PosixPath('<pytest tmp>/test_the_three_tools_name_a_st0')
+plan = '# Global plan\n\nStatus: draft\n\n## Overview\n\n| Part | What it settles | Rows |\n| --- | --- | --- |\n| Skeleton |...| --- | --- | --- | --- | --- | --- | --- |\n| 2 | Score | `pytest` passes | standard | unit | none | open | — | 1 |\n'
+reason = "'## Steps' sections"
+
+    @pytest.mark.adversarial
+    @pytest.mark.parametrize(
+        ("plan", "reason"),
+        [
+            (
+                steps_plan(STEPS_HEAD + LOAD_ROW, "## Steps\n\n" + STEPS_HEAD + SCORE_ROW),
+                "'## Steps' sections",
+            ),
+            (
+                steps_plan(STEPS_HEAD + LOAD_ROW + SCORE_ROW + "| 3 | Short | x |\n"),
+                "has 3 cells and its header has 9",
+            ),
+        ],
+        ids=["second-steps-section", "short-row"],
+    )
+    def test_the_three_tools_name_a_steps_table_they_cannot_read(
+        repo: Path, plan: str, reason: str
+    ) -> None:
+        """No tool shows a plan with a row left out, and each one says why."""
+        plan_map_repo(repo, plan)
+        for name in ("plan_map.py", "report.py", "notebook.py"):
+            checked = tool(name, repo, "check")
+            assert checked.returncode == 1, name
+>           assert reason in checked.stdout + checked.stderr, name
+E           AssertionError: plan_map.py
+E           assert "'## Steps' sections" in ('' + "FAIL docs/plan/PLAN.md line 9: the part 'Skeleton' names row 2, which Steps does not have.\nThe plan map was not written. Fix the plan, then build again.\n")
+E            +  where '' = CompletedProcess(args=['~/.cache/uv/archive-v0/FUxlmBnywOFp38dL/bin/python', '~/Documents/rese...t 'Skeleton' names row 2, which Steps does not have.\nThe plan map was not written. Fix the plan, then build again.\n").stdout
+E            +  and   "FAIL docs/plan/PLAN.md line 9: the part 'Skeleton' names row 2, which Steps does not have.\nThe plan map was not written. Fix the plan, then build again.\n" = CompletedProcess(args=['~/.cache/uv/archive-v0/FUxlmBnywOFp38dL/bin/python', '~/Documents/rese...t 'Skeleton' names row 2, which Steps does not have.\nThe plan map was not written. Fix the plan, then build again.\n").stderr
+
+tests/test_tools.py:1290: AssertionError
+_____ test_the_three_tools_name_a_steps_table_they_cannot_read[short-row] ______
+
+repo = PosixPath('<pytest tmp>/test_the_three_tools_name_a_st1')
+plan = '# Global plan\n\nStatus: draft\n\n## Overview\n\n| Part | What it settles | Rows |\n| --- | --- | --- |\n| Skeleton |... none | open | — | — |\n| 2 | Score | `pytest` passes | standard | unit | none | open | — | 1 |\n| 3 | Short | x |\n\n'
+reason = 'has 3 cells and its header has 9'
+
+    @pytest.mark.adversarial
+    @pytest.mark.parametrize(
+        ("plan", "reason"),
+        [
+            (
+                steps_plan(STEPS_HEAD + LOAD_ROW, "## Steps\n\n" + STEPS_HEAD + SCORE_ROW),
+                "'## Steps' sections",
+            ),
+            (
+                steps_plan(STEPS_HEAD + LOAD_ROW + SCORE_ROW + "| 3 | Short | x |\n"),
+                "has 3 cells and its header has 9",
+            ),
+        ],
+        ids=["second-steps-section", "short-row"],
+    )
+    def test_the_three_tools_name_a_steps_table_they_cannot_read(
+        repo: Path, plan: str, reason: str
+    ) -> None:
+        """No tool shows a plan with a row left out, and each one says why."""
+        plan_map_repo(repo, plan)
+        for name in ("plan_map.py", "report.py", "notebook.py"):
+            checked = tool(name, repo, "check")
+>           assert checked.returncode == 1, name
+E           AssertionError: report.py
+E           assert 0 == 1
+E            +  where 0 = CompletedProcess(args=['~/.cache/uv/archive-v0/FUxlmBnywOFp38dL/bin/python', '~/Documents/rese...ools_name_a_st1', 'check'], returncode=0, stdout='0 record(s) with a result; the report would be written\n', stderr='').returncode
+
+tests/test_tools.py:1289: AssertionError
+______ test_the_plan_page_and_the_research_map_colour_a_row_alike[draft] _______
+
+repo = PosixPath('<pytest tmp>/test_the_plan_page_and_the_res0')
+record = '# Step 1: The loader reads one file\n\nStatus: draft\nApproved by: t\nRegistered: 56786c3ce82e4454\nPlan reviewed by:...nalysis\n\nVerdict: —\n\nThe expectation held: 3 of 3 rows.\n\n## Consequence for the plan\n\nNone.\n\n## Amendments\n'
+row_status = 'closed', state = 'closed'
+
+    @pytest.mark.parametrize(
+        ("record", "row_status", "state"),
+        [
+            (
+                LOCKED_RECORD.replace("Status: approved 2026-12-01", "Status: draft").replace(
+                    "Verdict: confirmed", "Verdict: —"
+                ),
+                "closed",
+                "closed",
+            ),
+            (LOCKED_RECORD.replace(RESULT_LINE, ""), "closed", "closed"),
+            (LOCKED_RECORD.replace("## Consequence for the plan\n\nNone.\n", ""), "closed", "closed"),
+            (LOCKED_RECORD, "closed", "awaiting"),
+            (ACCEPTED_RECORD, "closed", "confirmed"),
+            (ACCEPTED_RECORD, "dropped", "dropped"),
+        ],
+        ids=["draft", "open", "awaiting-analysis", "awaiting-acceptance", "accepted", "dropped-row"],
+    )
+    def test_the_plan_page_and_the_research_map_colour_a_row_alike(
+        repo: Path, record: str, row_status: str, state: str
+    ) -> None:
+        """A verdict colours a row only after a person has accepted its record (5.8, row 7)."""
+        plan = OVERVIEW_PLAN.replace("| none | closed |", f"| none | {row_status} |", 1)
+        plan_page = plan_map_repo(repo, plan)
+        (repo / "docs" / "plan" / "steps").mkdir()
+        (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+        built = tool("plan_map.py", repo, "build")
+        assert built.returncode == 0, built.stderr
+        assert tool("notebook.py", repo, "build").returncode == 0
+        research = (repo / "docs" / "notebook" / "index.html").read_text()
+        found = re.search(r'<g class="node step s-([a-z]+)" data-id="step-1"', research)
+        assert found, "row 1 has no node on the research map"
+        assert node_state(plan_page.read_text(), 1) == state
+>       assert found.group(1) == state
+E       AssertionError: assert 'draft' == 'closed'
+E         
+E         - closed
+E         + draft
+
+tests/test_tools.py:1332: AssertionError
+_______ test_the_plan_page_and_the_research_map_colour_a_row_alike[open] _______
+
+repo = PosixPath('<pytest tmp>/test_the_plan_page_and_the_res1')
+record = '# Step 1: The loader reads one file\n\nStatus: approved 2026-12-01\nApproved by: t\nRegistered: 56786c3ce82e4454\nPla...n\nVerdict: confirmed\n\nThe expectation held: 3 of 3 rows.\n\n## Consequence for the plan\n\nNone.\n\n## Amendments\n'
+row_status = 'closed', state = 'closed'
+
+    @pytest.mark.parametrize(
+        ("record", "row_status", "state"),
+        [
+            (
+                LOCKED_RECORD.replace("Status: approved 2026-12-01", "Status: draft").replace(
+                    "Verdict: confirmed", "Verdict: —"
+                ),
+                "closed",
+                "closed",
+            ),
+            (LOCKED_RECORD.replace(RESULT_LINE, ""), "closed", "closed"),
+            (LOCKED_RECORD.replace("## Consequence for the plan\n\nNone.\n", ""), "closed", "closed"),
+            (LOCKED_RECORD, "closed", "awaiting"),
+            (ACCEPTED_RECORD, "closed", "confirmed"),
+            (ACCEPTED_RECORD, "dropped", "dropped"),
+        ],
+        ids=["draft", "open", "awaiting-analysis", "awaiting-acceptance", "accepted", "dropped-row"],
+    )
+    def test_the_plan_page_and_the_research_map_colour_a_row_alike(
+        repo: Path, record: str, row_status: str, state: str
+    ) -> None:
+        """A verdict colours a row only after a person has accepted its record (5.8, row 7)."""
+        plan = OVERVIEW_PLAN.replace("| none | closed |", f"| none | {row_status} |", 1)
+        plan_page = plan_map_repo(repo, plan)
+        (repo / "docs" / "plan" / "steps").mkdir()
+        (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+        built = tool("plan_map.py", repo, "build")
+        assert built.returncode == 0, built.stderr
+        assert tool("notebook.py", repo, "build").returncode == 0
+        research = (repo / "docs" / "notebook" / "index.html").read_text()
+        found = re.search(r'<g class="node step s-([a-z]+)" data-id="step-1"', research)
+        assert found, "row 1 has no node on the research map"
+        assert node_state(plan_page.read_text(), 1) == state
+>       assert found.group(1) == state
+E       AssertionError: assert 'confirmed' == 'closed'
+E         
+E         - closed
+E         + confirmed
+
+tests/test_tools.py:1332: AssertionError
+_ test_the_plan_page_and_the_research_map_colour_a_row_alike[awaiting-analysis] _
+
+repo = PosixPath('<pytest tmp>/test_the_plan_page_and_the_res2')
+record = '# Step 1: The loader reads one file\n\nStatus: approved 2026-12-01\nApproved by: t\nRegistered: 56786c3ce82e4454\nPla...`runs/one/loader.log`.\n\n## Analysis\n\nVerdict: confirmed\n\nThe expectation held: 3 of 3 rows.\n\n\n## Amendments\n'
+row_status = 'closed', state = 'closed'
+
+    @pytest.mark.parametrize(
+        ("record", "row_status", "state"),
+        [
+            (
+                LOCKED_RECORD.replace("Status: approved 2026-12-01", "Status: draft").replace(
+                    "Verdict: confirmed", "Verdict: —"
+                ),
+                "closed",
+                "closed",
+            ),
+            (LOCKED_RECORD.replace(RESULT_LINE, ""), "closed", "closed"),
+            (LOCKED_RECORD.replace("## Consequence for the plan\n\nNone.\n", ""), "closed", "closed"),
+            (LOCKED_RECORD, "closed", "awaiting"),
+            (ACCEPTED_RECORD, "closed", "confirmed"),
+            (ACCEPTED_RECORD, "dropped", "dropped"),
+        ],
+        ids=["draft", "open", "awaiting-analysis", "awaiting-acceptance", "accepted", "dropped-row"],
+    )
+    def test_the_plan_page_and_the_research_map_colour_a_row_alike(
+        repo: Path, record: str, row_status: str, state: str
+    ) -> None:
+        """A verdict colours a row only after a person has accepted its record (5.8, row 7)."""
+        plan = OVERVIEW_PLAN.replace("| none | closed |", f"| none | {row_status} |", 1)
+        plan_page = plan_map_repo(repo, plan)
+        (repo / "docs" / "plan" / "steps").mkdir()
+        (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+        built = tool("plan_map.py", repo, "build")
+        assert built.returncode == 0, built.stderr
+        assert tool("notebook.py", repo, "build").returncode == 0
+        research = (repo / "docs" / "notebook" / "index.html").read_text()
+        found = re.search(r'<g class="node step s-([a-z]+)" data-id="step-1"', research)
+        assert found, "row 1 has no node on the research map"
+        assert node_state(plan_page.read_text(), 1) == state
+>       assert found.group(1) == state
+E       AssertionError: assert 'confirmed' == 'closed'
+E         
+E         - closed
+E         + confirmed
+
+tests/test_tools.py:1332: AssertionError
+_ test_the_plan_page_and_the_research_map_colour_a_row_alike[awaiting-acceptance] _
+
+repo = PosixPath('<pytest tmp>/test_the_plan_page_and_the_res3')
+record = '# Step 1: The loader reads one file\n\nStatus: approved 2026-12-01\nApproved by: t\nRegistered: 56786c3ce82e4454\nPla...n\nVerdict: confirmed\n\nThe expectation held: 3 of 3 rows.\n\n## Consequence for the plan\n\nNone.\n\n## Amendments\n'
+row_status = 'closed', state = 'awaiting'
+
+    @pytest.mark.parametrize(
+        ("record", "row_status", "state"),
+        [
+            (
+                LOCKED_RECORD.replace("Status: approved 2026-12-01", "Status: draft").replace(
+                    "Verdict: confirmed", "Verdict: —"
+                ),
+                "closed",
+                "closed",
+            ),
+            (LOCKED_RECORD.replace(RESULT_LINE, ""), "closed", "closed"),
+            (LOCKED_RECORD.replace("## Consequence for the plan\n\nNone.\n", ""), "closed", "closed"),
+            (LOCKED_RECORD, "closed", "awaiting"),
+            (ACCEPTED_RECORD, "closed", "confirmed"),
+            (ACCEPTED_RECORD, "dropped", "dropped"),
+        ],
+        ids=["draft", "open", "awaiting-analysis", "awaiting-acceptance", "accepted", "dropped-row"],
+    )
+    def test_the_plan_page_and_the_research_map_colour_a_row_alike(
+        repo: Path, record: str, row_status: str, state: str
+    ) -> None:
+        """A verdict colours a row only after a person has accepted its record (5.8, row 7)."""
+        plan = OVERVIEW_PLAN.replace("| none | closed |", f"| none | {row_status} |", 1)
+        plan_page = plan_map_repo(repo, plan)
+        (repo / "docs" / "plan" / "steps").mkdir()
+        (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+        built = tool("plan_map.py", repo, "build")
+        assert built.returncode == 0, built.stderr
+        assert tool("notebook.py", repo, "build").returncode == 0
+        research = (repo / "docs" / "notebook" / "index.html").read_text()
+        found = re.search(r'<g class="node step s-([a-z]+)" data-id="step-1"', research)
+        assert found, "row 1 has no node on the research map"
+        assert node_state(plan_page.read_text(), 1) == state
+>       assert found.group(1) == state
+E       AssertionError: assert 'confirmed' == 'awaiting'
+E         
+E         - awaiting
+E         + confirmed
+
+tests/test_tools.py:1332: AssertionError
+___ test_the_plan_page_and_the_research_map_colour_a_row_alike[dropped-row] ____
+
+repo = PosixPath('<pytest tmp>/test_the_plan_page_and_the_res5')
+record = '# Step 1: The loader reads one file\n\nStatus: approved 2026-12-01\nApproved by: t\nRegistered: 56786c3ce82e4454\nPla...n\nVerdict: confirmed\n\nThe expectation held: 3 of 3 rows.\n\n## Consequence for the plan\n\nNone.\n\n## Amendments\n'
+row_status = 'dropped', state = 'dropped'
+
+    @pytest.mark.parametrize(
+        ("record", "row_status", "state"),
+        [
+            (
+                LOCKED_RECORD.replace("Status: approved 2026-12-01", "Status: draft").replace(
+                    "Verdict: confirmed", "Verdict: —"
+                ),
+                "closed",
+                "closed",
+            ),
+            (LOCKED_RECORD.replace(RESULT_LINE, ""), "closed", "closed"),
+            (LOCKED_RECORD.replace("## Consequence for the plan\n\nNone.\n", ""), "closed", "closed"),
+            (LOCKED_RECORD, "closed", "awaiting"),
+            (ACCEPTED_RECORD, "closed", "confirmed"),
+            (ACCEPTED_RECORD, "dropped", "dropped"),
+        ],
+        ids=["draft", "open", "awaiting-analysis", "awaiting-acceptance", "accepted", "dropped-row"],
+    )
+    def test_the_plan_page_and_the_research_map_colour_a_row_alike(
+        repo: Path, record: str, row_status: str, state: str
+    ) -> None:
+        """A verdict colours a row only after a person has accepted its record (5.8, row 7)."""
+        plan = OVERVIEW_PLAN.replace("| none | closed |", f"| none | {row_status} |", 1)
+        plan_page = plan_map_repo(repo, plan)
+        (repo / "docs" / "plan" / "steps").mkdir()
+        (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+        built = tool("plan_map.py", repo, "build")
+        assert built.returncode == 0, built.stderr
+        assert tool("notebook.py", repo, "build").returncode == 0
+        research = (repo / "docs" / "notebook" / "index.html").read_text()
+        found = re.search(r'<g class="node step s-([a-z]+)" data-id="step-1"', research)
+        assert found, "row 1 has no node on the research map"
+        assert node_state(plan_page.read_text(), 1) == state
+>       assert found.group(1) == state
+E       AssertionError: assert 'confirmed' == 'dropped'
+E         
+E         - dropped
+E         + confirmed
+
+tests/test_tools.py:1332: AssertionError
+_ test_the_research_map_names_each_record_it_cannot_place_and_draws_no_node_for_it _
+
+repo = PosixPath('<pytest tmp>/test_the_research_map_names_ea0')
+
+    @pytest.mark.adversarial
+    def test_the_research_map_names_each_record_it_cannot_place_and_draws_no_node_for_it(
+        repo: Path,
+    ) -> None:
+        """A misnamed record and a record of a row the plan does not have are named, not drawn."""
+        plan_map_repo(repo)
+        steps = repo / "docs" / "plan" / "steps"
+        steps.mkdir()
+        unfinished = MAP_RECORD.split("## Result")[0] + "## Result\n\n## Analysis\n\n## Amendments\n"
+        (steps / "loader.md").write_text(unfinished)
+        (steps / "07-extra.md").write_text(unfinished)
+        reasons = ("loader.md is not named as a step record is", "belongs to row 7, which Steps")
+        for name in ("plan_map.py", "notebook.py"):
+            checked = tool(name, repo, "check")
+>           assert checked.returncode == 1, name
+E           AssertionError: notebook.py
+E           assert 0 == 1
+E            +  where 0 = CompletedProcess(args=['~/.cache/uv/archive-v0/FUxlmBnywOFp38dL/bin/python', '~/Documents/rese...r/pytest-1769/test_the_research_map_names_ea0', 'check'], returncode=0, stdout='0 cited paths not found.\n', stderr='').returncode
+
+tests/test_tools.py:1349: AssertionError
+________ test_the_research_map_keeps_an_html_comment_in_the_plan_inert _________
+
+repo = PosixPath('<pytest tmp>/test_the_research_map_keeps_an0')
+
+    @pytest.mark.adversarial
+    def test_the_research_map_keeps_an_html_comment_in_the_plan_inert(repo: Path) -> None:
+        """A ``<!--`` in the page data would change how the browser reads the script block."""
+        plan = MAP_PLAN.replace("The loader reads one file", "The loader <!-- reads </script>")
+        (repo / "docs" / "plan" / "PLAN.md").write_text(plan)
+        assert tool("notebook.py", repo, "build").returncode == 0
+        page = (repo / "docs" / "notebook" / "index.html").read_text()
+        data = page.split('<script id="data" type="application/json">', 1)[1].split("</script>")[0]
+>       assert "<" not in data
+E       assert '<' not in '{"step-1": ...dence": []}}'
+E         
+E         '<' is contained here:
+E           he loader <!-- reads <\/script>", "state": "closed", "question": "Done when: `pytest` passes", "conclusion": "", "facts": [], "lesson": "", "source": "docs/plan/PLAN.md", "evidence": []}, "step-2": {"id": "step-2", "kind": "step", "title": "2. The scorer ranks two inputs", "state": "open", "question": "Done when: `pytest` passes", "conclusion": "", "facts": [], "lesson": "", "source": "docs/plan/PLAN.md", "evidence": []}, "goal": {"id": "goal", "kind": "goal", "title": "End goal", "state": "goal", "question": "not-verified", "conclusion": "", "facts": [], "lesson": "", "...
+E         
+E         ...Full output truncated, use '-vv' to show
+
+tests/test_tools.py:1365: AssertionError
+=============================== warnings summary ===============================
+tests/test_tools.py:101
+  ~/Documents/research-agent-template/template/tests/test_tools.py:101: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:140
+  ~/Documents/research-agent-template/template/tests/test_tools.py:140: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:152
+  ~/Documents/research-agent-template/template/tests/test_tools.py:152: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:182
+  ~/Documents/research-agent-template/template/tests/test_tools.py:182: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:208
+  ~/Documents/research-agent-template/template/tests/test_tools.py:208: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:232
+  ~/Documents/research-agent-template/template/tests/test_tools.py:232: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:248
+  ~/Documents/research-agent-template/template/tests/test_tools.py:248: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:267
+  ~/Documents/research-agent-template/template/tests/test_tools.py:267: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:470
+  ~/Documents/research-agent-template/template/tests/test_tools.py:470: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:478
+  ~/Documents/research-agent-template/template/tests/test_tools.py:478: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:492
+  ~/Documents/research-agent-template/template/tests/test_tools.py:492: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:512
+  ~/Documents/research-agent-template/template/tests/test_tools.py:512: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:520
+  ~/Documents/research-agent-template/template/tests/test_tools.py:520: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:831
+  ~/Documents/research-agent-template/template/tests/test_tools.py:831: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:934
+  ~/Documents/research-agent-template/template/tests/test_tools.py:934: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:970
+  ~/Documents/research-agent-template/template/tests/test_tools.py:970: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:992
+  ~/Documents/research-agent-template/template/tests/test_tools.py:992: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1024
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1024: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1118
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1118: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1245
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1245: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1267
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1267: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1335
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1335: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1357
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1357: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1421
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1421: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1432
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1432: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1458
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1458: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1467
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1467: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1478
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1478: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+tests/test_tools.py:1490
+  ~/Documents/research-agent-template/template/tests/test_tools.py:1490: PytestUnknownMarkWarning: Unknown pytest.mark.adversarial - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.adversarial
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_tools.py::test_the_three_tools_read_the_same_rows_from_one_steps_table[escaped-pipe]
+FAILED tests/test_tools.py::test_the_three_tools_read_the_same_rows_from_one_steps_table[indented]
+FAILED tests/test_tools.py::test_the_three_tools_read_the_same_rows_from_one_steps_table[no-trailing-pipe]
+FAILED tests/test_tools.py::test_the_three_tools_read_the_same_rows_from_one_steps_table[reordered]
+FAILED tests/test_tools.py::test_the_three_tools_read_the_same_rows_from_one_steps_table[subheading]
+FAILED tests/test_tools.py::test_the_three_tools_name_a_steps_table_they_cannot_read[second-steps-section]
+FAILED tests/test_tools.py::test_the_three_tools_name_a_steps_table_they_cannot_read[short-row]
+FAILED tests/test_tools.py::test_the_plan_page_and_the_research_map_colour_a_row_alike[draft]
+FAILED tests/test_tools.py::test_the_plan_page_and_the_research_map_colour_a_row_alike[open]
+FAILED tests/test_tools.py::test_the_plan_page_and_the_research_map_colour_a_row_alike[awaiting-analysis]
+FAILED tests/test_tools.py::test_the_plan_page_and_the_research_map_colour_a_row_alike[awaiting-acceptance]
+FAILED tests/test_tools.py::test_the_plan_page_and_the_research_map_colour_a_row_alike[dropped-row]
+FAILED tests/test_tools.py::test_the_research_map_names_each_record_it_cannot_place_and_draws_no_node_for_it
+FAILED tests/test_tools.py::test_the_research_map_keeps_an_html_comment_in_the_plan_inert
+14 failed, 3 passed, 117 deselected, 29 warnings in 7.86s
