@@ -82,14 +82,53 @@ ask for work the goal does not need go into the task queue.
 2. **What is broken.** List each broken thing with its evidence, the proposed fix and its
    rough size. Ask which fixes come first; a project that is broken is fixed before new work
    starts. Fixes that the user does not choose go into the queue.
-3. **The reorganisation.** Understanding and reorganising the folder is the first task of an
-   adopted project, because every later step reads its documents. Propose a row 0 that
-   retires the superseded documents and removes the tracked files that nothing reads. Show
-   the candidates with their evidence, a done-condition that is a command (for example, a
-   `git grep` that finds no reference to a removed path outside `docs/plan/steps/`, because
-   the step record names what it removed), and a time budget. Row 0 changes no code; a
-   removal that needs a code edit is a fix instead. The user decides whether the row is
-   wanted and what it covers. When the user declines, record that.
+3. **The cleanup, row 0.** Every plan of an adopted folder starts with a row 0 that only
+   cleans up, before step 1 and before any research row, because every later step reads the
+   folder's documents and pushes to its CI. Left for later, the cleanup arrives as unplanned
+   requests in the middle of research work. Row 0 has three parts, and it changes no
+   behaviour of the project's code:
+
+   1. **Archive.** The superseded plans, handoffs and drafts of **What looks superseded**
+      move to `docs/archive/`, which `tools/archive.py` indexes with what superseded each
+      file. A file that a release manifest, a test or a closed record cites stays in place.
+      The tool refuses to move a file while any tracked file outside the planning records
+      cites it, and names the citing files.
+   2. **CI passes from the first push to the default branch.** The gates fail only on
+      findings that the committed baseline `.baseline.json` does not hold.
+      `tools/baseline.py` records the lint, format and type findings per file and per code,
+      read from each tool's JSON output; each large file that stays in git is listed by its
+      exact path in `.largefiles-allow` with its reason; and each failing test is held to
+      its own node id as a strict expected failure (`tests/known_failures.py`). A new
+      finding fails the run. A listed test that starts to pass fails the run until its entry
+      is removed, and a count that falls fails until `baseline.py update` writes it back;
+      `update` refuses a rise. Every other step of the workflow passes as configured or is
+      set up in this row. A step that cannot pass without a change to the project's code is
+      put to the user as a decision; it is never removed from the workflow without one.
+   3. **pre-commit is installed** in this checkout (`uv run pre-commit install`).
+
+   Each recorded finding is a candidate fix. The fixes that the user chooses in topic 2
+   come after step 1; the rest stay in the baseline, which falls as later steps fix them.
+
+   Show the user the files to archive with their evidence, the files that stay because
+   something cites them, and the counts that the baseline would hold: without
+   `.baseline.json`, `uv run python tools/baseline.py check` lists every finding and writes
+   nothing. Propose a time budget and this
+   done-condition, with `<default branch>` filled in:
+
+   ```bash
+   python3 tools/archive.py check \
+     && uv run python tools/baseline.py check \
+     && python3 tools/check_large_files.py --all \
+     && uv run pytest -m "not compute and not local_data" -q \
+     && uv run pre-commit run --all-files \
+     && grep -q pre-commit "$(git rev-parse --git-path hooks/pre-commit)"
+   # after the merge: the latest CI run on <default branch> passed, for example
+   gh run list --branch <default branch> --limit 1 --json conclusion --jq '.[0].conclusion'
+   ```
+
+   The user decides what row 0 covers: which files move, and which findings are fixed first
+   instead of being recorded. A part with nothing to do states that with its evidence, for
+   example a passing CI run, and the row keeps its done-condition.
 4. **The roadmap and the next parts.** Show what is done and what is open, the critic's main
    comments, and three to six proposed next parts, each one sentence with what it will show
    and the observation that will show it. Ask whether the parts make sense, and revise until
@@ -106,12 +145,13 @@ ask for work the goal does not need go into the task queue.
 
 ## 5. Record
 
-Complete **Agreed with the user** in `adoption.md`: the goal, the reorganisation row or the
-user's refusal of it, the fixes in the chosen order, and the next parts, with the user's
-name and the date. Copy the goal and the parts under **Goal and parts** in
+Complete **Agreed with the user** in `adoption.md`: the goal; the cleanup row 0 with the
+files that it archives, the files that stay and what cites them, the findings that it
+records, its budget and its done-condition; the fixes in the chosen order; and the next
+parts, with the user's name and the date. Copy the goal and the parts under **Goal and parts** in
 `docs/plan/README.md`. Add each item that step 4 sent to the queue with
 `python3 tools/task_queue.py add`, citing its source path. `/plan-project` reads these files:
-the reorganisation becomes row 0, the accepted fixes become the first steps after step 1,
+the cleanup becomes row 0, the accepted fixes become the first steps after step 1,
 the next parts follow them, and each item sent to a part is cited by the row that does it.
 
 **The code folders.** The gates review and gate edits only in the folders that
@@ -137,7 +177,8 @@ then, commit them as the end of `/onboard` states.
 
 ## Done when
 
-`docs/plan/adoption.md` holds its sections and the user's confirmation, `pyproject.toml`
+`docs/plan/adoption.md` holds its sections and the user's confirmation, the cleanup row 0 is
+agreed with its done-condition, `pyproject.toml`
 lists the code folders that the user named, every part that was not read is listed, every
 open item of the old roadmap has a destination, and every comment of the critic has an
 answer. Return to part 3 of `/onboard`.

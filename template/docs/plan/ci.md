@@ -20,6 +20,25 @@ its result lives in the table below — an unrecorded result is `not-verified`, 
 | tests marked `compute` | compute node | `not-verified` |
 | tests marked `local_data` | a machine that holds the data | `not-verified` |
 
+## Findings that existed before the template
+
+A folder that adopts the template records the findings that it already has in
+`.baseline.json`, in row 0 of its plan (`/adopt`), so that CI passes from the first push:
+
+```bash
+uv run pytest -m "not compute and not local_data" --known-failures-out .scratchpad/failing.json
+uv run python tools/baseline.py init --failing-tests .scratchpad/failing.json
+uv run python tools/baseline.py check     # what CI and pre-commit run
+uv run python tools/baseline.py update    # after a fix, writes back the counts that fell
+```
+
+The gates compare lint, format and type findings per file and per code, and fail on any
+count that differs from the baseline: a rise is a new finding, and a fall must be written
+back with `update`, which refuses a rise. The tests that the file lists run as strict
+expected failures, so one that starts to pass fails the run until its entry is removed.
+Each gate reads its tool's JSON output and refuses a failure that lists no finding. A new
+project has no `.baseline.json`, and every finding fails.
+
 ## This workflow is not trusted yet
 
 Rule 4.6 applies to CI itself: **a workflow is not trusted until it has been seen to go red

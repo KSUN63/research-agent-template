@@ -36,8 +36,10 @@ what it expects, and a person approves that statement (5.8).
 
 ## 5.2 — step 1 of every plan is tests and CI, for every repository the plan touches
 
-Before any feature work. An adopted folder may have a row 0 before it, which reorganises the
-documents and removes files that nothing reads, and changes no code (`/adopt`). For each
+Before any feature work. An adopted folder has a row 0 before it that only cleans up
+(`/adopt`): it archives the superseded documents, makes CI pass from the first push against
+a committed baseline of the findings that already exist (`tools/baseline.py`), which may
+only fall, and installs pre-commit. It changes no behaviour of the project's code. For each
 repository: inventory what tests exist and what each needs (an accelerator, weights, a
 private dependency, a shared filesystem); define the **CI-safe subset** — what needs none of
 those — and run exactly that on every pull request and every push to the default branch;

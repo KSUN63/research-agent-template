@@ -77,12 +77,14 @@ critic check them. It writes plans only and changes no code.
    | Agreed with the user | Your goal, the fixes in the order you chose, and the next parts |
 
 7. **Answer the five discussions.** The agent asks about the goal, then which fixes come
-   before new work, then whether to reorganise the folder first, then the next parts, then
+   before new work, then what the cleanup covers, then the next parts, then
    whether to search the literature. With the next parts, you give each open item of the
    old roadmap a destination: a part, the task queue, or out of scope. Planned features are
-   yours to keep or drop; findings and finished work go to the queue. The reorganisation
-   becomes row 0 of the plan: it
-   retires superseded documents and removes files that nothing reads, and changes no code.
+   yours to keep or drop; findings and finished work go to the queue. The cleanup is always
+   row 0 of the plan, before any research row: it archives superseded plans, handoffs and
+   drafts into `docs/archive/` with an index, makes CI pass from the first push against a
+   committed baseline of the findings that already exist, which may only fall, and installs
+   pre-commit. It changes no behaviour of your code.
    Record your goal in your own words; it replaces the provisional sentence in `CLAUDE.md`
    after the agent asks you.
 

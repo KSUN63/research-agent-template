@@ -23,7 +23,8 @@ nobody could check.
    boundary, whose done-condition needs the word "and" twice, or that one person could not
    review in one sitting (`change-scope.md` 3.3, 3.4).
 3. **The order.** No row depends on a later row. Step 1 is tests and CI (5.2); an adopted
-   folder's row 0 changes no code; step 2 runs one unit from input to ledger row.
+   folder's row 0 only cleans up (archive, CI against a baseline, pre-commit) and changes
+   no behaviour of the code; step 2 runs one unit from input to ledger row.
 4. **The registrations.** For each `### Row <n>`: does an observation exist that would
    contradict the expected outcome, and do different outcomes lead to different next steps
    (5.8)? Does each assumption state the observation that would show it false? Does the

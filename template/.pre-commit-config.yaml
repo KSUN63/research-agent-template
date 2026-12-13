@@ -6,14 +6,9 @@
 repos:
   - repo: local
     hooks:
-      - id: ruff-check
-        name: ruff check
-        entry: uv run ruff check
-        language: system
-        types: [python]
-      - id: ruff-format
-        name: ruff format --check
-        entry: uv run ruff format --check
+      - id: lint-and-format
+        name: ruff check and ruff format, against .baseline.json
+        entry: uv run python tools/baseline.py --only lint,format check
         language: system
         types: [python]
       - id: large-files

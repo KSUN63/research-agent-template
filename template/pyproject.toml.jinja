@@ -11,7 +11,7 @@ dependencies = ["pydantic>=2.7", "pyyaml>=6"]
 dev = [
     "pytest>=8",
     "pytest-cov>=5",
-    "ruff>=0.6",
+    "ruff>=0.14",  # tools/baseline.py reads `ruff format --check --output-format json`
     "mypy>=1.11",
     "import-linter>=2.0",
     "types-PyYAML>=6",
@@ -44,7 +44,7 @@ ignore = ["UP017"]
 # depend on the package name.
 [tool.ruff.lint.isort]
 known-first-party = ["{{ package_name }}"]
-known-local-folder = ["battery"]
+known-local-folder = ["battery", "known_failures"]
 
 [tool.mypy]
 strict = true

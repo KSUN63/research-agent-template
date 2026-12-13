@@ -13,7 +13,9 @@ Usage
     Check every tracked file. Used by CI.
 
 A file listed by a pattern in ``.largefiles-allow`` is exempt from the size limit. Each
-pattern there carries a comment that states why the file belongs in git.
+pattern there carries a comment on its own line that states why the file belongs in git,
+and a pattern without one fails the check. A folder that adopts the template lists each
+large file that it keeps by its exact path.
 """
 
 from __future__ import annotations
@@ -59,17 +61,16 @@ def main() -> int:
         return 2
 
     allow_file = root / ".largefiles-allow"
-    allowed = (
-        [
-            ln.split("#", 1)[0].strip()
-            for ln in allow_file.read_text(encoding="utf-8").splitlines()
-            if ln.split("#", 1)[0].strip()
-        ]
-        if allow_file.exists()
-        else []
-    )
-
+    allowed: list[str] = []
     failures: list[str] = []
+    lines = allow_file.read_text(encoding="utf-8").splitlines() if allow_file.exists() else []
+    for number, line in enumerate(lines, 1):
+        pattern, _, reason = (part.strip() for part in line.partition("#"))
+        if pattern and not reason:
+            failures.append(f".largefiles-allow line {number}: {pattern} states no reason")
+        elif pattern:
+            allowed.append(pattern)
+
     for name in names:
         if name.startswith(DATA_DIRS) and name not in TRACKED_IN_DATA:
             failures.append(
