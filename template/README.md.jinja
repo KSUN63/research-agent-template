@@ -34,7 +34,8 @@ git add . && git commit -m "chore: generate from template"   # the one commit th
 ```
 
 Commit `uv.lock`. CI fails without it, because the lock file is part of what makes a result
-reproducible.
+reproducible. `pre-commit install` holds for one clone only, so run it again in every new
+clone or worktree.
 
 ### 1. Setup session — `/onboard`
 
@@ -99,7 +100,7 @@ item to a plan row or drop it.
 | `src/{{ package_name }}/` | yes | Implementation. One module per endpoint. |
 | `contracts/` | yes | The generated registry of endpoint contracts, and its checks. |
 | `tests/` | yes | Tests and small fixtures. |
-| `tools/` | yes | Standalone tools and checks: attempts record, step records, run report, research map, task queue, feedback notes, folder survey, data manifest, large files, frozen values, machine record. |
+| `tools/` | yes | Standalone tools and checks: attempts record, step records, run report, research map, task queue, feedback notes, folder survey, data manifest, large files, frozen values, machine record, the baseline of findings and the archive of an adopted folder. |
 | `memory/attempts.jsonl` | yes | What was tried, what was observed, what was learned. |
 | `data/manifest.jsonl` | yes | The list of data files, with hashes. |
 | `data/`, `tests/data_local/` | **no** | Data files and large test inputs. |
@@ -112,7 +113,7 @@ item to a plan row or drop it.
 ```bash
 uv run pytest tests/test_<module>.py           # the tests of one module
 uv run pytest -m "not compute and not local_data"   # what CI runs
-uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv run python tools/baseline.py check         # ruff, ruff format and mypy, against .baseline.json
 python3 tools/memory.py search <terms>         # was this tried before?
 python3 tools/data_manifest.py verify          # is the data on this machine the listed data?
 ```

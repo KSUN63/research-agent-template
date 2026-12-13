@@ -27,8 +27,7 @@ git diff --stat
    ```bash
    uv run pytest tests/test_<module>.py -q | tee .scratchpad/checks.txt
    uv run pytest tests/test_<module>.py -m adversarial -q | tee -a .scratchpad/checks.txt
-   uv run ruff check <paths> && uv run ruff format --check <paths>
-   uv run mypy <paths> && uv run lint-imports
+   uv run python tools/baseline.py check <paths> && uv run lint-imports
    uv run python contracts/build.py --check && uv run python contracts/selftest.py
    ```
    Do not run the whole suite locally unless the user asks. CI runs it.

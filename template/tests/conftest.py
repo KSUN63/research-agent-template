@@ -7,6 +7,18 @@ TESTS = Path(__file__).parent
 ROOT = TESTS.parent
 sys.path.insert(0, str(TESTS))  # makes `battery` importable from every test module
 
+from known_failures import KnownFailures  # noqa: E402
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add the option of the known failing tests (``.baseline.json``)."""
+    KnownFailures.add_option(parser)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Hold the tests that ``.baseline.json`` lists as strict expected failures."""
+    config.pluginmanager.register(KnownFailures(config), "known-failures")
+
 
 @pytest.fixture
 def repo_root() -> Path:

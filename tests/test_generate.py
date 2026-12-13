@@ -23,6 +23,8 @@ CHECKS = [
     ["uv", "run", "ruff", "check", "."],
     ["uv", "run", "ruff", "format", "--check", "."],
     ["uv", "run", "mypy"],
+    ["uv", "run", "python", "tools/baseline.py", "check"],
+    ["python3", "tools/archive.py", "check"],
     ["uv", "run", "lint-imports"],
     ["uv", "run", "python", "contracts/build.py", "--check"],
     ["uv", "run", "python", "contracts/selftest.py"],

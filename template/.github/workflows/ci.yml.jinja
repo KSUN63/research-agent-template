@@ -33,13 +33,11 @@ jobs:
       - name: Sync
         run: uv sync --all-extras
 
-      - name: Lint
-        run: |
-          uv run ruff check .
-          uv run ruff format --check .
-
-      - name: Types
-        run: uv run mypy
+      # Lint, format and types are compared with .baseline.json, which an adopted folder
+      # records once (/adopt, row 0). Without that file every finding fails, as the plain
+      # ruff and mypy commands do.
+      - name: Lint, format and types, against the committed baseline
+        run: uv run python tools/baseline.py check
 
       - name: Import boundaries
         run: uv run lint-imports

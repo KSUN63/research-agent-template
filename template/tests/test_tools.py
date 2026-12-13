@@ -197,7 +197,11 @@ def test_large_file_guard(repo: Path) -> None:
     big = tool("check_large_files.py", repo, "--staged")
     assert big.returncode == 1 and "big.bin" in big.stderr and "exceeds" in big.stderr
 
-    (repo / ".largefiles-allow").write_text("big.bin  # a test\n")
+    (repo / ".largefiles-allow").write_text("big.bin\n")
+    unexplained = tool("check_large_files.py", repo, "--staged")
+    assert unexplained.returncode == 1 and "big.bin states no reason" in unexplained.stderr
+
+    (repo / ".largefiles-allow").write_text("# a comment line\nbig.bin  # a test\n")
     assert tool("check_large_files.py", repo, "--staged").returncode == 0
 
     (repo / "data" / "forced.csv").write_text("1,2\n")

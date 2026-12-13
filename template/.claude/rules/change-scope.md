@@ -127,11 +127,13 @@ A rule that only one tool enforces holds only for the users of that tool.
 | Layer | Applies to | Checks |
 | --- | --- | --- |
 | Claude Code hooks, `.claude/settings.json` | A Claude Code session | Frozen guard, step record guard, the gate on the code folders, lint after edit, review record and analysis before stop, denied `git add -A`, the queue counts and the user's preferences at session start, earlier notes on each message |
-| pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint, format, large files, frozen diff, attempts record, feedback record, step records, run report, task queue, registry |
-| CI, `.github/workflows/ci.yml` | Every pull request and every push to the default branch | The pre-commit checks (the frozen diff on a pull request only), types, import boundaries, tests |
+| pre-commit, `.pre-commit-config.yaml` | Every commit on a machine where `pre-commit install` ran | Lint and format against the baseline, large files, frozen diff, attempts record, feedback record, step records, run report, task queue, registry |
+| CI, `.github/workflows/ci.yml` | Every pull request and every push to the default branch | The pre-commit checks (the frozen diff on a pull request only), types against the baseline, import boundaries, tests with the known failures held as strict expected failures |
 
 CI is the authority for the checks that it runs, and pre-commit reports the same failures
-sooner. The Claude Code hooks run only in a Claude Code session; CI does not repeat the
+sooner. Lint, format and types are compared with `.baseline.json` (`tools/baseline.py`).
+A new project has no such file, so every finding fails; an adopted folder records the
+findings that it already had once, in its row 0, and the counts may only fall. The Claude Code hooks run only in a Claude Code session; CI does not repeat the
 gates or the review record.
 
 ## 3.7 — the task queue

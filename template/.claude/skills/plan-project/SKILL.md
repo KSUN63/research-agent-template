@@ -69,8 +69,13 @@ an open decision.
   blocks.
 - Write only the steps that the end goal needs. A step that would be useful but that no part
   of the goal needs goes into the task queue (`change-scope.md` 3.7), not into the plan.
-- For an adopted folder, the reorganisation that `docs/plan/adoption.md` records as agreed
-  is row 0, before step 1; it changes no code. The fixes that the user accepted come right
+- For an adopted folder, row 0 is the cleanup that `docs/plan/adoption.md` records as
+  agreed, before step 1 and before any research row: archive the superseded documents
+  (`tools/archive.py`), make CI pass against a committed baseline (`tools/baseline.py`,
+  `.largefiles-allow`, the known failing tests), and install pre-commit. It does only that
+  and changes no behaviour of the project's code. Its done-condition is the command that
+  `adoption.md` records, and its row has a registration like any other (`/adopt` step 4,
+  topic 3). The fixes that the user accepted come right
   after step 1, before any new work.
 - For an adopted folder, each open item of the earlier roadmap that `adoption.md` sends to a
   part is cited by the row that does it, and each item sent to the queue is in
