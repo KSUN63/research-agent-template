@@ -6,6 +6,23 @@ Approved by: —
 <!-- The user changes the two lines above to `Status: approved` and their name and date.
      Until then the phase gate denies edits under src/. `/plan-project` writes this file. -->
 
+## At a glance
+
+The plan in plain words, for a reader who will not read the rest of this file.
+`python3 tools/plan_map.py build` draws every node of the mind map from this section, and it
+refuses a row that has no line here. Each line says what the step does, why it is needed and
+how it helps the end goal, with no file names, commands or code: those stay in **Steps**. A
+step that the goal does not need is marked `optional`, and its node title starts with
+"Optional:". Run `python3 tools/unslop.py check` on this section before it is shown.
+
+TL;DR: First we make the automatic checks catch a broken change. Then we build the smallest
+working version of the method, from one input to one recorded result.
+
+| Row | In plain words | Why it is needed | How it helps | Needed or optional |
+| --- | --- | --- | --- | --- |
+| 1 | Make the automatic checks catch a broken change | Without them, a mistake can enter the main version and go unnoticed | Every later result is checked the same way, so a number can be trusted | needed |
+| 2 | Build the smallest working version, from one input to one recorded result | It shows that the whole path works before any part is made larger | Each later step adds to a version that already runs | needed |
+
 ## Overview
 
 The parts of the end goal in `CLAUDE.md`, as the user confirmed them in `/onboard`, each

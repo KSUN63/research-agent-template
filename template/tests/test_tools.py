@@ -8,6 +8,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -859,6 +860,16 @@ OVERVIEW_PLAN = """# Global plan
 Status: draft
 Approved by: —
 
+## At a glance
+
+TL;DR: We read one file, rank two inputs, and then test the method against the baseline.
+
+| Row | In plain words | Why it is needed | How it helps | Needed or optional |
+| --- | --- | --- | --- | --- |
+| 1 | Read one input file | Nothing runs without input | Later steps use real data | needed |
+| 2 | Rank two inputs | It shows the scoring works | The method test needs a ranking | needed |
+| 3 | Test the method against the baseline | This is the question | It answers the goal | needed |
+
 ## Overview
 
 | Part | What it settles | Rows |
@@ -920,7 +931,7 @@ def test_plan_map_shows_the_goal_every_part_and_every_row(repo: Path) -> None:
     for node in ('data-id="goal"', 'data-id="part-1"', 'data-id="part-2"'):
         assert node in text
     assert len(set(re.findall(r'data-id="row-(\d+)"', text))) == 3
-    assert "Which baseline is used" in text and "1 of 2 rows closed" in text
+    assert "Which baseline is used" in text and "1 of 2 steps closed" in text
     # Nobody has accepted the record yet, so its verdict waits on the user and is not settled.
     assert node_state(text, 1) == "awaiting"
     assert "its verdict is contradicted, so the next step waits" in text
@@ -1085,7 +1096,8 @@ def test_plan_map_lists_records_and_proposed_steps_that_wait_on_the_user(repo: P
     assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
     assert "accept it with <code>python3 tools/step_record.py accept 1</code>" in text
-    assert "approve its registration" in text and "step_record.py approve 2" in text
+    assert "approve what it expects before the work starts" in text
+    assert "Step 2 (Rank two inputs)" in text and "step_record.py approve 2" in text
     assert "1 proposed change(s) to the plan wait" in text
     assert "Nothing in the plan is waiting on you" not in text
     assert node_state(text, 1) == "awaiting" and node_state(text, 2) == "open"
@@ -1107,14 +1119,14 @@ def test_plan_map_shows_each_row_s_budget_and_expected_outcome(repo: Path) -> No
     data = re.search(r'<script id="data"[^>]*>(.*?)</script>', page.read_text(), re.S)
     assert data, "the page holds no panel data"
     panels = json.loads(data[1])
-    row3 = dict(panels["row-3"]["sections"])
+    row3 = dict(panels["row-3"]["details"])
     assert row3["Expected outcome"] == "The method ranks A above B in 9 of 10 cases."
     assert row3["Budget"] == "2 CPU-hours"
     assert row3["Registration"].startswith("Under `### Row 3`")
-    row2 = dict(panels["row-2"]["sections"])
+    row2 = dict(panels["row-2"]["details"])
     assert "/register-step writes it" in row2["Expected outcome"]
     assert row2["Registration"].startswith("None yet")
-    row1 = dict(panels["row-1"]["sections"])
+    row1 = dict(panels["row-1"]["details"])
     locked_in = "(as locked in `docs/plan/steps/01-loader.md`)"
     assert row1["Expected outcome"] == f"The loader returns 3 rows. {locked_in}"
     assert row1["Registration"].startswith("In `docs/plan/steps/01-loader.md`")
@@ -1200,7 +1212,7 @@ def test_plan_map_deletes_the_earlier_page_when_the_tool_itself_fails(
 ) -> None:
     """A copy of the tool without its page template fails while rendering."""
     copy = tmp_path_factory.mktemp("tools")
-    for name in ("plan_map.py", "plan_steps.py", "step_record.py"):
+    for name in ("plan_map.py", "plan_steps.py", "step_record.py", "unslop.py"):
         shutil.copy(ROOT / "tools" / name, copy / name)
     page = plan_map_repo(repo)
     built = subprocess.run(
@@ -1985,3 +1997,87 @@ def test_report_refuses_a_status_outside_the_four(repo: Path) -> None:
     )
     assert rows == [1]
     assert checked.returncode == 1 and "the status 'done'" in checked.stdout
+
+
+# -- the plan map in plain words: the At a glance section ------------------------------------
+
+
+def _panels(page: Path) -> dict[str, Any]:
+    data = re.search(r'<script id="data"[^>]*>(.*?)</script>', page.read_text(), re.S)
+    assert data, "the page holds no panel data"
+    return dict(json.loads(data[1]))
+
+
+def _node_text(page: Path) -> str:
+    return " ".join(re.findall(r"<tspan[^>]*>([^<]*)</tspan>", page.read_text()))
+
+
+def test_plan_map_draws_every_node_from_the_plain_lines(repo: Path) -> None:
+    page = plan_map_repo(repo)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    assert "<strong>TL;DR.</strong> We read one file, rank two inputs" in text
+    nodes = _node_text(page)
+    assert "Read one input file" in nodes and "Step 1 · " in nodes
+    # The technical sentence of the plan row and its command stay off the nodes.
+    assert "The loader reads one file" not in nodes and "pytest" not in nodes
+    row3 = _panels(page)["row-3"]
+    assert row3["title"] == "Step 3: Test the method against the baseline"
+    shown = dict(row3["sections"])
+    assert shown["Why it is needed"] == "This is the question"
+    assert shown["How it helps the goal"] == "It answers the goal"
+    assert shown["Waits for"] == [
+        "Step 1: Read one input file (closed)",
+        "Step 2: Rank two inputs (open)",
+    ]
+    folded = dict(row3["details"])
+    assert folded["Done when"] == "`pytest` passes"
+    assert folded["The plan row"] == "The method beats the baseline"
+    assert "Details for the agent" in text
+
+
+def test_plan_map_titles_an_optional_step_as_optional(repo: Path) -> None:
+    plan = OVERVIEW_PLAN.replace(
+        "| It answers the goal | needed |", "| It answers the goal | optional |"
+    )
+    page = plan_map_repo(repo, plan)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "Optional: Test the method against the baseline" in _node_text(page)
+    assert _panels(page)["row-3"]["title"].startswith("Step 3: Optional: ")
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        ("## At a glance", "## Gist", "no '## At a glance' section"),
+        ("TL;DR: We read", "We read", "no line that starts with 'TL;DR'"),
+        ("| 3 | Test the method", "| 9 | Test the method", "row 9, which Steps does not have"),
+        ("| 2 | Rank two inputs |", "| 1 | Rank two inputs |", "two lines for row 1"),
+        ("| It answers the goal | needed |", "| It answers the goal | maybe |",
+         "must be 'needed' or 'optional'"),
+        ("| It shows the scoring works |", "|  |", "'why it is needed' empty"),
+        ("| Read one input file |", "| Run `load.py` on one file |", "code or a file path"),
+        ("| Read one input file |", "| Read docs/data/input.csv |", "code or a file path"),
+        ("| Read one input file |", "| Leverage one input file |", "a gesture instead of a claim"),
+        ("TL;DR: We read", "TL;DR: In today's fast-paced world we read",
+         "padding that delays the point"),
+    ],
+)  # fmt: skip
+def test_plan_map_refuses_plain_lines_that_the_reader_cannot_use(
+    repo: Path, old: str, new: str, reason: str
+) -> None:
+    assert old in OVERVIEW_PLAN
+    page = plan_map_repo(repo, OVERVIEW_PLAN.replace(old, new, 1))
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 1 and reason in built.stderr, built.stderr
+    assert not page.exists()
+
+
+def test_plan_map_refuses_a_row_with_no_plain_line(repo: Path) -> None:
+    plan = OVERVIEW_PLAN.replace("| 3 | Test the method against the baseline |", "| x |", 1)
+    plan = re.sub(r"\| x \|[^\n]*\n", "", plan)
+    plan_map_repo(repo, plan)
+    checked = tool("plan_map.py", repo, "check")
+    assert checked.returncode == 1
+    assert "row 3 has no line in '## At a glance'" in checked.stderr

@@ -14,7 +14,7 @@
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--fg);
 font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{padding:20px 16px 8px;max-width:1600px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}
-nav{font-size:14px;margin-bottom:8px}.goal{margin:0;font-size:17px}.sum{color:var(--muted);margin:8px 0 0;font-size:14px}
+nav{font-size:14px;margin-bottom:8px}.goal{margin:0;font-size:17px}.tldr{margin:8px 0 0;font-size:16px;max-width:900px}.sum{color:var(--muted);margin:8px 0 0;font-size:14px}
 .wait{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 14px}
 .wait h2{font-size:14px;margin:0 0 4px}.wait ul{margin:0;padding-left:18px}.muted{color:var(--muted)}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin-top:10px}
@@ -40,10 +40,13 @@ aside h2{font-size:16px;margin:0 0 4px}aside h3{font-size:13px;text-transform:up
 letter-spacing:.04em;color:var(--muted);margin:14px 0 4px}aside p,aside li{margin:0 0 6px}
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--open)}
 a{color:inherit}code{font-size:12.5px;background:var(--open);padding:0 3px;border-radius:3px;overflow-wrap:anywhere}aside ul{padding-left:18px;margin:0}
+aside details{margin-top:16px;border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:13.5px}
+aside summary{cursor:pointer;font-size:13px}
 footer{max-width:1600px;margin:0 auto;padding:0 16px 24px;color:var(--muted);font-size:13px}
 </style></head><body>
 <header><nav><a href="index.html">← Research map</a></nav>
 <h1>The plan at a glance</h1><p class="goal"><strong>End goal.</strong> @@GOAL@@</p>
+<p class="tldr"><strong>TL;DR.</strong> @@TLDR@@</p>
 <p class="sum">@@SUMMARY@@ Click a node to see its gist.</p>
 <div class="wait"><h2>Waiting on you</h2>@@WAITING@@</div>
 <div class="legend"><span style="--c:var(--ok)">closed, or a result you accepted</span>
@@ -63,17 +66,18 @@ function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textCo
 function inline(text){const e=document.createElement("span");e.textContent=text;
   e.innerHTML=e.innerHTML.replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
   return e;}
-function section(title, body){if(!body||(Array.isArray(body)&&!body.length))return;
-  panel.append(el("h3", title));
-  if(Array.isArray(body)){const ul=el("ul");body.forEach(t=>{const li=el("li");li.append(inline(t));ul.append(li);});panel.append(ul);}
-  else{const p=el("p");p.append(inline(body));panel.append(p);}}
+function section(title, body, into){if(!body||(Array.isArray(body)&&!body.length))return;
+  into.append(el("h3", title));
+  if(Array.isArray(body)){const ul=el("ul");body.forEach(t=>{const li=el("li");li.append(inline(t));ul.append(li);});into.append(ul);}
+  else{const p=el("p");p.append(inline(body));into.append(p);}}
 function show(id){
   const n=data[id];if(!n)return;panel.replaceChildren();
   document.querySelectorAll(".node.sel").forEach(x=>x.classList.remove("sel"));
   document.querySelector(`.node[data-id="${CSS.escape(id)}"]`)?.classList.add("sel");
   panel.append(el("h2", n.title));panel.append(el("span", n.tag, "tag"));
-  n.sections.forEach(s=>section(s[0], s[1]));
-  panel.append(el("h3","Source"));const p=el("p");p.append(inline("`"+n.source+"`"));panel.append(p);
+  n.sections.forEach(s=>section(s[0], s[1], panel));
+  if(n.details&&n.details.length){const d=el("details");d.append(el("summary","Details for the agent"));
+    n.details.forEach(s=>section(s[0], s[1], d));panel.append(d);}
 }
 function open(id){if(!data[id])return;
   if(location.hash!=="#"+id)location.hash=id;else show(id);

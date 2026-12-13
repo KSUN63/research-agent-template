@@ -2,9 +2,12 @@
 """The plan at a glance: the end goal, its parts and the rows of each part as a mind map.
 
 The page is ``docs/notebook/plan.html``, the subpage of the research map. It is built from
-the end goal in ``CLAUDE.md`` and from four parts of ``docs/plan/PLAN.md``: the
+the end goal in ``CLAUDE.md`` and from five parts of ``docs/plan/PLAN.md``: the
+``At a glance`` section, which holds a TL;DR and one plain line for each row, the
 ``Overview`` table, which names the parts of the goal and the rows that serve each part,
-the ``Steps`` table, the ``Open decisions`` table and the status line. A row's colour comes
+the ``Steps`` table, the ``Open decisions`` table and the status line. Every word on a node
+and at the top of a panel comes from ``At a glance``; the technical details of a row are
+folded at the bottom of its panel. A row's colour comes
 from its step record when there is one. Clicking a node shows its gist, and a comment on the
 published page reaches the next session (``/notebook``). The page is never edited by hand.
 
@@ -15,8 +18,10 @@ any row cannot be shown as the plan states it: a table line that is not a well-f
 row number that is not a whole number or appears twice, a status that is not one of the
 four, a ``Blocked by`` cell that names a row the plan does not have, a row that is in no
 part or in two, a part that names a row the plan does not have, a row with more than one
-step record, a step record whose file name states no row, and a verdict in a record whose
-registration nobody approved.
+step record, a step record whose file name states no row, a verdict in a record whose
+registration nobody approved, and a row with no plain line in ``At a glance``. Plain text
+that holds code, a file path or an error of ``tools/unslop.py`` is refused too, because the
+user reads it instead of the plan.
 
 The plan is approved only as ``tools/step_record.py`` reads it, and a verdict colours a row
 only after a person has accepted its record; until then the row is marked as waiting, and
@@ -56,6 +61,7 @@ from plan_steps import (
     section,
 )
 from step_record import StepRecords, plan_approved
+from unslop import Checker
 
 OUT = Path("docs/notebook/plan.html")
 PAGE = Path(__file__).resolve().with_name("plan_map_page.html")
@@ -65,7 +71,13 @@ OPEN_ANSWER = re.compile(
     r"to be confirmed|[-—\u2013]+ *\()\b.*)$"
 )
 TEMPLATE_PART = "A broken commit fails CI, and one unit runs from input to ledger row"
-PLACEHOLDER = re.compile(r"@@(GOAL|SUMMARY|WAITING|SVG|DATA)@@")
+TEMPLATE_GLANCE = "Make the automatic checks catch a broken change"
+GLANCE_COLUMNS = ("row", "in plain words", "why it is needed", "how it helps", "needed or optional")
+TLDR = re.compile(r"^\s*(?:\*\*)?TL;DR[.:]?(?:\*\*)?[ \t]*(.+)$", re.MULTILINE | re.IGNORECASE)
+CODE_OR_PATH = re.compile(
+    r"`|(?<![\w])[\w.-]+/[\w./-]+|\b[\w-]+\.(?:py|md|json|jsonl|toml|ya?ml|csv|html|sh)\b"
+)
+PLACEHOLDER = re.compile(r"@@(GOAL|TLDR|SUMMARY|WAITING|SVG|DATA)@@")
 GOAL_W, PART_W, ROW_W, GAP, PAD = 220, 200, 340, 48, 20
 ROW_H, ROW_GAP, PART_GAP, PART_H = 62, 8, 22, 58
 SUB = ' class="sub"'
@@ -94,6 +106,20 @@ class Part:
     name: str
     settles: str
     rows: list[int] = field(default_factory=list)
+
+
+@dataclass
+class Glance:
+    """The plain line of one row: what it does, why, how it helps, and whether it is needed."""
+
+    plain: str
+    why: str
+    helps: str
+    optional: bool
+
+    def title(self) -> str:
+        """Return the node title, which starts with "Optional:" for an optional row."""
+        return f"Optional: {self.plain}" if self.optional else self.plain
 
 
 @dataclass
@@ -129,10 +155,17 @@ class PlanOverview:
         self.part_of: dict[int, str] = {}
         self.steps = StepsTable(self.text)
         self.rows = self._rows()
+        self.tldr = ""
+        self.glance = self._glance()
         self.parts = self._parts()
         self.decisions = self._decisions()
         self.proposed = self._proposed()
         self._attach_records()
+        if self.problems and TEMPLATE_GLANCE in self.text:
+            self.problems.append(
+                f"{PLAN} '## At a glance' still holds the template's example lines. A planning "
+                "session (/plan-project) writes the TL;DR and a plain line for each row."
+            )
         if self.problems and TEMPLATE_PART in self.text:
             self.problems.append(
                 f"{PLAN} '## Overview' still holds the template's example part. An update of "
@@ -181,6 +214,86 @@ class PlanOverview:
     def _rows(self) -> dict[int, StepRow]:
         self.problems.extend(self.steps.problems)
         return self.steps.rows
+
+    def _plain_text(self, where: str, label: str, text: str) -> None:
+        """Add a problem when reader text holds code, a file path or an unslop error."""
+        if CODE_OR_PATH.search(text):
+            self.problems.append(
+                f"{where}: the {label} holds code or a file path ('{text[:60]}'). The map is "
+                "read instead of the plan, so say what the step does in plain words."
+            )
+        for finding in Checker().check(text):
+            if finding.severity == "error":
+                self.problems.append(
+                    f"{where}: the {label} has {finding.rule} ('{finding.excerpt}'); "
+                    "tools/unslop.py check lists the rules."
+                )
+
+    def _glance(self) -> dict[int, Glance]:
+        """Read the TL;DR and the plain line of each row from '## At a glance'."""
+        found = section(self.text, "At a glance")
+        if found is None:
+            if self.text:
+                self.problems.append(
+                    f"{PLAN} has no '## At a glance' section, so the map has no plain words to "
+                    "show. /plan-project writes a TL;DR and one plain line for each row."
+                )
+            return {}
+        tldr = TLDR.search(found[0])
+        self.tldr = " ".join(tldr.group(1).split()) if tldr else ""
+        if not self.tldr:
+            self.problems.append(
+                f"{PLAN} '## At a glance' has no line that starts with 'TL;DR', so the page "
+                "cannot open with the gist of the plan."
+            )
+        else:
+            self._plain_text(f"{PLAN} '## At a glance'", "TL;DR", self.tldr)
+        table = Table.read("At a glance", found[0], found[1], self.problems)
+        at = {name: table.column(name, self.problems) for name in GLANCE_COLUMNS}
+        if -1 in at.values():
+            return {}
+        lines: dict[int, Glance] = {}
+        for line, cells in table.rows:
+            where = f"{PLAN} line {line}"
+            number_cell, plain, why, helps, needed = (cells[at[n]] for n in GLANCE_COLUMNS)
+            numbers = row_numbers(number_cell.strip("`* "))
+            if numbers is None or len(numbers) != 1:
+                self.problems.append(
+                    f"{where}: an At a glance line needs one row number; it has '{number_cell}'."
+                )
+                continue
+            number = numbers[0]
+            if number not in self.rows:
+                self.problems.append(
+                    f"{where}: At a glance has a line for row {number}, which Steps does not have."
+                )
+                continue
+            if number in lines:
+                self.problems.append(f"{where}: At a glance has two lines for row {number}.")
+                continue
+            kind = needed.strip("*_ ").lower()
+            if kind not in ("needed", "optional"):
+                self.problems.append(
+                    f"{where}: row {number} must be 'needed' or 'optional'; it has '{needed}'."
+                )
+                continue
+            texts = {"in plain words": plain, "why it is needed": why, "how it helps": helps}
+            missing = [label for label, text in texts.items() if not text]
+            if missing:
+                self.problems.append(
+                    f"{where}: the At a glance line of row {number} leaves "
+                    f"{', '.join(repr(m) for m in missing)} empty."
+                )
+                continue
+            for label, text in texts.items():
+                self._plain_text(where, f"'{label}' of row {number}", text)
+            lines[number] = Glance(plain, why, helps, kind == "optional")
+        for number in sorted(set(self.rows) - set(lines)):
+            self.problems.append(
+                f"{PLAN}: row {number} has no line in '## At a glance', so its node would have "
+                "no plain words. A planning session writes one."
+            )
+        return lines
 
     def _parts(self) -> list[Part]:
         table = self._table("Overview", required=True)
@@ -265,19 +378,21 @@ class PlanOverview:
             if record is None or self.rows[number].status == "dropped":
                 continue
             path = f"`docs/plan/steps/{record.name}`"
+            plain = self.glance.get(number)
+            name = f"Step {number} ({plain.title()})" if plain else f"Row {number}"
             if record.state == "draft":
                 items.append(
-                    f"Row {number}: approve its registration in {path}, with "
+                    f"{name}: approve what it expects before the work starts, in {path}, with "
                     f"`python3 tools/step_record.py approve {number}`."
                 )
             elif record.state == "awaiting acceptance" and record.verdict == "confirmed":
                 items.append(
-                    f"Row {number}: its result confirmed the expectation. Read {path}, then "
+                    f"{name}: its result confirmed the expectation. Read {path}, then "
                     f"accept it with `python3 tools/step_record.py accept {number}`."
                 )
             elif record.state == "awaiting acceptance":
                 items.append(
-                    f"Row {number}: its verdict is {record.verdict}, so the next step waits "
+                    f"{name}: its verdict is {record.verdict}, so the next step waits "
                     f"until you have read {path}."
                 )
         return items
@@ -365,7 +480,10 @@ class MindMap:
                         f"row-{number}",
                         "row",
                         row.state,
-                        [*_wrap(row.step, 54, 2), row.label],
+                        [
+                            *_wrap(plan.glance[number].title(), 54, 2),
+                            f"Step {number} · {row.label}",
+                        ],
                         row_x,
                         row_y,
                         ROW_W,
@@ -400,8 +518,12 @@ class MindMap:
         """Return how many rows of *part* are closed; a dropped row is counted apart."""
         statuses = [self.overview.rows[n].status for n in part.rows]
         dropped = statuses.count("dropped")
-        text = f"{statuses.count('closed')} of {len(statuses)} rows closed"
+        text = f"{statuses.count('closed')} of {len(statuses)} steps closed"
         return text + (f", {dropped} dropped" if dropped else "")
+
+    def _title(self, number: int) -> str:
+        """Return "Step n: <plain title>" for a row."""
+        return f"Step {number}: {self.overview.glance[number].title()}"
 
     def _goal_panel(self) -> dict[str, Any]:
         plan = self.overview
@@ -409,16 +531,16 @@ class MindMap:
             "title": "End goal",
             "tag": f"plan {plan.status}",
             "sections": [
-                ["Statement", plan.goal],
+                ["TL;DR", plan.tldr],
+                ["End goal", plan.goal],
                 ["How the plan tests it", plan.goal_test or "not-verified"],
                 ["Parts", [f"{p.name}: {p.settles}" for p in plan.parts]],
                 [
                     "Decisions taken",
                     [f"{d.text}: {d.answer}" for d in plan.decisions if not d.open],
                 ],
-                ["Approved by", plan.approved_by],
             ],
-            "source": "CLAUDE.md",
+            "details": [["Approved by", plan.approved_by], ["Source", "`CLAUDE.md`"]],
         }
 
     def _part_panel(self, part: Part) -> dict[str, Any]:
@@ -428,12 +550,9 @@ class MindMap:
             "tag": f"part {part.index} of {len(self.overview.parts)} · {self._progress(part)}",
             "sections": [
                 ["What it settles", part.settles or "not stated"],
-                [
-                    "Rows",
-                    [f"Row {n} ({rows[n].status}): {rows[n].step}" for n in sorted(part.rows)],
-                ],
+                ["Steps", [f"{self._title(n)} ({rows[n].status})" for n in sorted(part.rows)]],
             ],
-            "source": str(PLAN),
+            "details": [["Source", f"`{PLAN}`, Overview"]],
         }
 
     def _registration(self, row: StepRow) -> str:
@@ -455,6 +574,7 @@ class MindMap:
 
     def _row_panel(self, row: StepRow) -> dict[str, Any]:
         rows = self.overview.rows
+        glance = self.overview.glance[row.number]
         record = row.record
         locked = joined(record.part("Expected outcome")) if record is not None else ""
         if record is not None and locked:
@@ -464,25 +584,31 @@ class MindMap:
                 "Not stated yet; /register-step writes it, and a person approves it, when the "
                 "work starts."
             )
-        sections: list[list[Any]] = [
-            ["Part", self.overview.part_of.get(row.number, "")],
+        details: list[list[Any]] = [
+            ["The plan row", row.step],
             ["Done when", row.done_when],
             ["Expected outcome", expected],
             ["Budget", row.budget or "not stated"],
             ["Tier", row.tier],
-            ["Blocked by", [f"Row {n} ({rows[n].status}): {rows[n].step}" for n in row.blocked_by]],
             ["Registration", self._registration(row)],
         ]
         if record is not None:
             verdict = f", verdict {record.verdict}" if record.verdict else ""
-            sections.append(
+            details.append(
                 ["Step record", f"`docs/plan/steps/{record.name}`: {record.state}{verdict}"]
             )
+        details.append(["Source", f"`{PLAN}`, row {row.number}"])
         return {
-            "title": f"Row {row.number}: {row.step}",
+            "title": self._title(row.number),
             "tag": row.label,
-            "sections": sections,
-            "source": str(PLAN),
+            "sections": [
+                ["What it does", glance.plain],
+                ["Why it is needed", glance.why],
+                ["How it helps the goal", glance.helps],
+                ["Part", self.overview.part_of.get(row.number, "")],
+                ["Waits for", [f"{self._title(n)} ({rows[n].status})" for n in row.blocked_by]],
+            ],
+            "details": details,
         }
 
 
@@ -535,8 +661,8 @@ class MindMapPage:
             else f"The plan is not approved: its status line reads '{plan.status}'."
         )
         return (
-            f"{state} It has {len(plan.rows)} rows in {len(plan.parts)} parts "
-            f"({counts}), and every row is on the map."
+            f"{state} It has {len(plan.rows)} steps in {len(plan.parts)} parts "
+            f"({counts}), and every step is on the map."
         )
 
     def _waiting(self) -> str:
@@ -576,6 +702,7 @@ class MindMapPage:
         )
         values = {
             "GOAL": html.escape(self.map.overview.goal),
+            "TLDR": html.escape(self.map.overview.tldr),
             "SUMMARY": html.escape(self._summary()),
             "WAITING": self._waiting(),
             "SVG": svg,

@@ -256,8 +256,9 @@ understood the hypotheses, how a job was split, how a data set was cleaned.
   or record out and names it at the top of the page. Its subpage `docs/notebook/plan.html`,
   from `python3 tools/plan_map.py build`, is the plan at a glance: the end goal, its parts
   and every row as a mind map. It refuses to draw a plan with a row that it cannot show,
-  because the user reads the map before approving the plan. Each row's panel shows its
-  done-condition, budget and expected outcome; the approval still covers the whole of
+  because the user reads the map before approving the plan. Each node and the top of each
+  panel hold the plain line of the row from `## At a glance`; the done-condition, budget and
+  expected outcome are folded below it. The approval still covers the whole of
   `docs/plan/PLAN.md`, the registrations included.
 
 That a how-to is written when one would help is **not enforced**. It depends on the agent.

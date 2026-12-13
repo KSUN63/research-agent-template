@@ -48,12 +48,20 @@ an open decision.
 
 ## 4. Write `docs/plan/PLAN.md`
 
-- **Start with the Overview.** The user reads the plan through its mind map first, often
-  instead of the file, so the map must not leave anything out. Each row's panel shows its
-  done-condition, budget and the expected outcome of its registration, and the approval
-  covers the whole file. When you present the map, say that the investigation, assumptions
-  and discretion of each registration are in the file and are locked by the same approval.
-  Under `## Overview`, write one row per part of the goal that
+- **Start with At a glance.** The user reads the plan through its mind map first, often
+  instead of the file, and every word on a node comes from `## At a glance`. Write a TL;DR
+  of two or three sentences, then one line per row. The line states what the step does, why
+  it is needed, how it helps the end goal, and whether it is `needed` or `optional`. It uses
+  plain words, with no file name, command or code. Mark a row optional only when the goal can be reached without
+  it, and prefer moving such a row to the task queue, because the user needs one clear path
+  from start to finish. Run `/unslop` on the section before the map is built. The section is
+  not part of any registration, so it can be reworded without breaking a lock.
+- **Then the Overview.** The map must not leave anything out. Each row's panel shows the
+  plain line first and folds the done-condition, budget and expected outcome of its
+  registration below it, and the approval covers the whole file. When you present the map,
+  say that the investigation, assumptions and discretion of each registration are in the
+  file and are locked by the same approval. Under `## Overview`, write one row per part of
+  the goal that
   the user confirmed: the part's name as the user knows it, what it settles in one sentence,
   and the rows that serve it, such as `3, 5-7`. Every row of **Steps** is in exactly one
   part; a row that serves no part is not needed by the goal and goes to the task queue.
