@@ -6,7 +6,9 @@ finished until this file passes.
 Requires ``copier``, ``uv`` and ``git`` on PATH, and network access for ``uv sync``.
 """
 
+import ast
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -92,6 +94,23 @@ def test_generated_project_passes_its_own_checks(
         done = run(project, *command)
         assert done.returncode == 0, f"{' '.join(command)}\n{done.stdout}\n{done.stderr}"
     assert run(project, "git", "status", "--porcelain").stdout == "", "the checks changed files"
+
+
+def test_quotes_and_backslashes_in_free_text_answers_reach_the_project_intact(
+    tmp_path: Path,
+) -> None:
+    """A title or author with quotes or a backslash still gives valid TOML and Python."""
+    title = 'Crystal "Packing" Study: C:\\archive'
+    author = "O'Brien \"Ob\" \\ Lab"
+    project = tmp_path / "project"
+    done = copier(project, project_name=title, author_name=author, package_name="crystal")
+    assert done.returncode == 0, done.stderr
+
+    meta = tomllib.loads((project / "pyproject.toml").read_text())["project"]
+    assert meta["description"] == title
+    assert meta["authors"] == [{"name": author, "email": ANSWERS["author_email"]}]
+    module = ast.parse((project / "src" / "crystal" / "__init__.py").read_text())
+    assert ast.get_docstring(module) == f"{title}."
 
 
 @pytest.mark.parametrize(

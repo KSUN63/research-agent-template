@@ -1,8 +1,8 @@
 [project]
 name = "{{ project_slug }}"
 version = "0.1.0"
-description = "{{ project_name }}"
-authors = [{ name = "{{ author_name }}", email = "{{ author_email }}" }]
+description = {{ project_name | tojson }}
+authors = [{ name = {{ author_name | tojson }}, email = {{ author_email | tojson }} }]
 requires-python = ">={{ python_version }}"
 license = { text = "{{ license }}" }
 dependencies = ["pydantic>=2.7", "pyyaml>=6"]

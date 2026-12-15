@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Runs steps 4 and 5 of SETUP.md into a new folder whose absolute path holds a space, with an
-# end goal that holds quotes and a backslash, and prints the result of each step.
-# Usage: run_steps.sh <parent folder>
+# Runs steps 4 and 5 of SETUP.md into a new folder whose absolute path holds a space, with a
+# title and an end goal that hold quotes and a backslash, and prints the result of each
+# step. Usage: run_steps.sh <parent folder>
+# TEMPLATE and REF choose the template, by default GitHub's main; a local clone tests a
+# change before it is pushed.
 set -u
 parent=$(cd "$1" && pwd -P) || exit 2
 PROJECT="$parent/setup smoke test"
+TEMPLATE=${TEMPLATE:-gh:KSUN63/research-agent-template}
+REF=${REF:-main}
 [ ! -e "$PROJECT" ] || { echo "FAIL $PROJECT exists"; exit 2; }
 answers=$(mktemp)
 python3 - "$answers" <<'PY'
 import json, sys
 json.dump({
-    "project_name": "Setup Smoke Test",
+    "project_name": 'Setup "Smoke" Test: C:\\x',
     "end_goal": 'Method M\'s ranking puts the "true" answer first in 8 of 10 cases (C:\\data).',
     "domain": "computational-chemistry",
     "author_name": "A. Author",
@@ -21,7 +25,7 @@ json.dump({
 PY
 log=$(mktemp)  # outside the project, so that `git add .` cannot pick it up
 step() { echo "== $1"; shift; "$@" > "$log" 2>&1; rc=$?; tail -3 "$log"; echo "exit $rc"; return $rc; }
-step "copier" uvx copier copy --vcs-ref main --defaults --data-file "$answers" gh:KSUN63/research-agent-template "$PROJECT" || exit 1
+step "copier" uvx copier copy --vcs-ref "$REF" --defaults --data-file "$answers" "$TEMPLATE" "$PROJECT" || exit 1
 rm "$answers"
 step "git init" git -C "$PROJECT" init -q || exit 1
 step "uv python pin" bash -c 'cd "$1" && uv python pin 3.12' _ "$PROJECT" || exit 1
@@ -34,4 +38,6 @@ git -C "$PROJECT" log --oneline -1
 echo "tracked: $(git -C "$PROJECT" ls-files uv.lock .python-version .copier-answers.yml | tr '\n' ' ')"
 echo "unstaged or untracked: $(git -C "$PROJECT" status --short | wc -l | tr -d ' ')"
 echo "environment python: $("$PROJECT/.venv/bin/python" --version)"
+sed -n 1p "$PROJECT/CLAUDE.md"
 grep -n "true" "$PROJECT/CLAUDE.md" | head -1
+grep -n "^description" "$PROJECT/pyproject.toml"
