@@ -86,12 +86,13 @@ because `/onboard` agrees on the final wording with the user.
 
 Work out the other values yourself and show them in one short list. Then ask one question
 with the question prompt: create the project with these values, or change something. When
-the user wants a change, ask only about that value.
+the user wants a change, ask only about that value. Then show the changed value and ask for
+the yes again, unless the user already said to go ahead.
 
 | Value | Proposal |
 | --- | --- |
 | Folder | A new folder named `<slug>` inside `START`, or inside the folder that holds `REPO` when `START` is inside a repository. Show the absolute path, and say why when it is not inside `START` |
-| Field (`domain`) | The one of `computational-chemistry`, `machine-learning` and `general` that fits the user's description. Say that it selects the rules of the field. When two could fit, ask |
+| Field (`domain`) | The one of `computational-chemistry`, `machine-learning` and `general` that fits the user's description best. The first two add that field's rules on what to record and what never to guess; `general` adds none. When another could also fit, name it in the list, so that the user can change it |
 | Author (`author_name`, `author_email`) | The two values from `git config`. Ask when one is empty |
 | Python (`python_version`) | `3.12`. `3.11` and `3.13` also work. The project's environment uses this version, and `uv` downloads it if the machine lacks it |
 
@@ -100,8 +101,8 @@ the user wants a change, ask only about that value.
 Benchmark!" gives `solvent-effects-a-benchmark`.
 
 Below the list, say what the setup downloads: `uvx` fetches Copier, and `uv sync` installs
-the project's packages, about 40 of them. The user's yes to the proposal is also the yes to
-those downloads.
+the project's packages, about 40 of them, and the chosen Python when the machine lacks it.
+The user's yes to the proposal is also the yes to those downloads.
 
 Ask nothing else here. GitHub comes in step 6, and the license is recorded as undecided
 until the project is first shared.
@@ -165,8 +166,9 @@ When the user says now, ask for the `owner/name` of an empty repository that the
 created. Do not create a GitHub repository yourself; that is the user's step. Ask whether
 the repository is private or public.
 
-**Only for a public repository**, ask which license the project is shared under: `MIT`,
-`Apache-2.0`, `BSD-3-Clause`, `Proprietary`, or not decided yet. Record a chosen license:
+**Only for a public repository**, ask which license the project is shared under. Offer `MIT`,
+`Apache-2.0`, `BSD-3-Clause` and "not decided yet". The template also accepts `Proprietary`
+when the user types it. Record a chosen license:
 
 ```bash
 cd "<PROJECT>" && uvx copier update --vcs-ref=:current: --defaults --data license=<license>
@@ -174,8 +176,9 @@ cd "<PROJECT>" && git add pyproject.toml .copier-answers.yml
 cd "<PROJECT>" && git commit -m "chore: set the license"
 ```
 
-This records the choice in `pyproject.toml`. Tell the user that the template writes no
-`LICENSE` file, and that a public project needs one.
+This records the choice in `pyproject.toml`. Copier again prints a closing message with
+commands; do not run them, because only the license changed. Tell the user that the template
+writes no `LICENSE` file, and that a public project needs one.
 
 Then name the repository, ask for a yes to the push, and push only on that yes:
 
@@ -185,7 +188,8 @@ cd "<PROJECT>" && git remote add origin git@github.com:<owner>/<name>.git
 cd "<PROJECT>" && git push -u origin main
 ```
 
-If the push is refused, show the message. The user may need to add an SSH key or run
+When the user says no to the push, run none of the three, and give them in step 7. If the
+push is refused, show the message. The user may need to add an SSH key or run
 `gh auth login`, and both are the user's steps.
 
 ## 7. Hand over
@@ -194,7 +198,8 @@ The project's skills and hooks load only in a session that starts in the project
 so this session stops here and does not run `/onboard`. Send the user one message with all
 of the following:
 
-1. The absolute path of the project, and the commit that was made.
+1. The absolute path of the project, and the commits that were made. For a public repository,
+   also that a `LICENSE` file is still missing.
 2. Whether GitHub is connected, and if not, the three commands of step 6 for later.
 3. How to continue: open a new Claude Code session in that folder and type `/onboard`. In
    the desktop app, choose the folder when starting the session. In a terminal, run
