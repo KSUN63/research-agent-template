@@ -24,8 +24,10 @@ docs/plan/queue.md keeps its format, and blocking items are raised..............
 contracts/capabilities.json is current...................................................Passed
 exit 0
 == result
-2c765ed chore: generate from template
+292db6f chore: generate from template
 tracked: .copier-answers.yml .python-version uv.lock 
 unstaged or untracked: 0
 environment python: Python 3.12.16
+# CLAUDE.md — Setup "Smoke" Test: C:\x
 7:> Method M's ranking puts the "true" answer first in 8 of 10 cases (C:\data).
+4:description = "Setup \"Smoke\" Test: C:\\x"
