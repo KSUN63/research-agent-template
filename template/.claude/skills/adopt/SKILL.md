@@ -143,7 +143,7 @@ ask for work the goal does not need go into the task queue.
    what the project is still trying to become, so ask about each one. An item marked out of
    scope is the user's decision, never the agent's.
 5. **Context.** When the next parts implement or compare a method, ask whether the user
-   wants a literature search first; when yes, run steps 2 to 5 of part 1 of `/onboard`.
+   wants a literature search first; when yes, run steps 4 to 6 of part 1 of `/onboard`.
 
 ## 5. Record
 
