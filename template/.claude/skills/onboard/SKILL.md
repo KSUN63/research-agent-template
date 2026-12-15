@@ -55,13 +55,17 @@ python3 tools/survey_folder.py
 python3 tools/environment.py check
 ```
 
-Write no file in this turn. In two or three sentences, tell the user what the survey shows
-(a new project, or an existing folder with its size) and quote the end goal that
-`CLAUDE.md` holds, which the user gave when the project was set up. Then ask the first
-question, and end the turn:
+Write no file in this turn, unless the user's message already holds something to record. In
+two or three sentences, tell the user what the survey shows (a new project, or an existing
+folder with its size) and quote the end goal that `CLAUDE.md` holds, which the user gave when
+the project was set up. Then ask the first question, and end the turn:
 
 > Is this still what the project should show? And what result would tell you that it is
 > wrong?
+
+When the user's first message already answers this, or already says what they have in mind,
+do not ask for it again. Record it as part 1 states, and go on with the first step of part 1
+that is still open.
 
 When `.local/environment.json` already passes its check and `docs/plan/README.md` already
 holds **Goal and parts**, report both instead and ask whether they are still correct.
@@ -73,7 +77,8 @@ For an existing folder, go to part 2 instead.
 1. **The goal.** Compare the user's answer with the end goal in `CLAUDE.md`. When they
    differ, or when the answer cannot turn out false, propose one wording that can, and ask
    the user to choose between it and their own. Only the user changes the end goal; the
-   change follows **Changes to the end goal** in `docs/plan/README.md`.
+   change follows **Changes to the end goal** in `docs/plan/README.md`. Record the result
+   that would show the goal wrong in the **Decision log** of that file.
 2. **What the user already has in mind.** Ask this open question, and end the turn:
 
    > What do you already have in mind for how this should go? Steps, methods, an order,
@@ -96,10 +101,11 @@ For an existing folder, go to part 2 instead.
    - what you could not place, so that no idea is lost.
 
    Then ask for the user's opinion on what would change the plan: what the result is compared
-   with, what counts as good enough, a choice between two methods, an order, what worries
-   them most. Ask one question at
-   a time, the most important first, and stop when the next answer would not change the plan.
-   Do not ask what an investigation can find out. Revise the plan with each answer.
+   with, which data it is tested on, what counts as good enough, a choice between two methods,
+   an order, what worries them most. Ask one question at a time, the most important first,
+   and stop when the next answer would not change the plan. Do not ask what an investigation
+   can find out: list it with the plan as still open, and return to it in step 6. Revise the
+   plan with each answer.
 
    When no such question is left, show the whole plan again and ask with the question prompt:
    this is my plan, change something, or I have more to add. **Start no investigation until
@@ -111,7 +117,9 @@ For an existing folder, go to part 2 instead.
 
    - where the work may run: this computer only, a shared cluster, a paid service, or not
      decided yet;
-   - how much it may use, in the unit that fits: hours of computing, money, or a deadline;
+   - how much it may use, in the unit that fits: hours of computing, money, or a deadline.
+     Offer "no fixed limit" and "not decided yet", and ask the user to type any amount. Do
+     not suggest one;
    - which literature tools exist: web search only, or a tool that the user names, such as a
      search service like Valyu, the `paperclip` command, or a connector to arXiv, ChemRxiv,
      Crossref, OpenAlex or PubMed.
@@ -133,9 +141,10 @@ For an existing folder, go to part 2 instead.
    - **`literature-scout` agents** with three angles: what is established on this question;
      the data sets, benchmarks and baselines that the field uses, with their reported
      numbers; and the reported failures and open problems. With several lines of work,
-     divide the angles so that each line is covered. Give each scout the question, its angle, the literature tools from step 4, and a
-     neutral description of the project. Never give a scout the end goal sentence, the
-     user's own plan or the result that the user hopes for.
+     divide the angles so that each line is covered. Give each scout the question, its
+     angle, the literature tools from step 4, and a neutral description of the project.
+     Never give a scout the end goal sentence, the user's own plan or the result that the
+     user hopes for.
 
    Show the progress as the next section states. As each agent finishes, write what it found
    before going on: literature into `docs/plan/prior-work.md` in its format
@@ -152,21 +161,24 @@ For an existing folder, go to part 2 instead.
    on the goal, each with its entry id and whether the source was opened, or with the path
    of the file. Then ask one question: does this match what the user knows, and what is
    missing or wrong? Add what the user names to `prior-work.md` with "Source: the user"
-   until it is opened.
+   until it is opened. Then ask what step 3 left open and the reading did not answer, and
+   record each decision in the **Decision log**.
 7. **The parts.** Start from the plan that the user confirmed in step 3, and change only what
-   a finding forces. List each change with its finding: kept, split, moved or questioned.
+   a finding forces. List each change with its finding: kept, split, moved, added,
+   questioned, or already finished by the reading.
    Never drop an idea of the user without saying so. Then propose three to six parts that
    together decide the goal, grouped by line of work, each with its runs and a rough cost
    that is labeled as an estimate. Say how the total compares with the budget. Each part can
    be finished and judged on its own. It is one sentence that states what it will show and the
    observation that will show it. List the parts in the order of their dependence. Put the
    first result on real data as early as the checks allow, or say that there is none and what
-   that leaves untested. Mark the part or parts whose result decides the end goal. These are parts, not steps;
-   `/plan-project` cuts them into steps. Ask with the question prompt whether the parts make
-   sense, or which to change, drop, reorder or add. Revise and ask again until the user
-   confirms them.
-8. **Record.** Write the goal in the user's words and the confirmed parts under **Goal and
-   parts** in `docs/plan/README.md`, with the user's name and the date.
+   that leaves untested. Mark the part or parts whose result decides the end goal. These are
+   parts, not steps; `/plan-project` cuts them into steps. Ask with the question prompt
+   whether the parts make sense, or which to change, drop, reorder or add. Revise and ask
+   again until the user confirms them.
+8. **Record.** Write the goal in the user's words, the result that would show it wrong, and
+   the confirmed parts under **Goal and parts** in `docs/plan/README.md`, with the user's
+   name and the date.
    When the goal that the user confirmed differs from the sentence under **The end goal** in
    `CLAUDE.md`, change that sentence in every copy that exists. Follow what **Changes to the
    end goal** in `docs/plan/README.md` states. The SessionStart hook then gives every later

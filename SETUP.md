@@ -157,5 +157,6 @@ of the following:
 5. What comes after: a second new session runs `/plan-project`, which writes the plan for
    the user to approve, and then each step is one session that runs `/work`.
 6. How parts that could run side by side are handled. `/onboard` writes them back as separate
-   lines of work for the user to confirm, and they stay separate in the plan. The work itself still runs one step at a time, and a single step can split its
-   work between subagents.
+   lines of work for the user to confirm, and they stay separate in the plan. The work
+   itself still runs one step at a time, and a single step can split its work between
+   subagents.
