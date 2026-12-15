@@ -13,7 +13,7 @@ allowed-tools: Read, Write, Grep, Glob, Bash, Task
 ## Before anything: is this one step?
 
 A step is one sentence with a done-condition. When the diff exceeds the limits of 3.4, or
-mixes a refactoring with a behaviour change, split it before closing.
+mixes a refactoring with a behavior change, split it before closing.
 
 ```bash
 git status --short

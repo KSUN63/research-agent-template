@@ -25,7 +25,7 @@ Two to four sentences that a reader can use without reading further:
 <!--
 One bullet per assumption that the findings depend on. For each assumption, state:
 - the assumption itself;
-- where it comes from: a frozen value, a step record, a source, or your own judgement;
+- where it comes from: a frozen value, a step record, a source, or your own judgment;
 - what changes in the findings if it is false.
 Mark every estimate as an estimate.
 -->

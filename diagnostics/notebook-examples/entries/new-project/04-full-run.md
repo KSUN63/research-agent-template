@@ -187,8 +187,8 @@ Swapping the positive class together with the score direction gives the same AUC
 change the verdict.
 
 **Exploratory: agreement with step 2; added information.** The primary standardized unit of
-repeat 0, fold 0 gives 0.9846053062561415 at f81fdc7 [run 20261201T212149Z-f81fdc73a334/primary/standardized/r0/f0], the same
-value as both step-2 rows at 8d4661a and f011fab
+repeat 0, fold 0 gives 0.9846053062561415 at f81fdc7 [run 20261201T212149Z-f81fdc73a334/primary/standardized/r0/f0]. This is
+the same value as both step-2 rows at 8d4661a and f011fab
 [run 20261201T110656Z-f011fab43d1e/primary/standardized/r0/f0].
 
 **Exploratory: published numbers; added information** (record, Analysis). P12 reports a mean of

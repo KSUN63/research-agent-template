@@ -56,15 +56,15 @@ The record was approved and accepted by the Claude session that ran the trial, a
 for the user. No person read it before the work.
 
 Changed in the template because of the second turn: `/reevaluate` now has a place for an
-observation that a reviewer made, and for a lesson about a hook or a check; rule 5.3 lists
-the step record before the commit, as `/work` runs it; `/record-attempt` and `/plan-feature`
+observation that a reviewer made, and for a lesson about a hook or a check. Rule 5.3 lists
+the step record before the commit, as `/work` runs it. `/record-attempt` and `/plan-feature`
 state how they end inside `/work`.
 
 Still open from the second turn:
 
 | Problem | Where |
 | --- | --- |
-| `/review-component` has no end condition when a fix changes behaviour again. | `review-component/SKILL.md` |
+| `/review-component` has no end condition when a fix changes behavior again. | `review-component/SKILL.md` |
 | `stop_gate.py` blocks the end of a turn while a background reviewer is still running. | `.claude/hooks/stop_gate.py` |
 | The frozen guard denies a command whose text mentions `docs/plan/frozen`, such as a heredoc that edits a source file with that path in a contract, and a reviewer that builds a test repository. | `.claude/hooks/guard_frozen.py` |
 | A test that is written before the body makes ruff report the imports as unused. | `contract-first/SKILL.md` |

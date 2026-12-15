@@ -102,9 +102,9 @@ needs, with one line of reason each (`change-scope.md` 3.1). Edit only those, an
 plainest change that meets the done-condition. A file that turns out to need a change is
 added to the list with its reason.
 
-Each time something outside the done-condition comes up — a review finding, a cleaner
-design, a test that would be nice, a question that the result opens — add it with
-`python3 tools/task_queue.py add` and return to the step. Tell the user only about an item
+Something outside the done-condition may come up, such as a review finding, a cleaner
+design, a test that would be nice, or a question that the result opens. Each time, add it
+with `python3 tools/task_queue.py add` and return to the step. Tell the user only about an item
 that blocks the step or that shows something broken that worked before. End each turn that
 added items with the line from `python3 tools/task_queue.py summary`, and nothing more about
 them.
@@ -125,10 +125,10 @@ never the report.
 
 ## 8. Leave a handoff (5.5)
 
-At the end of each chunk, written for a reader who has none of this conversation: what
-exists, what is verified and what is `not-verified` with numbers and their source, the exact
-commands including the interpreter, the traps with the ids of their attempt entries, and the
-first action of the next step.
+At the end of each chunk, write a handoff for a reader who has none of this conversation. It
+states what exists, and what is verified and what is `not-verified`, with numbers and their
+source. It also states the exact commands including the interpreter, the traps with the ids
+of their attempt entries, and the first action of the next step.
 
 ## Where the step stops (5.10)
 
@@ -145,12 +145,13 @@ prints.
 
 - **The budget** of the Discretion part is spent. Report what exists and what continuing
   would cost.
-- **A decision would change something that the step does not own**: a frozen value, the end
-  goal in `CLAUDE.md` (the finding that this step does not serve it belongs here), a plan
-  row, a number that has been reported, a resource that `.local/environment.json` does not
-  allow (6.6), or anything that another step depends on. It goes to **Open decisions**.
+- **A decision would change something that the step does not own.** That is a frozen value,
+  the end goal in `CLAUDE.md`, a plan row, a number that has been reported, a resource that
+  `.local/environment.json` does not allow (6.6), or anything that another step depends on.
+  The finding that this step does not serve the end goal belongs here too. The decision goes
+  to **Open decisions**.
 - **An assumption of the locked registration turned out false.** The expectation no longer
   applies, so stop and let `/reevaluate` record that assumption as not held. An input that
   is absent and that neither the plan row nor the Discretion part anticipated is this edge,
-  because every assumption states its source. It is not a licence to continue with
+  because every assumption states its source. It is not a license to continue with
   `not-verified`.

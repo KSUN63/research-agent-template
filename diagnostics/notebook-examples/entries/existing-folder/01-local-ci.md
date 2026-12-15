@@ -83,9 +83,9 @@ uv run pytest tests/test_ci_local.py
 ```
 
 The breaks: c2 deletes the two lines of the finite-reference check in `score_item` (break A).
-c5 and c11 add break B: an item that is absent from the manifest is scored with
-`manifest.get(item_id, 0.0)`, so `score_item` returns a plausible number. c3, c6 and c12
-are `git revert` commits, and c11 is `git cherry-pick 6a38c70`.
+Commits c5 and c11 add break B. In break B, an item that is absent from the manifest is scored
+with `manifest.get(item_id, 0.0)`, so `score_item` returns a plausible number. Commits c3, c6
+and c12 are `git revert` commits, and c11 is `git cherry-pick 6a38c70`.
 
 - **Deviation:** first amendment. The tool was corrected, the command gained `--frozen`,
   and break B was added. Reason: review round 1 found inputs for which the tool exits 0

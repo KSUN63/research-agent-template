@@ -3,7 +3,7 @@
 The research map (`template/tools/notebook.py`), the plan page (`template/tools/plan_map.py`)
 and the run report (`template/tools/report.py`) each read the Steps table of
 `docs/plan/PLAN.md` in their own way. As a result, one plan could show a row on one page and
-leave it out of another. The research map also coloured a verdict before anyone had accepted
+leave it out of another. The research map also colored a verdict before anyone had accepted
 the record. This branch gives the three tools one reader, `template/tools/plan_steps.py`.
 It closes the items N3, M8 and the page-data item that `diagnostics/plan-map/README.md` left
 for later.
@@ -23,7 +23,7 @@ clear, clickable and written in plain English.
 - A `### ` heading inside Steps does not end the table. A second table under that heading
   cannot pass for steps, because its header and separator lines fail as rows and are named.
 - A second `## Steps` section is a problem in all three tools.
-- A verdict colours a row only once a person has accepted its record. A record that waits
+- A verdict colors a row only once a person has accepted its record. A record that waits
   for acceptance is shown as `awaiting`, and a dropped row stays dropped.
 - When a row or record cannot be shown, the plan page and the report refuse, as before. The
   research map still builds, leaves that row or record out, and names it in a box at the top

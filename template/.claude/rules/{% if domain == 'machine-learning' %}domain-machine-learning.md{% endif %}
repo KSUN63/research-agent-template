@@ -38,7 +38,7 @@ to the general rules and replace none of them.
 ## D4 — what a reproducible result also records (6.7)
 
 - The hash of the checkpoint, and the hash of each data split.
-- The seed of initialisation, of data order and of every sampler.
+- The seed of initialization, of data order and of every sampler.
 - The hardware and the library versions, where results differ between devices. Where a run
   is not bitwise reproducible, the contract states the expected spread, and tests use a
   tolerance.

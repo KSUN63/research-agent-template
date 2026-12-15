@@ -17,7 +17,7 @@ Write it for a reader who has none of this conversation.
 
 - The end goal in `CLAUDE.md`, and `docs/plan/README.md` (session zero answers, decisions).
 - `python3 tools/environment.py check` — the resources that the user allowed.
-- `/recall-attempts` — what was already tried towards this goal.
+- `/recall-attempts` — what was already tried toward this goal.
 - `memory/PROJECT.md` and `docs/plan/prior-work.md` — what the project has established, and
   what is already published.
 - The code that exists: entrypoints, `contracts/capabilities.json`, the tests.
@@ -40,10 +40,10 @@ baseline, run `/survey-prior-work`. It dispatches `literature-scout` subagents i
 and writes `docs/plan/prior-work.md`. Do this also when the user supplied background papers;
 the search checks what the background did not capture.
 
-The outcome for each method — reuse an implementation, reproduce a published result, or new
-work with the queries that found nothing — goes into `PLAN.md` under **Prior work that this
-plan depends on**, and the user reads it with the plan in step 6. Do not wait for the user
-here. A choice that the survey opens and that only the user can make, such as a licence, is
+The outcome for each method goes into `PLAN.md` under **Prior work that this plan depends
+on**. The outcome is to reuse an implementation, to reproduce a published result, or new
+work with the queries that found nothing. The user reads it with the plan in step 6. Do not wait for the user
+here. A choice that the survey opens and that only the user can make, such as a license, is
 an open decision.
 
 ## 4. Write `docs/plan/PLAN.md`
@@ -81,7 +81,7 @@ an open decision.
   agreed, before step 1 and before any research row: archive the superseded documents
   (`tools/archive.py`), make CI pass against a committed baseline (`tools/baseline.py`,
   `.largefiles-allow`, the known failing tests), and install pre-commit. It does only that
-  and changes no behaviour of the project's code. Its done-condition is the command that
+  and changes no behavior of the project's code. Its done-condition is the command that
   `adoption.md` records, and its row has a registration like any other (`/adopt` step 4,
   topic 3). The fixes that the user accepted come right
   after step 1, before any new work.
@@ -126,9 +126,11 @@ python3 tools/plan_map.py build   # docs/notebook/plan.html: the goal, its parts
 python3 tools/notebook.py build   # the research map, which links to it
 ```
 
-`plan_map.py` refuses a plan that it cannot draw in full, and names each reason: a row in no
-part or in two, a table line that is not a well-formed row, a duplicate row number, a status
-that is not one of the four, a blocker that is not a row. Fix the plan and build again; never
+The tool `plan_map.py` refuses a plan that it cannot draw in full, and it names each reason.
+A reason can be a row in no part or in two, or a table line that is not a well-formed row.
+It can also be a duplicate row number, a status that is not one of the four, or a blocker
+that is not a row.
+Fix the plan and build again; never
 present a plan whose map does not build. Publish both pages as `/notebook` step 2 describes,
 and give the user the link to the plan page. The user can comment on any node there, and the
 comments are read and answered before the plan is revised.
@@ -143,11 +145,10 @@ change that line.
 ## Done when
 
 The agent's part is done when `docs/plan/PLAN.md` and `docs/plan/prior-work.md` are written
-with `Status: draft`, every row that can state its registration now has one under
-`## Registrations`, `python3 tools/step_record.py check` and `python3 tools/plan_map.py check`
-pass, the critic's comments are
-answered, every open item of an earlier roadmap has a destination, and the plan is
-presented.
+with `Status: draft` and every row that can state its registration now has one under
+`## Registrations`. The other conditions are that `python3 tools/step_record.py check` and
+`python3 tools/plan_map.py check` pass, the critic's comments are answered, every open item
+of an earlier roadmap has a destination, and the plan is presented.
 The user then sets `Status: approved` and commits both files on a branch named
 `plan/<date>`, or asks the agent to commit after the approval. Implementation is a separate
 session (`/work`).

@@ -31,7 +31,7 @@ Use the Task tool with the `independent-reviewer` agent, supplying the contract 
 question the work was meant to answer. Add nothing about why any choice was made.
 
 Where a claim is **load-bearing, review it from more than one angle.** Correctness, and
-whether the evidence actually supports the claim, are different reads and catch different
+whether the evidence supports the claim, are different reads and catch different
 things — run both, as separate passes.
 
 ## A verdict needs a record of what was tried
@@ -50,12 +50,12 @@ it. Reproduce at least the CRITICALs yourself before acting on them.
 ## Close it out
 
 Fix every CRITICAL. Close or accept every MAJOR **in writing, with a reason**. When a fix
-changed behaviour, dispatch the reviewer again on the changed files.
+changed behavior, dispatch the reviewer again on the changed files.
 
-A finding that the done-condition of the step does not need — a refactoring, a further
-case, a feature — is answered "queued as Q<n>" and added with `python3 tools/task_queue.py
-add --found-in "review of <component>"`. It is not fixed in this step (`change-scope.md`
-3.7).
+A finding that the done-condition of the step does not need, such as a refactoring, a
+further case or a feature, is answered "queued as Q<n>". It is added with
+`python3 tools/task_queue.py add --found-in "review of <component>"` and is not fixed in this
+step (`change-scope.md` 3.7).
 
 Then write the record to `docs/reviews/<component>-<date>.md`. A session that shares the
 folder may be refused writes under `.claude/`, so records are not kept there:

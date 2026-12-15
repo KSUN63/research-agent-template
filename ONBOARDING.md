@@ -41,7 +41,7 @@ critic check them. It writes plans only and changes no code.
    ```
 
 2. **Add the template.** Copier asks for the title, the project slug, the package name, the
-   end goal, the domain, the author's name and e-mail, the Python version and the licence.
+   end goal, the domain, the author's name and email, the Python version and the license.
    Copier takes the latest release of the template. A rough end goal is fine at this
    stage, because setup asks you to restate it.
 
@@ -80,10 +80,10 @@ critic check them. It writes plans only and changes no code.
    whether to search the literature. With the next parts, you give each open item of the
    old roadmap a destination: a part, the task queue, or out of scope. Planned features are
    yours to keep or drop; findings and finished work go to the queue. The cleanup is always
-   row 0 of the plan, before any research row: it archives superseded plans, handoffs and
-   drafts into `docs/archive/` with an index, makes CI pass from the first push against a
-   committed baseline of the findings that already exist, which may only fall, and installs
-   pre-commit. It changes no behaviour of your code.
+   row 0 of the plan, before any research row. It archives superseded plans, handoffs and
+   drafts into `docs/archive/` with an index, and it installs pre-commit. It also makes CI
+   pass from the first push against a committed baseline of the findings that already
+   exist, and that count may only fall. It changes no behavior of your code.
    Record your goal in your own words; it replaces the provisional sentence in `CLAUDE.md`
    after the agent asks you.
 
@@ -160,7 +160,7 @@ python3 tools/notebook.py build                # the research map, docs/notebook
 ## The research map
 
 `python3 tools/notebook.py build` draws the plan as a clickable map. Each planned step is a
-node, coloured by its state and verdict, and each attempt hangs below the step it belongs
+node, colored by its state and verdict, and each attempt hangs below the step it belongs
 to. Clicking a node shows its question, its conclusion and the facts behind it, each with a
 link to the file or commit that holds the evidence. The page is generated from the
 repository's files, so it never holds anything the records do not, and the same files can

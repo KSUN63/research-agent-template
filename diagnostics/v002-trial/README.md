@@ -31,7 +31,7 @@ produced are in `diagnostics/notebook-examples/`.
 | Attempt entries | 8 | 6 |
 | Notebook entries | 4 of 4 | 4 of 4 |
 
-## What the trial showed about behaviour from the files alone
+## What the trial showed about behavior from the files alone
 
 The agents followed the workflow without any memory and without the user's global rules.
 Each item below was observed in a session transcript or a commit.
@@ -73,7 +73,7 @@ With no porting instructions, the agent did the following on its own:
   and added the exception to the manifest, `.gitignore` and the large-file check;
 - excluded the user's scripts from the style checker instead of reformatting them, and asked.
 
-The port therefore needs instructions mainly to make this behaviour repeatable, not to
+The port therefore needs instructions mainly to make this behavior repeatable, not to
 discover it. Plan step B1 still applies.
 
 ## Problems found

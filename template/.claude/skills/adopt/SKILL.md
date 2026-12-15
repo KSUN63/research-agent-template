@@ -9,7 +9,7 @@ allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearc
 The folder holds the user's work, and that work may already have a goal, a roadmap and
 results. A new plan that ignores them repeats work or contradicts it; a plan that copies
 them unread inherits whatever in them is broken. This skill rebuilds what exists, has it
-criticised, and agrees with the user on what comes next.
+criticized, and agrees with the user on what comes next.
 
 This skill writes plans and changes no code. When the reading or the critic finds something
 broken, the fix is agreed here and recorded, and a later step of the plan makes it.
@@ -37,9 +37,10 @@ python3 tools/survey_folder.py
 
 ## 2. Read, and rebuild the goal and the roadmap
 
-Read in this order, and stop following a thread once it has answered the question in hand:
-the README and the top-level documents; the plan, roadmap and handover documents; the
-entrypoints and the tests; result files by name and size, without loading data. For each
+Read in this order, and stop following a thread once it has answered the question in hand.
+First read the README and the top-level documents, then the plan, roadmap and handover
+documents, and then the entrypoints and the tests. Last, read result files by name and size,
+without loading data. For each
 claim keep the path and the commit it came from.
 
 Write the draft of `docs/plan/adoption.md` with these sections:
@@ -86,7 +87,7 @@ ask for work the goal does not need go into the task queue.
    cleans up, before step 1 and before any research row, because every later step reads the
    folder's documents and pushes to its CI. Left for later, the cleanup arrives as unplanned
    requests in the middle of research work. Row 0 has three parts, and it changes no
-   behaviour of the project's code:
+   behavior of the project's code:
 
    1. **Archive.** The superseded plans, handoffs and drafts of **What looks superseded**
       move to `docs/archive/`, which `tools/archive.py` indexes with what superseded each
@@ -94,11 +95,11 @@ ask for work the goal does not need go into the task queue.
       The tool refuses to move a file while any tracked file outside the planning records
       cites it, and names the citing files.
    2. **CI passes from the first push to the default branch.** The gates fail only on
-      findings that the committed baseline `.baseline.json` does not hold.
+      findings that the committed baseline `.baseline.json` does not hold. The tool
       `tools/baseline.py` records the lint, format and type findings per file and per code,
-      read from each tool's JSON output; each large file that stays in git is listed by its
-      exact path in `.largefiles-allow` with its reason; and each failing test is held to
-      its own node id as a strict expected failure (`tests/known_failures.py`). A new
+      read from each tool's JSON output. Each large file that stays in git is listed by its
+      exact path in `.largefiles-allow` with its reason. Each failing test is held to its own
+      node id as a strict expected failure (`tests/known_failures.py`). A new
       finding fails the run. A listed test that starts to pass fails the run until its entry
       is removed, and a count that falls fails until `baseline.py update` writes it back;
       `update` refuses a rise. Every other step of the workflow passes as configured or is
@@ -145,14 +146,15 @@ ask for work the goal does not need go into the task queue.
 
 ## 5. Record
 
-Complete **Agreed with the user** in `adoption.md`: the goal; the cleanup row 0 with the
-files that it archives, the files that stay and what cites them, the findings that it
-records, its budget and its done-condition; the fixes in the chosen order; and the next
-parts, with the user's name and the date. Copy the goal and the parts under **Goal and parts** in
-`docs/plan/README.md`. Add each item that step 4 sent to the queue with
-`python3 tools/task_queue.py add`, citing its source path. `/plan-project` reads these files:
-the cleanup becomes row 0, the accepted fixes become the first steps after step 1,
-the next parts follow them, and each item sent to a part is cited by the row that does it.
+Complete **Agreed with the user** in `adoption.md`. It holds the goal and the cleanup row 0,
+with the files that it archives, the files that stay and what cites them, the findings that
+it records, its budget and its done-condition. It also holds the fixes in the chosen order
+and the next parts, with the user's name and the date. Copy the goal and the parts under
+**Goal and parts** in `docs/plan/README.md`. Add each item that step 4 sent to the queue
+with `python3 tools/task_queue.py add`, citing its source path. The skill `/plan-project`
+reads these files. The cleanup becomes row 0, the accepted fixes become the first steps
+after step 1, and the next parts follow them. Each item sent to a part is cited by the row
+that does it.
 
 **The code folders.** The gates review and gate edits only in the folders that
 `pyproject.toml` lists under `[tool.research-agent]` as `source`, and in `src/` when it lists
@@ -169,16 +171,15 @@ The session start then reports a listed folder that does not exist, and a projec
 lists none.
 
 When the goal that the user confirmed differs from the sentence under **The end goal** in
-`CLAUDE.md`, change that sentence as **Changes to the end goal** in `docs/plan/README.md`
-states, in every copy that exists, so that the SessionStart hook gives every later session
-the confirmed goal.
+`CLAUDE.md`, change that sentence in every copy that exists. Follow what **Changes to the
+end goal** in `docs/plan/README.md` states. The SessionStart hook then gives every later
+session the confirmed goal.
 The commit at the end of `/onboard` carries these files; when the session ends before
 then, commit them as the end of `/onboard` states.
 
 ## Done when
 
-`docs/plan/adoption.md` holds its sections and the user's confirmation, the cleanup row 0 is
-agreed with its done-condition, `pyproject.toml`
-lists the code folders that the user named, every part that was not read is listed, every
-open item of the old roadmap has a destination, and every comment of the critic has an
-answer. Return to part 3 of `/onboard`.
+The file `docs/plan/adoption.md` holds its sections and the user's confirmation, and the
+cleanup row 0 is agreed with its done-condition. The file `pyproject.toml` lists the code
+folders that the user named, and every part that was not read is listed. Every open item of
+the old roadmap has a destination, and every comment of the critic has an answer. Return to part 3 of `/onboard`.

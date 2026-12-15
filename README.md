@@ -48,7 +48,7 @@ Set up a new research project from the template: read https://raw.githubusercont
 ```
 
 The agent asks every question in one message: the title, the end goal, the folder, the
-field, the author, the Python version, the licence and an optional GitHub repository. It
+field, the author, the Python version, the license and an optional GitHub repository. It
 proposes a new subfolder of the current folder and shows its full path. It then generates
 the project, installs its tools, makes the first commit, and tells you how to start
 `/onboard` in a new session in that folder. It asks before it pushes to GitHub.
@@ -69,7 +69,7 @@ git add . && git commit -m "chore: generate from template"
 ```
 
 Copier asks for the project title, the project slug, the package name, the end goal in one
-sentence, the domain, the author's name and e-mail, the Python version and the licence.
+sentence, the domain, the author's name and email, the Python version and the license.
 
 Copier takes the latest release, which is the latest tag and the state of the `main`
 branch. Changes for the next release collect on the `dev` branch. To try them before they
@@ -96,13 +96,13 @@ uvx copier copy gh:KSUN63/research-agent-template .
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
 | Sixteen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it; `/notebook` for the research map |
 | Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, review record and analysis before a turn ends |
-| `tools/` | Attempts record, user feedback, step records, task queue, research map and its plan page, folder survey, data manifest, large-file guard, frozen-value check, machine record; for an existing folder, the baseline that lets CI pass on the findings it already had, which may only fall, and the archive of superseded documents |
+| `tools/` | Attempts record, user feedback, step records, task queue, research map and its plan page, folder survey, data manifest, large-file guard, frozen-value check and machine record. For an existing folder, it also holds the archive of superseded documents and the baseline that lets CI pass on the findings the folder already had; that count may only fall. |
 | `docs/plan/queue.md` | Work that an agent found or thought of and that no current step needs; the user promotes or drops each item in a planning session, and only an item that blocks is raised at once |
 | `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, approved by the user before the work; then the result, the analysis and the proposed changes to the plan |
 | `memory/attempts.jsonl` | What was tried, what was observed, what was learned; failures included |
 | `memory/feedback.jsonl` | What the user said about how to work; a note given three times becomes a permanent preference that every session reads before it asks a question |
 | `docs/notebook/index.html` | The research map: each planned step and each attempt is a node, and clicking one shows what was expected, the conclusion and the evidence; built from the records by `tools/notebook.py` |
-| `docs/notebook/plan.html` | The plan at a glance, a subpage of the research map: the end goal, its parts and every plan row as a mind map whose nodes open the row's gist and take comments; built from `PLAN.md` by `tools/plan_map.py`, which refuses a plan with a row that it cannot show |
+| `docs/notebook/plan.html` | The plan at a glance, as a subpage of the research map. It draws the end goal, its parts and every plan row as a mind map whose nodes open the row's gist and take comments. `tools/plan_map.py` builds it from `PLAN.md` and refuses a plan with a row that it cannot show. |
 | `docs/playbook/` | Short how-tos for procedures that worked and would help again; the user decides which become skills |
 | `memory/PROJECT.md` | The long-run summary of the project, kept apart from notes on one machine (`.local/notes.md`); a deliverable |
 | `docs/plan/prior-work.md` | What is already published or implemented, found by subagents during planning and cited by the plan rows |
@@ -114,7 +114,7 @@ uvx copier copy gh:KSUN63/research-agent-template .
 
 | Session | Skill | Result |
 | --- | --- | --- |
-| Setup | `/onboard`, with `/adopt` for an existing folder | The goal and three to six parts that the user confirmed, one question at a time, after a parallel literature search, in `docs/plan/README.md`; for an existing folder, `docs/plan/adoption.md` with the goal and roadmap as found, an independent critique and the fixes that come first; and `.local/environment.json` with the machine, the scheduler and the resources that the user allowed, untracked |
+| Setup | `/onboard`, with `/adopt` for an existing folder | `docs/plan/README.md` holds the goal and three to six parts, which the user confirmed one question at a time after a parallel literature search. For an existing folder, `docs/plan/adoption.md` holds the goal and roadmap as found, an independent critique and the fixes that come first. The untracked `.local/environment.json` records the machine, the scheduler and the resources that the user allowed. |
 | Planning | `/plan-project` | `docs/plan/prior-work.md` from a literature search by subagents, and `docs/plan/PLAN.md`, which the user approves |
 | Implementation | `/work` | One step, one reviewed pull request. The expectation of the step is locked before the work, by the approval of the plan or, for a row that the plan does not register, by the user's approval of its record; the user accepts the analysis after it. |
 
@@ -138,8 +138,8 @@ versions, runs each project's own checks, checks that invalid answers are refuse
 checks that `copier update` applies a change. A change to `template/` or `copier.yml` is not
 finished until it passes.
 
-A new feature is tried in `diagnostics/<feature>/` before it is merged into `template/`, and
-the folder stays so that the run can be repeated. `diagnostics/step-records/` walks one step
+A new feature is tried in `diagnostics/<feature>/` before it is merged into `template/`. The
+folder stays afterward so that the run can be repeated. `diagnostics/step-records/` walks one step
 through registration, approval, a contradicted result, analysis and acceptance in a
 generated project, and holds the recorded output.
 
@@ -164,6 +164,6 @@ once its pull request is merged.
 | macOS | `tests/test_generate.py` passes on macOS 27.2 arm64. The hooks and skills inside a Claude Code session are `not-verified` there, as on Linux. |
 | Windows | untested, not supported |
 
-## Licence
+## License
 
-This template is released under the MIT Licence; see `LICENSE`.
+This template is released under the MIT License; see `LICENSE`.

@@ -8,7 +8,7 @@ and write one ledger row. The first version met every registered check: Ea − 5
 kJ/mol on the noise-free worked instance. Review then showed that it could return its start
 value, which is the linear-fit Ea, so two amendments replaced the local search with a global
 search over Ea that refines every grid basin. The verdict is confirmed. On the noisy fixture
-the final fit matches an independent minimiser within 9.1e-8 kJ/mol and differs from the
+the final fit matches an independent minimizer within 9.1e-8 kJ/mol and differs from the
 linear fit by 0.0143 kJ/mol; `data/rates.csv` was not read, so the end goal is still open.
 
 ## 1. Header

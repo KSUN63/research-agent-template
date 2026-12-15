@@ -37,14 +37,14 @@ what it expects, and a person approves that statement (5.8).
 ## 5.2 — step 1 of every plan is tests and CI, for every repository the plan touches
 
 Before any feature work. An adopted folder has a row 0 before it that only cleans up
-(`/adopt`): it archives the superseded documents, makes CI pass from the first push against
-a committed baseline of the findings that already exist (`tools/baseline.py`), which may
-only fall, and installs pre-commit. It changes no behaviour of the project's code. For each
-repository: inventory what tests exist and what each needs (an accelerator, weights, a
-private dependency, a shared filesystem); define the **CI-safe subset** — what needs none of
-those — and run exactly that on every pull request and every push to the default branch;
-label everything else "runs on the compute node, not in CI" and record where its result
-lives.
+(`/adopt`). That row archives the superseded documents and installs pre-commit. It also
+makes CI pass from the first push against a committed baseline of the findings that already
+exist (`tools/baseline.py`), and that baseline may only fall. It changes no behavior of the
+project's code. For each repository, inventory what tests exist and what each needs (an
+accelerator, weights, a private dependency, a shared filesystem). Then define the **CI-safe
+subset**, which is what needs none of those, and run exactly that on every pull request and
+every push to the default branch. Label everything else "runs on the compute node, not in
+CI" and record where its result lives.
 
 A repository with no CI is `not-verified`, never "passing", and the plan states the
 denominator ("1 of 5 repositories has CI"). Rule 4.6 applies to CI itself: **a workflow is
@@ -63,17 +63,17 @@ A step is closed when, in this order:
 4. its step record holds the result, the analysis and the consequence for the plan, and a
    person accepted it, except that a `confirmed` record may be committed first and accepted
    with the others at the end of the run (5.8);
-5. it is committed on its own branch — **only the files this step created or changed, by
-   explicit path, never `git add -A`, and never anyone else's uncommitted work** — as one
-   pull request per step (3.4);
+5. it is committed on its own branch, as one pull request per step (3.4). The commit holds
+   **only the files this step created or changed, by explicit path, never `git add -A`, and
+   never anyone else's uncommitted work**;
 6. the plan files, the step record and `memory/PROJECT.md` are updated in the same commit
    (tick the row, record the branch);
 7. `memory/attempts.jsonl` has an entry for the step, and one for each approach that was
    abandoned inside it (6.1). The entry is written before item 4, because the step record
    cites it.
 
-The PR description states what changed, why, how it was tested, and — as prominently — what
-it does **not** do or has not yet been run.
+The PR description states what changed, why, and how it was tested. It states as
+prominently what it does **not** do or has not yet been run.
 
 **Only what works is committed as working.** A piece that passed its tests but has not run
 against real inputs is committed with that sentence in its commit message, and a piece that
@@ -101,29 +101,30 @@ and state so; never improvise credentials.
 ## 5.5 — the handoff
 
 Every closed chunk leaves the next agent what it needs, written as if the reader has none of
-this conversation: what exists and what is verified versus `not-verified` (with numbers and
-their source); the exact commands, including which interpreter; the traps that already cost
-time, each with the id of its entry in `memory/attempts.jsonl`; and the first action of the next step. The long-run summary
+this conversation. It states what exists and what is verified versus `not-verified`, with
+numbers and their source, and the exact commands, including which interpreter. It also
+states the traps that already cost time, each with the id of its entry in
+`memory/attempts.jsonl`, and the first action of the next step. The long-run summary
 of the project is `memory/PROJECT.md` (6.8); the handoff does not repeat it. **A number in a handoff cites the file it came
 from; a claim that something works states what exercised it.** A session that stops before
 its phase is done writes `docs/plan/handoff.md` (6.10).
 
-## 5.6 — parallelise inside a step, with named ownership
+## 5.6 — parallelize inside a step, with named ownership
 
 Use subagents when sub-tasks have disjoint files and independent verification. The plan
 states the split and who owns each file; anything that crosses a module boundary is
-sequenced, not parallelised, because the later agent must read the earlier one's final form.
+sequenced, not parallelized, because the later agent must read the earlier one's final form.
 A subagent's work is verified by a pass that did not produce it (4.4); the lead owns the
 commit and the plan rows.
 
 ## 5.7 — a submitted job runs what was submitted
 
-A batch scheduler copies the batch script at submission. Editing the script afterwards —
-even while the job is held — changes nothing; the source files that script calls are read
+A batch scheduler copies the batch script at submission. Editing the script afterwards
+changes nothing, even while the job is held. The source files that script calls are read
 when it runs. A fix to a job script therefore needs a resubmission, and **a result is read
-against the script that actually ran, not the one now on disk.**
+against the script that ran, not the one now on disk.**
 
-## 5.8 — state the expectation before the work, analyse after it, then change the plan
+## 5.8 — state the expectation before the work, analyze after it, then change the plan
 
 A result means something only against what was expected before it existed. An expectation
 that is written after the result agrees with the result every time. So every step in the
@@ -170,9 +171,9 @@ The work of a step then runs in this order:
 ### A confirmed result does not hold up the next step
 
 A record that waits only for a person to accept a **confirmed** result is not in work, so
-the next step starts while it waits, and the user reads those acceptances together against
-the report that `tools/report.py` generates (5.11), rather than once per step in the middle
-of it.
+the next step starts while it waits. The user reads those acceptances together against the
+report that `tools/report.py` generates (5.11), rather than once per step in the middle of
+the run.
 
 **A verdict of `contradicted` or `undecided` does hold up the next step.** The result that
 disagrees with its expectation is the one that may move the rows that follow, and a run that
@@ -225,7 +226,7 @@ not opened is `not-verified`.
 ## 5.10 — what the agent decides alone, and where it stops
 
 The approval of 5.8 does two jobs at once. It locks the expectation, so that the result can
-contradict something, and it authorises the work. The first job needs one gate before the
+contradict something, and it authorizes the work. The first job needs one gate before the
 work, and one is enough. The second has been enforced continuously, by every rule that
 forbids a guess, and **a rule that forbids a guess without stating an alternative turns each
 unlisted thing into a stop.** An agent that stops at each one spends the user's time on
@@ -257,15 +258,16 @@ that requires a person to act is an instance of the second edge, among them a sc
 
 1. **The budget of the step is spent.** The agent reports what it has and what continuing
    would cost.
-2. **A decision would change something that the step does not own**: a frozen value, the end
-   goal (the finding that the step does not serve it belongs here too), a plan row, a number
-   that has been reported, a resource that `.local/environment.json` does not allow (6.6),
-   or anything that another step depends on. It goes to **Open decisions**.
+2. **A decision would change something that the step does not own.** That is a frozen value,
+   the end goal, a plan row, a number that has been reported, a resource that
+   `.local/environment.json` does not allow (6.6), or anything that another step depends on.
+   The finding that the step does not serve the end goal also belongs to this edge. The
+   decision goes to **Open decisions**.
 3. **An assumption turned out false.** The expectation no longer applies, so a result
    produced after that point would be read against a dead prediction. The agent stops, and
    `/reevaluate` records that assumption as not held. **An input that is absent and that
    neither the plan row nor the Discretion part anticipated is this edge**, because every
-   assumption states its source. It is not a licence to continue with `not-verified`.
+   assumption states its source. It is not a license to continue with `not-verified`.
    **An assumption whose failure the expectation already answers is not this edge.** When
    the registration writes "covered by the expectation" on that assumption's line and says
    what follows if it fails, the prediction still applies after it fails; the agent goes on,
@@ -345,12 +347,12 @@ state something untrue:
 | A verdict of `confirmed` while a line of the analysis marks an assumption as not held, and the locked Assumptions part does not mark that assumption as covered by the expectation | The result was read against a prediction that had already stopped applying (5.10, third edge) |
 | A verdict with an empty Result section | There is nothing for the verdict to be a reading of |
 | A plan row whose status says it ran, with no step record | The report would leave that row out without saying so |
-| The rows or the records cannot be read as the plan states them: a row line that cannot be read; a status outside the four; a row number that appears twice; a Steps table without its `#` or `Status` column; a second `## Steps` section that holds rows; a second table of steps with other columns; a table of steps outside `## Steps`; a code fence, or a comment that opens a line, that is never closed; a line of Steps that looks like a row and is not counted, such as a row inside a comment, a code fence or a quote; or a record that is misnamed, that has a registration changed after approval, that states a verdict nobody approved, or that shares its row with another record | The report would count the rows, their status or the pairing of results with rows wrongly |
+| The rows or the records cannot be read as the plan states them. This covers a row line that cannot be read, a status outside the four, a row number that appears twice, and a Steps table without its `#` or `Status` column. It covers a second `## Steps` section that holds rows, a second table of steps with other columns, and a table of steps outside `## Steps`. It covers a code fence, or a comment that opens a line, that is never closed. It covers a line of Steps that looks like a row and is not counted, such as a row inside a comment, a code fence or a quote. It also covers a record that is misnamed, that has a registration changed after approval, that states a verdict nobody approved, or that shares its row with another record | The report would count the rows, their status or the pairing of results with rows wrongly |
 
 Everything else that is missing is written as `not-verified` or as a count with its
 denominator, never left out in silence. A defect that changes no word of the report, such as
-a `Blocked by` cell that is not a list of rows, is left to the plan page (6.11), because the
-report runs in pre-commit and in CI and would otherwise block every commit over it.
+a `Blocked by` cell that is not a list of rows, is left to the plan page (6.11). The report
+runs in pre-commit and in CI, so otherwise it would block every commit over such a defect.
 
 ### What the report cannot check
 

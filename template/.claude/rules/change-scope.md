@@ -11,8 +11,8 @@ is tested. Rule 5 states the order of the work; this rule states its size.
   parameter or an abstraction that no present caller uses is out of scope.
 - **The done-condition is a ceiling, not a floor.** The step ends when the command shows the
   result that the row requires. Building past it is a defect of the same kind as stopping
-  before it, because the step then reaches a size that nobody agreed, the user cannot review
-  it, and the result cannot be read against the expectation that was locked.
+  before it. The step then reaches a size that nobody agreed, so the user cannot review it,
+  and the result cannot be read against the expectation that was locked.
 - Locate the change before the first edit. List the files, and the functions or sections in
   them, that the done-condition needs, with one line of reason each, in the local plan or in
   the turn. Edit only those. A file that turns out to need a change is added to the list with
@@ -34,7 +34,7 @@ in the local plan and in the pull request. When two tiers seem to apply, choose 
 | Tier | Change | Required before merge |
 | --- | --- | --- |
 | **Trivial** | Comment, docstring, formatting, typo, a rename inside one file | Lint. No contract, no review record, no attempt entry, no step record. |
-| **Standard** | Behaviour of one module or one endpoint | An approved step record before the work (5.8). Contract, tests (3.5), battery for an endpoint, one independent review, gap table, attempt entry, the accepted analysis in the step record, one pull request. |
+| **Standard** | Behavior of one module or one endpoint | An approved step record before the work (5.8). Contract, tests (3.5), battery for an endpoint, one independent review, gap table, attempt entry, the accepted analysis in the step record, one pull request. |
 | **Load-bearing** | A number that the end goal reports; a frozen value; the ledger schema; a check (CI, a hook, `selftest.py`, a tool in `tools/`) | Everything in Standard, a second review from a different angle (4.4), a run against real inputs before the word "working" is used, and approval of the pull request by a person. |
 
 A change is never placed in a lower tier to avoid a stage. A stage that does not apply is
@@ -72,7 +72,7 @@ One step is one branch and one pull request.
 | --- | --- |
 | One concern | The title needs no "and". |
 | Size | At most about 400 changed lines of hand-written code and about 10 files. Generated files, lock files and fixtures do not count. A larger pull request states the reason in its description. |
-| Refactoring is separate | A refactoring changes no behaviour and no test. A behaviour change comes in its own pull request, before or after. |
+| Refactoring is separate | A refactoring changes no behavior and no test. A behavior change comes in its own pull request, before or after. |
 | Moves are separate | A file move or a rename across files has its own pull request, with no edit of content. |
 | Tests travel with code | The tests of a change are in the same pull request as the change. |
 | Generated files travel with their source | A contract change includes the regenerated `contracts/capabilities.json`. |
@@ -89,12 +89,12 @@ done, not run" is as important as its section "Changes".
 
 ## 3.5 — what to test
 
-Tests assert the behaviour that the contract states. They do not assert how the
+Tests assert the behavior that the contract states. They do not assert how the
 implementation works.
 
 | What changed | Required tests |
 | --- | --- |
-| A function with logic | The stated behaviour, and one worked instance whose expected value was checked by hand or comes from a cited source. |
+| A function with logic | The stated behavior, and one worked instance whose expected value was checked by hand or comes from a cited source. |
 | An endpoint | The above, the adversarial battery (4.3), and a test that imports the module alone and calls it with fixtures. |
 | A bug | A test that fails before the fix. The pull request states that the test was seen to fail. |
 | A parser or a schema at the boundary | Unknown fields are rejected; a valid input survives a round trip. |

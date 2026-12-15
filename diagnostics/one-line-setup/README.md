@@ -10,7 +10,7 @@ projects.
 1. It records the folder where the session started, and whether that folder is inside a
    git repository.
 2. It asks every question in one message: title, end goal, folder, field, author, Python
-   version, licence and an optional GitHub repository. It also says what will be
+   version, license and an optional GitHub repository. It also says what will be
    downloaded.
 3. It settles one absolute project path and checks that the folder is empty and not inside
    another repository.

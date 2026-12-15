@@ -1,9 +1,9 @@
 # The generality check of this repository, 2026-12-11
 
-The user asked for a rule in this repository: feedback that comes from one project is first
-judged for whether it holds for chemistry and drug-discovery research in general, then
-included or left out, and that judgement is enforced automatically before anything is
-written to the template. The rule is in the root `CLAUDE.md`, under "The generality test".
+The user asked for a rule in this repository about feedback that comes from one project. That
+feedback is first judged for whether it holds for chemistry and drug-discovery research in
+general, and then it is included or left out. The judgment is enforced automatically before
+anything is written to the template. The rule is in the root `CLAUDE.md`, under "The generality test".
 The check is `.claude/hooks/generality.py`, a PreToolUse hook registered in
 `.claude/settings.json`. It is not under `template/`, so generated projects do not get it.
 
@@ -24,9 +24,9 @@ The check is `.claude/hooks/generality.py`, a PreToolUse hook registered in
 | `check` on a tracked template file that holds a private term | Exit 1 | `test_check_scans_the_tracked_template` |
 
 Result: 11 passed. Two of the tests were added after the hook, running live in this session,
-refused two of my own commands wrongly: the first because the folder name
-`research-agent-template/` ends in `template/`, the second because it cut a Jinja file name
-at its first space. Both patterns were fixed and each case now has a test.
+refused two of my own commands wrongly. It refused the first because the folder name
+`research-agent-template/` ends in `template/`, and the second because it cut a Jinja file
+name at its first space. Both patterns were fixed and each case now has a test.
 
 ## Seen working in the session that built it
 
@@ -38,8 +38,8 @@ at its first space. Both patterns were fixed and each case now has a test.
 
 ## What it cannot check
 
-Whether a judgement is right. The entry makes the judgement readable next to the diff; an
-entry whose test names only the source project is the sign that the judgement was skipped.
+Whether a judgment is right. The entry makes the judgment readable next to the diff; an
+entry whose test names only the source project is the sign that the judgment was skipped.
 A shell command that writes to a template file without naming the path, for example through
 a variable set in an earlier command, is not seen. The private term list is untracked, so a
 fresh clone checks only for home-folder paths until its owner writes the list.

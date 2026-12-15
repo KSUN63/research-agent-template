@@ -33,7 +33,7 @@ uv run python tools/baseline.py update    # after a fix, writes back the counts 
 ```
 
 The gates compare lint, format and type findings per file and per code, and fail on any
-count that differs from the baseline: a rise is a new finding, and a fall must be written
+count that differs from the baseline. A rise is a new finding, and a fall must be written
 back with `update`, which refuses a rise. The tests that the file lists run as strict
 expected failures, so one that starts to pass fails the run until its entry is removed.
 Each gate reads its tool's JSON output and refuses a failure that lists no finding. A new

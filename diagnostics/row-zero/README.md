@@ -1,6 +1,6 @@
 # Row 0 of a plan
 
-`/adopt` can now propose a row 0 that reorganises an existing folder before step 1. This
+`/adopt` can now propose a row 0 that reorganizes an existing folder before step 1. This
 diagnostic checks that the tools on `main` accept a plan row numbered 0.
 
 ## How to run it

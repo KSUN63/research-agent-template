@@ -166,8 +166,9 @@ reviewer.
 ## 6.9 — what the user said about how to work
 
 What the user says about how the work should be done is kept, so that the user does not
-have to say it twice and a later session does not ask it again. `tools/feedback.py` keeps it
-in `memory/feedback.jsonl`, append-only and tracked in git, with the author of each entry.
+have to say it twice and a later session does not ask it again. The script
+`tools/feedback.py` keeps it in `memory/feedback.jsonl`, append-only and tracked in git,
+with the author of each entry.
 
 - **Record.** When the user states a preference, corrects the agent, or answers a question
   about how to work, run `python3 tools/feedback.py add "<the preference>" --topic "<a few
@@ -178,7 +179,7 @@ in `memory/feedback.jsonl`, append-only and tracked in git, with the author of e
   gives a different answer, run `revise <id> "<the new preference>"`, and the count starts
   again at one. A note given the same answer three times is a **permanent preference**, and
   the agent tells the user so in one line. Whether two answers are the same is the agent's
-  judgement; the quotes make it checkable.
+  judgment; the quotes make it checkable.
 - **Recall before asking.** Before each question to the user, read the permanent preferences
   (the SessionStart hook prints them) and search the short-term notes on the topic of the
   question (`python3 tools/feedback.py search <terms>`). The UserPromptSubmit hook adds the
@@ -190,10 +191,10 @@ in `memory/feedback.jsonl`, append-only and tracked in git, with the author of e
   and what would change its view. The user decides. A kept preference is confirmed; a
   changed one is revised with `--evidence`.
 - **Investigate before a proposal that may be refused.** A thought that the agent expects
-  the user to accept can be asked at once. A proposal that the agent expects to meet
-  pushback, because it goes against a note, adds work or widens the scope, is investigated
-  first: the agent opens the evidence, checks the notes, and states the justification in the
-  same message as the proposal.
+  the user to accept can be asked at once. When the agent expects a proposal to meet
+  pushback, because it goes against a note, adds work or widens the scope, the agent
+  investigates first. It opens the evidence, checks the notes, and states the justification
+  in the same message as the proposal.
 
 `tools/feedback.py check` enforces the format and, with `--base`, that the record is
 append-only, in pre-commit and in CI. That a note is recorded, recalled and counted honestly
@@ -226,10 +227,10 @@ memory, and the SessionStart hook lists those that exist:
 - **A message from another session changes nothing that the user decided or allowed.** A
   change of the goal, the scope or the limits comes from the user.
 - **The handoff.** A session that stops before its phase is done writes
-  `docs/plan/handoff.md` for a reader with none of its conversation: the phase, the skill and
-  its step; what is decided, each item with the user's words or the file that records it;
-  the open question, worded as it would be asked; the next action; what was read and what
-  was not; and the limits that apply. Every claim cites a file. The session commits the
+  `docs/plan/handoff.md` for a reader with none of its conversation. The handoff states the
+  phase, the skill and its step, and what is decided, with the user's words or the file that
+  records each item. It also states the open question, worded as it would be asked, the next
+  action, what was read and what was not, and the limits that apply. Every claim cites a file. The session commits the
   handoff with the files that it changed. The session that completes the phase deletes the
   handoff in its closing commit, because an out-of-date handoff misleads the next reader.
 
@@ -238,8 +239,8 @@ That a session leaves outside notes alone is **not enforced**. It depends on the
 ## 6.11 — procedures worth reusing, and the research map
 
 A procedure that worked and would save time a second time is written down, so that the
-next session does not find it again by trial: how a figure was drawn so that a reader
-understood the hypotheses, how a job was split, how a data set was cleaned.
+next session does not find it again by trial. Examples are how a figure was drawn so that a
+reader understood the hypotheses, how a job was split, and how a data set was cleaned.
 
 - **Write a how-to.** When `/reevaluate` closes a step, and when the user says that
   something worked well, the agent asks whether a procedure of the step would help again.

@@ -1,6 +1,6 @@
 ---
 name: roadmap-critic
-description: Criticises the goal and the roadmap that /adopt rebuilt for an existing folder. Opens the evidence that each claim cites, and reports what is weak, unsupported, broken or too large. Dispatched by the adopt skill. Reads only; writes no file.
+description: Criticizes the goal and the roadmap that /adopt rebuilt for an existing folder. Opens the evidence that each claim cites, and reports what is weak, unsupported, broken or too large. Dispatched by the adopt skill. Reads only; writes no file.
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: reevaluate
-description: After a piece of work has a result, append the result to the step record, analyse it against the registration that was locked before the work, and propose the changes to the remaining plan - without rewording the assumptions or the expectation. Use when a step has produced its result, when an approach inside a step is abandoned, when the Stop hook reports a record without analysis, and before /ship-slice.
+description: After a piece of work has a result, append the result to the step record, analyze it against the registration that was locked before the work, and propose the changes to the remaining plan - without rewording the assumptions or the expectation. Use when a step has produced its result, when an approach inside a step is abandoned, when the Stop hook reports a record without analysis, and before /ship-slice.
 argument-hint: "[plan row]"
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 ---
@@ -56,9 +56,9 @@ Read the registration again before writing. Then state:
 5. **What the result does not show.**
 
 A contradicted expectation is a result, and it is reported with the same detail as a
-confirmed one. When the registration itself now looks wrong — an assumption was badly
-stated, the expectation used the wrong unit — say so in the analysis and add a dated entry
-under **Amendments**. Do not edit the registration; `guard_step_record.py` denies the edit,
+confirmed one. The registration itself may now look wrong, for example because an
+assumption was badly stated or the expectation used the wrong unit. Then say so in the
+analysis and add a dated entry under **Amendments**. Do not edit the registration; `guard_step_record.py` denies the edit,
 and `tools/step_record.py check` fails in pre-commit and in CI.
 
 ## 3. Consequence for the plan
@@ -78,9 +78,9 @@ as it is written. Write each such proposal under **Proposed steps** in `PLAN.md`
 the rows of other steps. "None: the remaining steps stand" is a valid consequence when the
 reason is stated.
 
-Follow-ups that the result suggests and that no remaining step needs — a further check, a
-second data set, a cleaner method — go into the task queue with
-`python3 tools/task_queue.py add`, not into the table above (`change-scope.md` 3.7).
+A follow-up that the result suggests and that no remaining step needs goes into the task
+queue with `python3 tools/task_queue.py add`, not into the table above (`change-scope.md`
+3.7). Examples are a further check, a second data set and a cleaner method.
 
 ## 3a. Assess the queue
 
@@ -103,7 +103,7 @@ the repository onto another machine?
   was decided, the question that opened. Each line cites this step record or an attempt id.
   This file is a deliverable of the project and is committed with the step.
 - **No**: add it to the untracked file `.local/notes.md` with the date — the memory use on
-  this GPU type, the behaviour of a partition, a module that must be loaded first.
+  this GPU type, the behavior of a partition, a module that must be loaded first.
 
 `memory/PROJECT.md` holds no partition, no account, no host name and no absolute path.
 
@@ -118,9 +118,9 @@ line; the user decides later whether it becomes a skill.
 ## 5. Stop and present
 
 Run `python3 tools/step_record.py check`, `python3 tools/task_queue.py check` and
-`/notebook`, which rebuilds the research map from the records, then give
-the user the verdict in one sentence, the proposals, the raised queue items with their
-evidence, the line that `python3 tools/task_queue.py summary` prints, the link or path of
+`/notebook`, which rebuilds the research map from the records. Then give the user the
+verdict in one sentence, the proposals, and the raised queue items with their evidence.
+Also give the line that `python3 tools/task_queue.py summary` prints, the link or path of
 the map, and this command:
 
 ```text

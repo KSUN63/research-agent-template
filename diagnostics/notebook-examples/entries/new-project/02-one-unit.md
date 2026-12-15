@@ -191,8 +191,8 @@ marked 49 of 50 raw folds as converged; with float64 and the frozen values it ha
 items, O1 to O10, remain; O1 to O3 concern a run of many units.
 
 **Exploratory: full-fold checks by reviewers; added information.** In round 2 a reviewer ran
-all 2 × 2 × 50 units with an independent gradient check: every primary fit converged with
-`n_iter` 7 to 9 and a largest gradient of 8.4e-5, below `tol` 1e-4, and the secondary raw arm
+all 2 × 2 × 50 units with an independent gradient check. Every primary fit converged with
+`n_iter` 7 to 9 and a largest gradient of 8.4e-5, below `tol` 1e-4. The secondary raw arm
 gave `n_iter` 100 with a ConvergenceWarning and `converged` 0 in 50 of 50 folds (record,
 Result). In round 1 a reviewer also reported the per-arm mean AUCs over all 50 folds
 with plain `cross_val_score`: raw 0.9912653180 and standardized 0.9947061633 (record, Result).

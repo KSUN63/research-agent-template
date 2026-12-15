@@ -5,7 +5,7 @@
 The step asked whether the linear fit of ln k on 1/T can become an endpoint, `fits.linear`,
 with the input and output shape of `fits.nonlinear`, while `fit_arrhenius.py` still writes
 `results/fit.json` byte for byte (decision D2). The reader moved to a shared module without
-a change of behaviour, the endpoint was added, and the script now calls it. `git diff
+a change of behavior, the endpoint was added, and the script now calls it. `git diff
 --exit-code results/fit.json` exited 0, with Ea = 51.826717825499166 kJ/mol. On the noisy
 fixture of step 2, the endpoint agrees with `scipy.stats.linregress` within 5.6e-16 relative
 and differs from `fits.nonlinear` by 0.014264 kJ/mol; the verdict is confirmed. For the end

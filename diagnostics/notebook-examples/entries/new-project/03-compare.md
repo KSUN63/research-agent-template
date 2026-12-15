@@ -3,8 +3,9 @@
 ## Summary
 
 Step 3 asked whether the comparison endpoint turns ledger rows into the per-arm mean fold
-AUC, Δ, the corrected 95% interval and the verdict against the frozen margin, and abstains on
-an incomplete, unpaired or mixed ledger; it used fixtures only. `compare.py` and its tests
+AUC, Δ, the corrected 95% interval and the verdict against the frozen margin. It also asked
+whether the endpoint abstains on an incomplete, unpaired or mixed ledger. The step used
+fixtures only. `compare.py` and its tests
 were written, the strict frozen model moved to a new module, and two independent review rounds
 led to one set of fixes. The verdict is contradicted: a test of step 2 failed after the move,
 which the registration lists as a contradiction, and the registered definition of Δ was
@@ -91,10 +92,10 @@ interval (Amendments 1).
 the frozen model to `src/scaling_trial/trial.py`, and its list of allowed modules was extended
 (record, Result; A3).
 
-**Deviation:** since 37cb237 `compare_rows` refuses more kinds of ledger (rows of more than
-one run, a `row_id` that does not match its unit, a repeated `call_index`, a code version that
-is not a commit, a frozen hash that is not a SHA-256, implausible fold sizes) and takes a sixth
-argument, `require_convergence` (Amendments 3).
+**Deviation:** since 37cb237 `compare_rows` takes a sixth argument, `require_convergence`,
+and refuses more kinds of ledger (Amendments 3). It now refuses rows of more than one run, a
+`row_id` that does not match its unit, a repeated `call_index`, a code version that is not a
+commit, a frozen hash that is not a SHA-256, and implausible fold sizes.
 
 **Deviation:** the contract and the body of `compare.py` were written in one pass, not with a
 stub body first (record, Result).
@@ -103,7 +104,7 @@ stub body first (record, Result).
 builds a real ledger of one repeat, 20 units through `run_unit`, and runs the command on it;
 the test asserts no Δ value (record, Result).
 
-**Deviation:** the registered boundary "Δ exactly 0.01 gives true" was not run literally by
+**Deviation:** the registered boundary "Δ exactly 0.01 gives true" was not run as written by
 the author; the test uses 0.51 − 0.50, and a reviewer ran the literal case (record, Result).
 
 ## 4. Results

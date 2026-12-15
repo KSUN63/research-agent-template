@@ -2,8 +2,8 @@
 
 The plan at a glance, `template/tools/plan_map.py`, tested here before it was merged into
 the template on 2026-12-12. The user asked that every plan start with its overall goal and a
-short mind map they can click and comment on, shown as a subpage of the research map, so
-that they can learn the gist of a plan without reading all of it.
+short mind map they can click and comment on, shown as a subpage of the research map. With
+it, they can learn the gist of a plan without reading all of it.
 
 ## The design the user agreed
 
@@ -68,9 +68,9 @@ became of each finding.
 | Finding | Severity | What was wrong | Now |
 | --- | --- | --- | --- |
 | C1 | critical | `Status: draft (was approved …)`, `not approved` and `unapproved` were shown as approved, because the page looked for the word anywhere | Fixed: the page reads approval through `step_record.plan_approved`, as the phase gate does |
-| C2 | critical | A result waiting for acceptance was coloured as settled, and "Waiting on you" listed no step record | Fixed: a verdict colours a row only after acceptance; a waiting result has its own style; records to approve, to accept or to read, and proposed steps, are listed |
+| C2 | critical | A result waiting for acceptance was colored as settled, and "Waiting on you" listed no step record | Fixed: a verdict colors a row only after acceptance; a waiting result has its own style; records to approve, to accept or to read, and proposed steps, are listed |
 | C3 | critical | An Answer of `TBD`, `pending`, `?` or `*not yet*` counted as answered | Fixed: placeholders count as open |
-| M1 | major | A verdict in a record whose registration nobody approved coloured the row; a dropped row lost its style | Fixed: refused; a dropped row stays dropped |
+| M1 | major | A verdict in a record whose registration nobody approved colored the row; a dropped row lost its style | Fixed: refused; a dropped row stays dropped |
 | M2 | major | A misnamed record such as `1-loader.md` was skipped silently | Fixed: refused |
 | M3 | major | A crash, for example on a superscript row number, kept the earlier page | Fixed: any failure deletes the page; `CLAUDE.md` is read with replacement |
 | M4 | major | The goal panel shows the first paragraph under "End goal and its test", which can be the template's instructions | Left; see below |
@@ -96,7 +96,7 @@ found that the fixes had brought in new false statements, and the second round f
 | --- | --- | --- |
 | N1 | Every row's panel said that its registration was in the plan and locked, also for a row with none | The panel says where the registration is (the plan, an approved record, a drafted record) or that there is none yet |
 | N2 | A row registered at the step showed "Not stated in the plan" although its approved record states the expectation | The panel shows the record's locked expectation and names the record |
-| M1 (rest) | A record whose registration changed after approval, or whose plan row changed, coloured the row and showed the edited expectation | A changed registration is refused; the panel shows the locked expectation from the record |
+| M1 (rest) | A record whose registration changed after approval, or whose plan row changed, colored the row and showed the edited expectation | A changed registration is refused; the panel shows the locked expectation from the record |
 | C3 (rest) | `(open)`, `Open question`, `Not decided`, `unknown`, `— (asked …)` and `waiting for the user` counted as answered | Counted as open; an answered decision is still shown with its answer in the goal panel, so wording the tool misreads stays visible |
 | N5, N6 | Proposed steps written as prose caused a refusal, and a struck-through proposal counted as waiting | Prose is not a refusal; a struck-through proposal is decided |
 | N7 | Only the first paragraph of an expected outcome was shown, and `Expected Outcome` was not found | The whole part is shown, whatever the case of its heading |
@@ -114,7 +114,7 @@ two readers disagree on main as well.
   disagreement of the three readers on an escaped pipe, an indented row and reordered columns
   are fixed on the branch `fix/steps-reader`, which gives them one shared reader
   (`diagnostics/steps-reader/`).
-- N3: the research map, `notebook.py`, colours a result as confirmed before it is accepted,
+- N3: the research map, `notebook.py`, colors a result as confirmed before it is accepted,
   skips a misnamed or short record silently, and adds a node for a record of a missing row.
   It did all of this before the plan page existed. Now that `/notebook` publishes it alone
   when the plan page is refused, and beside the plan page otherwise, the two pages of one

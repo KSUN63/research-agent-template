@@ -5,8 +5,8 @@
 The step tested the end goal: after a pre-registered simulation of the expected spread, it
 fitted `data/rates.csv` with the unweighted nonlinear least-squares fit of k(T) (decision D1)
 and with the linear fit of ln k on 1/T. The nonlinear fit gave Ea = 49.593 kJ/mol and the
-linear fit 51.827 kJ/mol, so ΔEa = −2.234 kJ/mol exceeds the tolerance of 1.0 kJ/mol, and the
-verdict is **contradicted**: the end goal does not hold
+linear fit 51.827 kJ/mol, so ΔEa = −2.234 kJ/mol exceeds the tolerance of 1.0 kJ/mol. The
+verdict is therefore **contradicted**, which means that the end goal does not hold
 [run 2de301cf60d4496fbd83bcb77214f38c]. This ΔEa lies inside the simulated 2.5 %–97.5 % band
 of −3.300 to 3.466 kJ/mol (standard deviation 1.771 kJ/mol), and under the noise model of D7
 the goal fails for about 58 % of such data sets. The verdict depends on D1: with relative

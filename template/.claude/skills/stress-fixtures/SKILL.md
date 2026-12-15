@@ -12,13 +12,13 @@ runs it.
 ## The battery is data, not per-method code
 
 Every endpoint goes through the **same** cases. `tests/battery.py` holds the file cases as
-data (`FILE_CASES`), and a test parametrises over them; `tests/test_contracts.py` shows the
+data (`FILE_CASES`), and a test parametrizes over them; `tests/test_contracts.py` shows the
 pattern on `load_frozen`. Inputs that cannot be generated live in
 `tests/fixtures/adversarial/`, each with its origin. A per-method special case is how a method quietly skips the
 one input that breaks it. Extend the shared set whenever a new failure mode is found; never
 fork it.
 
-## Two acceptable behaviours, and only two
+## Two acceptable behaviors, and only two
 
 **Raise with a clear reason**, or **abstain with a recorded reason.** Returning a plausible
 number is the failure the battery exists to catch, because nothing downstream can detect it.
@@ -46,7 +46,7 @@ Clear `__pycache__` between the break and the re-run. Stale bytecode reports a p
 code you just broke, and a check that can be fooled manufactures confidence.
 
 Treat as defects until shown otherwise: a `try`/`except` around an assertion, a skip that
-renders like a pass, and a comparison that normalises both sides.
+renders like a pass, and a comparison that normalizes both sides.
 
 ## Done when
 
