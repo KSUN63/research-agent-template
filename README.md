@@ -60,7 +60,7 @@ To run the steps yourself instead:
 a folder that already holds work, and starting a new project.
 
 ```bash
-uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template my-project
+uvx copier copy gh:KSUN63/research-agent-template my-project
 cd my-project
 git init
 uv sync --all-extras
@@ -71,9 +71,9 @@ git add . && git commit -m "chore: generate from template"
 Copier asks for the project title, the project slug, the package name, the end goal in one
 sentence, the domain, the author's name and e-mail, the Python version and the licence.
 
-`--vcs-ref main` takes the current version. Without it, Copier takes the latest tag,
-`v0.0.1`, which lacks `/adopt`, `/notebook` and the tools that ONBOARDING.md uses. The next
-release will be tagged after it has been tried on a second existing project.
+Copier takes the latest release, which is the latest tag and the state of the `main`
+branch. Changes for the next release collect on the `dev` branch. To try them before they
+are released, add `--vcs-ref dev`.
 
 The "Use this template" button of GitHub does not work for this repository. It copies the
 files without filling them in. Use `copier copy`.
@@ -85,7 +85,7 @@ commit. `/onboard` then detects the earlier work and runs `/adopt`.
 ```bash
 cd my-existing-folder
 git switch -c chore/adopt-research-agent-template
-uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template .
+uvx copier copy gh:KSUN63/research-agent-template .
 ```
 
 ## Contents of a generated project
@@ -121,11 +121,11 @@ uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template .
 ## Updating a project
 
 ```bash
-copier update --vcs-ref main
+copier update
 ```
 
-Without `--vcs-ref`, Copier updates to the latest tag only. Until the next release is
-tagged, name `main`.
+Copier updates to the latest release. `copier update --vcs-ref dev` takes the changes that
+are not released yet.
 
 ## Developing the template
 
@@ -142,6 +142,11 @@ A new feature is tried in `diagnostics/<feature>/` before it is merged into `tem
 the folder stays so that the run can be repeated. `diagnostics/step-records/` walks one step
 through registration, approval, a contradicted result, analysis and acceptance in a
 generated project, and holds the recorded output.
+
+Every change is made on its own branch, cut from `dev`, and reaches `dev` through a pull
+request. A release is a pull request from `dev` into `main`, followed by a tag such as
+`v0.0.2` and a GitHub release. Only `main` and `dev` stay on GitHub; a branch is deleted
+once its pull request is merged.
 
 ## Status
 

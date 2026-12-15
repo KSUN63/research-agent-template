@@ -121,8 +121,9 @@ python3 tools/data_manifest.py verify          # is the data on this machine the
 ## Template updates
 
 ```bash
-copier update --vcs-ref main
+copier update
 ```
 
-Without `--vcs-ref`, Copier moves only to the latest tagged release of the template.
+Copier moves to the latest release of the template, which is its latest tag.
+`copier update --vcs-ref dev` takes the template's changes that are not released yet.
 `.copier-answers.yml` records the template version and your answers. Keep it in git.

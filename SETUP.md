@@ -98,15 +98,14 @@ from changing anything between the markers, so the only escaping needed is JSON'
 `\"` for a double quote and `\\` for a backslash inside a value.
 
 ```bash
-answers=$(mktemp) && cat > "$answers" <<'JSON' && uvx copier copy --vcs-ref main --defaults --data-file "$answers" gh:KSUN63/research-agent-template "<PROJECT>"; rc=$?; rm -f "$answers"; [ "$rc" -eq 0 ]
+answers=$(mktemp) && cat > "$answers" <<'JSON' && uvx copier copy --defaults --data-file "$answers" gh:KSUN63/research-agent-template "<PROJECT>"; rc=$?; rm -f "$answers"; [ "$rc" -eq 0 ]
 {"project_name": "<title>", "end_goal": "<end goal>", "domain": "<field>",
  "author_name": "<name>", "author_email": "<e-mail>", "python_version": "<3.11, 3.12 or 3.13>",
  "license": "<licence>"}
 JSON
 ```
 
-`--vcs-ref main` takes the current version of the template, because the latest tag lacks
-most of the tools. Copier prints a closing message with setup commands. Follow step 5 of
+Copier takes the latest release of the template, which is its latest tag. Copier prints a closing message with setup commands. Follow step 5 of
 this file instead, which runs the same commands one at a time.
 
 ## 5. Install and commit
