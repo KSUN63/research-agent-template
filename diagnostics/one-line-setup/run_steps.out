@@ -1,0 +1,31 @@
+== copier
+
+
+
+exit 0
+== git init
+exit 0
+== uv python pin
+Pinned `.python-version` to `3.12`
+exit 0
+== uv sync
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + virtualenv==21.18.1
+exit 0
+== pre-commit install
+pre-commit installed at .git/hooks/pre-commit
+exit 0
+== git add
+exit 0
+== git commit
+the run report would state nothing untrue................................................Passed
+docs/plan/queue.md keeps its format, and blocking items are raised.......................Passed
+contracts/capabilities.json is current...................................................Passed
+exit 0
+== result
+2c765ed chore: generate from template
+tracked: .copier-answers.yml .python-version uv.lock 
+unstaged or untracked: 0
+environment python: Python 3.12.16
+7:> Method M's ranking puts the "true" answer first in 8 of 10 cases (C:\data).

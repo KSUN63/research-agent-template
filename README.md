@@ -40,6 +40,22 @@ small group, and who run part of it on a cluster.
 
 ## Creating a project
 
+The quickest way is to let Claude Code do the setup. Open a new Claude Code session in the
+folder where you keep your projects, and paste this line:
+
+```text
+Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/main/SETUP.md and follow it step by step.
+```
+
+The agent asks every question in one message: the title, the end goal, the folder, the
+field, the author, the Python version, the licence and an optional GitHub repository. It
+proposes a new subfolder of the current folder and shows its full path. It then generates
+the project, installs its tools, makes the first commit, and tells you how to start
+`/onboard` in a new session in that folder. It asks before it pushes to GitHub.
+[SETUP.md](SETUP.md) lists each step that it takes.
+
+To run the steps yourself instead:
+
 [ONBOARDING.md](ONBOARDING.md) walks through both cases step by step: adding the template to
 a folder that already holds work, and starting a new project.
 

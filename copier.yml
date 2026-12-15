@@ -20,9 +20,10 @@ _exclude:
   - "Claude outputs"
 
 _message_after_copy: |
-  The project is in {{ _copier_conf.dst_path }}.
+  The project was generated. Its folder:
+    {{ _copier_conf.dst_path }}
 
-    cd {{ _copier_conf.dst_path }}
+    cd "{{ _copier_conf.dst_path }}"
     git init
     uv sync --all-extras
     uv run pre-commit install

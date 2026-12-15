@@ -1,0 +1,6 @@
+bash, valid answers: exit 0 (expect 0)
+> Method M's "true" rate exceeds 80% on set A (path C:\data, cost $5 and `x`).
+bash, end goal too short: exit 1 (expect 1)
+zsh, valid answers: exit 0 (expect 0)
+> Method M's "true" rate exceeds 80% on set A (path C:\data, cost $5 and `x`).
+zsh, end goal too short: exit 1 (expect 1)
