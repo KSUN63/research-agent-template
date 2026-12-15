@@ -10,10 +10,10 @@ output. Callers choose between methods; a caller that must learn a different cal
 convention per method is not choosing between them, it is integrating each one separately,
 and the comparison the panel exists to make stops being cheap enough to do.
 
-The shape is written down, machine-readably, next to the code, and carries everything Rule 1
-parts 2 and 3 demand: concrete formats rather than categories, units, the orientation
-convention in words, what one output value corresponds to, every side channel, and
-abstention as a declared channel rather than an absence. Derive it from whatever file is
+The shape is written down, machine-readably, next to the code. It carries everything that
+Rule 1 parts 2 and 3 demand. That means concrete formats rather than categories, units, and
+the orientation convention in words. It also means what one output value corresponds to,
+every side channel, and abstention as a declared channel rather than an absence. Derive it from whatever file is
 already authoritative — a field copied between two files is a disagreement with a delay on
 it.
 
@@ -29,7 +29,7 @@ at least one real input and the real output it produced, for at least two method
 differ in kind, with the real identifiers. Pick them by a **deterministic rule in the build
 script**, not by hand, so the example cannot quietly become the one case that works.
 
-## 4.3 — stress the edges, uniformly, and define the required behaviour
+## 4.3 — stress the edges, uniformly, and define the required behavior
 
 Every endpoint runs through the same adversarial battery, and **the battery is data, not a
 per-method special case**. The standard set, extended whenever a new way to break something
@@ -55,12 +55,13 @@ A domain rule file in `.claude/rules/`, when the project has one, adds the cases
 field. `tests/battery.py` holds the file cases as data.
 
 Three cases of the list are valid inputs: a single record, the smallest possible valid
-case, and the very large case. A method that supports them returns the correct result, and
-the test states the expected value, checked by hand or from a cited source.
+case, and the case far larger than anything seen in development. A method that supports
+them returns the correct result, and the test states the expected value, checked by hand or
+from a cited source.
 
-For every other case there are exactly **two** acceptable behaviours: **raise with a clear
+For every other case there are exactly **two** acceptable behaviors: **raise with a clear
 reason**, or **abstain with a recorded reason**. Returning a plausible number is a failure,
-and it is the specific failure the battery exists to catch — a number that looks exactly
+and it is the specific failure that the battery exists to catch. A number that looks exactly
 like a good number is the most expensive defect a project produces, because nothing
 downstream can detect it. A battery that reports such a case as a pass is itself the defect.
 
@@ -76,7 +77,7 @@ result. "Looks fine" with no such list is a failure of review. A reviewer is nev
 produce a minimum number of findings, because that request produces invented findings.
 
 Where a claim is load-bearing, review it from more than one angle — correctness, and whether
-the evidence actually supports the claim, are different reads and catch different things.
+the evidence supports the claim, are different reads and catch different things.
 
 **Verify the review too.** A reviewer that reports a defect states the file, the line, and
 the concrete input that triggers it; a finding that cannot be reduced to those is not yet a
@@ -102,9 +103,9 @@ concealed the project's.
 The governing principle of all of the above, stated separately because it has been the
 finding four separate times in the project these rules came from:
 
-- a comparison that normalised away the very difference it existed to detect;
+- a comparison that normalized away the difference that it existed to detect;
 - a check that returned 100% for every input;
-- a reader whose own normalisation hid the changes it was counting, so it reported zero;
+- a reader whose own normalization hid the changes it was counting, so it reported zero;
 - a guard that read back its own configuration, because the suite gating it had overwritten
   the file the guard sourced its baseline from.
 
@@ -112,4 +113,4 @@ So for every check, in code or in prose: **state an input for which it fails.** 
 none, the check is decoration, and worse than decoration, because it is read as evidence.
 Prefer a check that can fail and is narrow over one that is broad and cannot. Treat a
 `try`/`except` around an assertion, a skip that renders like a pass, and a comparison that
-normalises both sides as defects until shown otherwise.
+normalizes both sides as defects until shown otherwise.

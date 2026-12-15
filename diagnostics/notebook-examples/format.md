@@ -25,10 +25,11 @@ number, and what the result means for the end goal. A reader who stops here know
 
 ## 1. Header (generated)
 
-The end goal at the commit that closed the record, the plan row, the record's path and first
-commit, its state, who approved and who accepted it with their dates, the registration hash,
-the closing commit as the code version, the data files that the record names with their
-SHA-256, and the verdict.
+The header gives the end goal at the commit that closed the record, the plan row, the
+record's path and first commit, and its state. It names who approved and who accepted the
+record, with their dates, and gives the registration hash and the closing commit as the code
+version. It ends with the data files that the record names, with their SHA-256, and the
+verdict.
 
 ## 2. Question and expectation (generated)
 
@@ -41,7 +42,7 @@ the locked registration, with a pointer to the full registration and its hash.
   rebuilt from the record and marked as rebuilt.
 - The job scripts, where a scheduler was used; "no jobs" otherwise.
 - The parameters that mattered, with the frozen values they came from.
-- Each departure from the registration, labelled **Deviation:**, with the reason and what it
+- Each departure from the registration, labeled **Deviation:**, with the reason and what it
   may change. Each amendment of the record that changes the method is a deviation; an
   amendment that only adds open items is not.
 

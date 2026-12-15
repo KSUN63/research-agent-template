@@ -6,7 +6,7 @@ allowed-tools: Read, Bash
 
 # The research map
 
-The map is a view of the repository. Each row of `docs/plan/PLAN.md` is a node, coloured by
+The map is a view of the repository. Each row of `docs/plan/PLAN.md` is a node, colored by
 its status, and by the verdict of its step record once a person has accepted that record. A
 row that the plan marks closed while its record is still in work is shown in work, and the
 label under each row says what the plan and the record each state. Each entry of
@@ -19,7 +19,7 @@ hand.
 The map has a subpage, **the plan at a glance** (`docs/notebook/plan.html`), which
 `tools/plan_map.py` builds from the end goal in `CLAUDE.md` and the Overview, Steps and Open
 decisions tables of `docs/plan/PLAN.md`. It shows the end goal, the parts of the goal and
-every row under the part that it serves, coloured by status and by the verdict of its step
+every row under the part that it serves, colored by status and by the verdict of its step
 record, and it lists what waits on the user. The research map links to it, and it links back.
 
 ## 1. Build and check
@@ -33,18 +33,18 @@ python3 tools/notebook.py check      # lists what the map cannot show and missin
 Build the plan page first, because the research map links to it only when it exists. When
 `plan_map.py` refuses, it deletes the earlier `plan.html` and names every reason, and the
 research map is then built without the link. Give the user those reasons in the same message
-as the link, and publish the research map alone: remove `plan.html` from the Artifact rather
-than leave an earlier copy there, because a map that leaves out a row, or shows it as further
-along than the plan says, misleads the user who reads it before approving. Do not change the
+as the link, and publish the research map alone. Remove `plan.html` from the Artifact rather
+than leave an earlier copy there. A map that leaves out a row, or shows it as further along
+than the plan says, misleads the user who reads it before approving. Do not change the
 plan to make the page build. In an implementation session the fix is a planning session
 (`sequencing.md` 5.0), because only a planning session changes the plan rows; after an update
 of the template, the reason often says that the Overview is still the template's example.
 
 The research map reads the plan and the step records as the plan page does
 (`tools/plan_steps.py`). It still builds when a row or a record cannot be shown, because it is
-the page that is published when the plan page is refused: it draws no node for a row or a
-record that one of those reasons concerns, and names the reason in a box at the top of the
-page. Give the user each of those reasons with the link, in the same words. A table line
+the page that is published when the plan page is refused. It draws no node for a row or a
+record that one of those reasons concerns, and it names the reason in a box at the top of
+the page. Give the user each of those reasons with the link, in the same words. A table line
 inside an HTML comment or a code fence is not a row, as Markdown does not show it either.
 
 A cited path that does not exist is a defect of the record or of the attempt entry that
@@ -100,6 +100,7 @@ then each step with its verdict, then what changed in the plan because of it.
 
 ## Done when
 
-`python3 tools/plan_map.py build` exits 0, or each reason that it lists has been named to the
-user and the Artifact holds no `plan.html`; `python3 tools/notebook.py check` exits 0, or each reason and
-path that it lists has been named to the user; and the user has the link or the paths of the pages.
+The command `python3 tools/plan_map.py build` exits 0, or each reason that it lists has been
+named to the user and the Artifact holds no `plan.html`. The command
+`python3 tools/notebook.py check` exits 0, or each reason and path that it lists has been
+named to the user. The user has the link or the paths of the pages.

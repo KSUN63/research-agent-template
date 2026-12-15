@@ -23,7 +23,7 @@
 
 ## Checklist
 
-- [ ] One concern. Refactoring and behaviour changes are in separate pull requests.
+- [ ] One concern. Refactoring and behavior changes are in separate pull requests.
 - [ ] Tests for the change are in this pull request. A bug fix has a test that failed before the fix.
 - [ ] `contracts/capabilities.json` was regenerated when a contract changed.
 - [ ] Review record: `docs/reviews/…` (standard and load-bearing tiers).

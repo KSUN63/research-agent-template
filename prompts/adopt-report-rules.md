@@ -84,7 +84,7 @@ on what this project already has, for example its `CLAUDE.md` or a rule file in
    One bullet per assumption that the findings depend on. For each assumption, state:
    - the assumption itself;
    - where it comes from: a fixed setting, a plan or step document, a source, or your own
-     judgement;
+     judgment;
    - what changes in the findings if it is false.
    Mark every estimate as an estimate.
    -->

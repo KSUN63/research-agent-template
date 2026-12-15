@@ -28,7 +28,7 @@ an atom order.
 ## D2 — additions to the adversarial battery (4.3)
 
 Every endpoint that reads a molecule or a structure also receives these cases. The two
-acceptable behaviours are unchanged: raise with a clear reason, or abstain with a recorded
+acceptable behaviors are unchanged: raise with a clear reason, or abstain with a recorded
 reason.
 
 - text that the toolkit cannot parse as a molecule
@@ -38,7 +38,7 @@ reason.
 - a molecule with no 3D coordinates where 3D coordinates are required
 - coordinates that are all zero, and coordinates that contain NaN
 - several disconnected fragments, such as a salt or a solvate
-- a molecule with undefined stereocentres
+- a molecule with undefined stereocenters
 - missing hydrogens where the method requires explicit hydrogens
 - a formal charge or a multiplicity that the method does not support
 - a structure with alternate locations, missing residues or non-standard residues
@@ -57,7 +57,7 @@ Each of these changes a number silently when it is guessed. Ask, or state `not-v
 | Which chain, model or alternate location | A result for another structure |
 | Reference structure for an RMSD, and the atom selection and alignment | A distance that cannot be compared with any other |
 | Force field, parameter set or functional, and its version | Energies that cannot be compared between runs |
-| Whether a structure was minimised or relaxed before the energy, the property or the score was computed | A comparison of two different protocols |
+| Whether a structure was minimized or relaxed before the energy, the property or the score was computed | A comparison of two different protocols |
 | Temperature, solvent model, cutoffs | The same as above |
 
 Add the project's own instances to `docs/plan/README.md` under **Never guess**.

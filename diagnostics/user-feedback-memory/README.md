@@ -33,14 +33,14 @@ The user chose the design through four questions:
 
 | Test | Covers | Result |
 | --- | --- | --- |
-| `test_feedback.py` (16 tests, `test_feedback.log`) | Promotion on the third answer and only one announcement; revision restarts the count and keeps the evidence and the git author; a missing quote and an unknown id are refused and write nothing; search and match, including word endings and a message that matches nothing; `check` fails on six broken records and on a line that is not JSON; `check --base` fails when a committed line is edited; the prompt hook adds matching notes, adds nothing otherwise, and reports an unreadable record; SessionStart prints the permanent preferences and lists the short-term notes | 16 passed |
+| `test_feedback.py` (16 tests, `test_feedback.log`) | The tests cover promotion on the third answer, with only one announcement. A revision restarts the count and keeps the evidence and the git author. A missing quote and an unknown id are refused and write nothing. The tests also cover search and match, including word endings and a message that matches nothing. `check` fails on six broken records and on a line that is not JSON, and `check --base` fails when a committed line is edited. The prompt hook adds matching notes, adds nothing otherwise, and reports an unreadable record. SessionStart prints the permanent preferences and lists the short-term notes | 16 passed |
 | `tests/test_generate.py` (the 13 template tests, `test_generate.log`) | Three generated projects run their own checks, now including two feedback tests in `tests/test_tools.py` and one hook test in `tests/test_hooks.py` | 13 passed. The first two runs failed. In the first, ruff format was run on the new files without the project's line length, which rewrapped existing code; the existing lines were restored from git. In the second, the hook test showed that "stage" did not match the topic word "staging"; the matching code was fixed to remove word endings. No test was changed |
 
 ## What these tests do not show
 
 - Whether an agent records, confirms and recalls notes when it should. That needs real
   sessions. The `sar-explore` trial is the first.
-- Whether two answers count as the same. That is the agent's judgement, and the quotes are
+- Whether two answers count as the same. That is the agent's judgment, and the quotes are
   there so that a reader can check it.
 - How useful matching on topic words is in practice. It will miss a message that uses
   other words, and a common topic word will add notes that do not matter.

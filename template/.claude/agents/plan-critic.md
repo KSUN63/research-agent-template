@@ -1,6 +1,6 @@
 ---
 name: plan-critic
-description: Criticises a draft docs/plan/PLAN.md before the user approves it - whether its steps are the right size, in the right order, each with a done-condition that a command can show, each registration able to be contradicted, and whether the plan covers the goal and every earlier roadmap item that was sent to it. Dispatched by the plan-project skill. Reads only; writes no file.
+description: Criticizes a draft docs/plan/PLAN.md before the user approves it - whether its steps are the right size, in the right order, each with a done-condition that a command can show, each registration able to be contradicted, and whether the plan covers the goal and every earlier roadmap item that was sent to it. Dispatched by the plan-project skill. Reads only; writes no file.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -24,7 +24,7 @@ nobody could check.
    review in one sitting (`change-scope.md` 3.3, 3.4).
 3. **The order.** No row depends on a later row. Step 1 is tests and CI (5.2); an adopted
    folder's row 0 only cleans up (archive, CI against a baseline, pre-commit) and changes
-   no behaviour of the code; step 2 runs one unit from input to ledger row.
+   no behavior of the code; step 2 runs one unit from input to ledger row.
 4. **The registrations.** For each `### Row <n>`: does an observation exist that would
    contradict the expected outcome, and do different outcomes lead to different next steps
    (5.8)? Does each assumption state the observation that would show it false? Does the
@@ -33,10 +33,10 @@ nobody could check.
 5. **The earlier roadmap.** For an adopted folder, every open item that `adoption.md` sends
    to a part is cited by a row, every item sent to the queue is in `docs/plan/queue.md`, and
    no open item lacks a destination. Name each item that breaks this, with its source path.
-6. **The Overview.** The user reads the plan through the mind map that `## Overview` draws,
-   so check that each part names a part of the goal that `docs/plan/README.md` records, that
-   what it says it settles is what its rows would show once closed, and that no part
-   promises more than its rows deliver. Run `python3 tools/plan_map.py check`; each reason
+6. **The Overview.** The user reads the plan through the mind map that `## Overview` draws.
+   So check that each part names a part of the goal that `docs/plan/README.md` records. Also
+   check that what each part says it settles is what its rows would show once closed, and
+   that no part promises more than its rows deliver. Run `python3 tools/plan_map.py check`; each reason
    that it prints is a comment.
 7. **Resources and decisions.** A row that needs a scheduler, an accelerator or a data file
    names the resource and who submits the job. A choice that only the user can make is

@@ -26,7 +26,7 @@ Search with several wordings of the question, because another field may use anot
 the same method. Follow the references of the best source that you find. Look for:
 
 - the paper or the preprint that introduced the method, and later corrections of it;
-- an existing implementation: the repository, its licence, and whether it is maintained;
+- an existing implementation: the repository, its license, and whether it is maintained;
 - the numbers that were reported, with the system, the data set, the metric and the
   conditions under which each was obtained;
 - reported failures and limits of the method;
@@ -41,7 +41,7 @@ Claim: <what the source establishes, in one sentence>
 Source: <authors, year, title; DOI or URL>
 Opened: <full text | abstract only | summary of the page | repository | not opened>
 Reported: <numbers with unit, system, data set and conditions; or "none">
-Implementation: <URL and licence; or "none found">
+Implementation: <URL and license; or "none found">
 Limits: <what the source states that it does not show; or "not stated">
 ```
 
@@ -67,5 +67,5 @@ A statement that nothing exists is only as wide as the list of queries.
   "Remembered, not found" with no number.
 - A number from an abstract is marked `Opened: abstract only`.
 - Report a source that contradicts another source. Do not choose between them.
-- Do not summarise several sources into one entry.
+- Do not summarize several sources into one entry.
 - Write no file, inside or outside the repository.

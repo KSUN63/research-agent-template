@@ -29,7 +29,7 @@ Six tests in `tests/test_generality.py` build a repository with a linked worktre
 | --- | --- |
 | `test_an_entry_recorded_in_a_worktree_goes_to_its_own_log` | `add` in a worktree writes the worktree's log, and a shell write there is judged by it |
 | `test_a_file_write_in_a_worktree_is_guarded_by_that_worktree` | A file-tool write in a worktree needs an entry in that worktree's log |
-| `test_a_command_that_moves_into_a_worktree_is_judged_there` | A leading `cd` into a worktree moves the judgement there |
+| `test_a_command_that_moves_into_a_worktree_is_judged_there` | A leading `cd` into a worktree moves the judgment there |
 | `test_a_commit_in_a_worktree_checks_the_files_staged_there` | A commit in a worktree is checked against its staged files |
 | `test_the_private_terms_of_the_main_checkout_reach_a_worktree` | The hook and `check` in a worktree use the main checkout's private terms |
 | `test_a_scan_without_private_terms_says_so` | `check` warns when no term was loaded |

@@ -30,7 +30,7 @@ The reader now keeps two views of the Steps table and sorts every problem it fin
 | --- | --- | --- |
 | F1 | The report counted 0 of 0 rows and passed when the table stood under `## Steps (revised)` or another heading | A table whose header starts with `#` and has a status column, under any heading other than `## Steps`, is a problem for all three tools. An empty Steps table is reported as "holds no row", not as "no Steps table" |
 | F2 | The research map did not name a record when the plan had no row at all | A record whose row is absent is always named. "'## Steps' holds no row" moved from `plan_map.py` into the reader |
-| F3 | A `closed` row whose record was still in work was drawn green and labelled "confirmed or worked" | Such a row is drawn in work. Both legends now say "closed, or a result you accepted" |
+| F3 | A `closed` row whose record was still in work was drawn green and labeled "confirmed or worked" | Such a row is drawn in work. Both legends now say "closed, or a result you accepted" |
 | F4 | The map drew rows that its own problem box said it could not show | Rows and records with a problem get no node |
 | F5 | The report never paired records with rows | The report calls `attach`, and refuses an unapproved verdict, an edited registration and two records for one row |
 | F6 | The report refused plans whose report text would not change | The report refuses only on the problems listed above. Its messages no longer speak of "the map" |
@@ -74,7 +74,7 @@ passed (commit bc79327); `tests-after.txt` now holds the run after round three.
 | `test_plan_map_draws_a_plan_with_a_steps_heading_that_holds_no_rows` (2 cases) | Fence |
 | `test_report_states_an_empty_steps_table_as_it_is` | F1 |
 
-**One earlier test changed its expectations.** The colour test of 44452f3 expected a
+**One earlier test changed its expectations.** The color test of 44452f3 expected a
 `closed` row with an open or awaiting-analysis record to be drawn `closed`. The review
 showed that this locked in F3, so those cases now expect `inprogress`, and the test gained a
 case with no record and an expected label for each case.
@@ -108,7 +108,7 @@ change with a fixed seed. Its output is `compare-80f9a33.txt`.
   first run of the probe listed 26. Fifteen were the indented-row fix of 44452f3, which the
   probe had not listed as intended. The other eleven came from a bug in the probe: it
   removed the `Blocked by` header cell and left nine cells in each row, so those rows
-  really were unreadable. Both were corrected in the probe, not in the tools.
+  were unreadable. Both were corrected in the probe, not in the tools.
 
 ## Round three: the second review
 
@@ -135,9 +135,9 @@ The cross-check counts lines, so a row hidden by a comment or a fence is now a r
 report, although the two pages still leave it out without refusing. The pages draw what
 Markdown shows; the report counts what the file holds.
 
-The comparison with 80f9a33 was run again with six more named cases (N1 to N4 and N6) and
-three more kinds of random change (a notes table before a row, an unclosed fence, and a
-numbered risks table), over 300 plans; `compare-80f9a33.txt` holds the output.
+The comparison with 80f9a33 was run again over 300 plans, with six more named cases (N1 to
+N4 and N6) and three more kinds of random change. The new kinds are a notes table before a
+row, an unclosed fence, and a numbered risks table. `compare-80f9a33.txt` holds the output.
 
 - **Unchanged from 80f9a33:** the fence with backticks in its info string, the `<!--` in a
   code span, and the numbered risks table; on all three, every tool decides as before.
@@ -155,7 +155,7 @@ numbered risks table), over 300 plans; `compare-80f9a33.txt` holds the output.
 
 - The pages were not opened in a browser after this change. The legend is longer, and its
   layout in a narrow window is not verified.
-- The fuzz changes one plan; it does not cover records, so the label and colour changes are
+- The fuzz changes one plan; it does not cover records, so the label and color changes are
   covered only by the tests above.
 - `compare.py` compares the plan page's messages after undoing this change's rewording, so
   a new message with the same exit code shows as a difference and is explained by hand in
@@ -182,6 +182,6 @@ over 80f9a33 and the first two items exist there as well:
 | R3-6 | minor | A table without leading pipes inside Steps | The report refuses and names its rows | Passed |
 | Mutants | minor | P1, P6, P10, P11, P16 survived | An unclosed fence's own message, a fence closed by the other character, an uncounted row after a foreign table and a blank line, and a numbered foreign table inside Steps have no test of their own | — |
 
-Rule 5.11 still says that "a second table of steps with other columns" is refused; since
+Rule 5.11 still says that "a second table of steps with other columns" is refused. Since
 round three, a table counts as a table of steps only when it has `#`, `Status`, `Done when`
 and `Blocked by`, so the shorter table of R3-1 is not refused by the report.

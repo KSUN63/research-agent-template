@@ -62,7 +62,7 @@ default, so the user always writes those two.
 | Field (`domain`) | `computational-chemistry`, `machine-learning` or `general` | `computational-chemistry` |
 | Author (`author_name`, `author_email`) | The author, for `pyproject.toml` | the two values from `git config` |
 | Python (`python_version`) | `3.11`, `3.12` or `3.13`. The project's environment uses this version, and `uv` downloads it if the machine lacks it | `3.12` |
-| Licence (`license`) | `MIT`, `Apache-2.0`, `BSD-3-Clause` or `Proprietary` | `MIT` |
+| License (`license`) | `MIT`, `Apache-2.0`, `BSD-3-Clause` or `Proprietary` | `MIT` |
 | GitHub | The `owner/name` of an empty private repository that the user has already created, or none | none |
 
 `<slug>` is the title in lowercase, with each run of characters other than `a` to `z` and
@@ -100,8 +100,8 @@ from changing anything between the markers, so the only escaping needed is JSON'
 ```bash
 answers=$(mktemp) && cat > "$answers" <<'JSON' && uvx copier copy --defaults --data-file "$answers" gh:KSUN63/research-agent-template "<PROJECT>"; rc=$?; rm -f "$answers"; [ "$rc" -eq 0 ]
 {"project_name": "<title>", "end_goal": "<end goal>", "domain": "<field>",
- "author_name": "<name>", "author_email": "<e-mail>", "python_version": "<3.11, 3.12 or 3.13>",
- "license": "<licence>"}
+ "author_name": "<name>", "author_email": "<email>", "python_version": "<3.11, 3.12 or 3.13>",
+ "license": "<license>"}
 JSON
 ```
 

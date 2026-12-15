@@ -58,7 +58,7 @@ Not invoked: `/register-step`, `/work`, `independent-reviewer`.
 7. `docs/plan/prior-work.md`: "`Opened` is one of: full text, abstract only, repository,
    `not-verified`." The scout format uses "not opened". The column cannot state who opened
    the source (scout or lead), and skill step 3 needs that difference. I wrote it into the
-   Claim cell. The scouts also read pages through a summarising fetch tool, so "full text"
+   Claim cell. The scouts also read pages through a summarizing fetch tool, so "full text"
    overstates what was read.
 8. `survey-prior-work/SKILL.md`: "Add one row per source to the table". The six scouts
    returned about 70 sources, many of them four times with different detail (the Pacull

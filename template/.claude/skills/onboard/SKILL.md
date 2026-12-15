@@ -67,14 +67,15 @@ For an existing folder, go to part 2 instead.
    the user to choose between it and their own. Only the user changes the end goal; the
    change follows **Changes to the end goal** in `docs/plan/README.md`.
 2. **What the user already has.** Ask what context exists: papers, data, code in another
-   place, earlier results, people to ask. In the same message ask which literature tools this
-   project can use, for example a search service such as Valyu, a command-line tool such as
-   `paperclip` for the biomedical preprint servers, or a connector to arXiv, ChemRxiv,
-   Crossref, OpenAlex or PubMed, as fits the field, and record the answer under **Session zero
-   answers** in `docs/plan/README.md`. When the user names none, the scouts use web search.
+   place, earlier results, people to ask. In the same message, ask which literature tools this
+   project can use. One example is a search service such as Valyu. Others are a command-line
+   tool such as `paperclip` for the biomedical preprint servers, or a connector to arXiv,
+   ChemRxiv, Crossref, OpenAlex or PubMed, as fits the field. Record the answer under
+   **Session zero answers** in `docs/plan/README.md`. When the user names none, the scouts use
+   web search.
 3. **The literature, in parallel.** Dispatch `literature-scout` subagents in one message so
-   that they run at the same time, with three angles: what is established on this question;
-   the data sets, benchmarks and baselines that the field uses, with their reported numbers;
+   that they run at the same time. Give them three angles: what is established on this
+   question; the data sets, benchmarks and baselines that the field uses, with their reported numbers;
    and the reported failures and open problems. Give each scout the question, its angle, the
    literature tools from step 2, and a neutral description of the project. Never give a scout
    the end goal sentence or the result that the user hopes for. Write what they find into
@@ -92,16 +93,16 @@ For an existing folder, go to part 2 instead.
 6. **Record.** Write the goal in the user's words and the confirmed parts under **Goal and
    parts** in `docs/plan/README.md`, with the user's name and the date.
    When the goal that the user confirmed differs from the sentence under **The end goal** in
-   `CLAUDE.md`, change that sentence as **Changes to the end goal** in `docs/plan/README.md`
-   states, in every copy that exists, so that the SessionStart hook gives every later session
-   the confirmed goal. Then go to part 3.
+   `CLAUDE.md`, change that sentence in every copy that exists. Follow what **Changes to the
+   end goal** in `docs/plan/README.md` states. The SessionStart hook then gives every later
+   session the confirmed goal. Then go to part 3.
 
 ## 2. An existing folder
 
 When `tools/survey_folder.py` reports work from before the template, run `/adopt`. It
-decides with the user which parts of the folder to read, rebuilds the goal and the roadmap
-that the folder already has, has them criticised by an independent agent, and agrees with
-the user on the goal, the fixes that come first and the next parts. When `/adopt` is done,
+decides with the user which parts of the folder to read, and it rebuilds the goal and the
+roadmap that the folder already has. It has them criticized by an independent agent, and it
+agrees with the user on the goal, the fixes that come first and the next parts. When `/adopt` is done,
 continue with part 3.
 
 ## 3. The machine and its resources
@@ -149,7 +150,7 @@ without access to the other project.
 ## 4. Record the project-level answers
 
 Answers that hold for every machine go into the tracked file `docs/plan/README.md`, under
-**Session zero answers**: which data may be used, the licence terms, the branch and push
+**Session zero answers**: which data may be used, the license terms, the branch and push
 rules, who else works in the repository, and the literature tools. Ask only the questions
 that parts 1 and 2 left open. `docs/plan/00-session-zero.md` lists them.
 

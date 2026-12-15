@@ -28,7 +28,7 @@ and its parts are agreed, and skips any that the folder or an earlier answer set
 - [ ] **BLOCKING** — Where is the input data, and may it be used here?
 - [ ] Were prior intermediate outputs retained, or only summary numbers? Retained
       intermediates can turn a re-run into a query. Ask before costing anything.
-- [ ] Is any of it unreleased, embargoed or licence-restricted?
+- [ ] Is any of it unreleased, embargoed or license-restricted?
 
 ## Group C — compute
 
@@ -57,6 +57,6 @@ and its parts are agreed, and skips any that the folder or an earlier answer set
 
 ## Deliverable
 
-A three-column build list — *exists and reusable* (file and function), *exists but needs
-changing* (what changes), *must be written* — plus the schedule recomputed against real
-throughput. Hand it back and wait for confirmation before writing code.
+The deliverable is a three-column build list, plus the schedule recomputed against real
+throughput. The columns are *exists and reusable* (file and function), *exists but needs
+changing* (what changes), and *must be written*. Hand it back and wait for confirmation before writing code.

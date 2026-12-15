@@ -37,6 +37,6 @@ python3 diagnostics/research-map/run_maps.py | tee diagnostics/research-map/outp
 `test_generate.log` holds the 13 tests of `tests/test_generate.py`: 13 passed, on
 2026-12-11. They ran in a fresh clone of the template with the working changes copied in,
 because a trial session's git worktree under `.claude/worktrees/` made `copier copy --vcs-ref
-HEAD` fail in the repository itself: copier's temporary copy does not carry
+HEAD` fail in the repository itself. Copier's temporary copy does not carry
 `.git/info/exclude`, so it sees the worktree as a submodule without a URL. The failure is in
 the development setup and not in the template.

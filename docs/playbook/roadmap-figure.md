@@ -16,7 +16,7 @@ evidence; the figure tells the story and the map lets a reader check it.
 2. Choose at most six nodes: the hypotheses that changed the plan, one dead end, and the
    open step nearest to the end goal. Leave out steps that only set up tools.
 3. Draw left to right, end goal on the right. One box per hypothesis, its verdict as the
-   colour (confirmed green, contradicted red, undecided amber, open grey), and its claim as
+   color (confirmed green, contradicted red, undecided amber, open gray), and its claim as
    one short sentence inside the box.
 4. Mark a revision as a new box joined to the old one, so that the dead end stays visible.
 5. Add one number per box that a reader would ask for, with the record it comes from.
@@ -29,7 +29,7 @@ evidence; the figure tells the story and the map lets a reader check it.
 - The figure was drawn by a script (matplotlib), not by hand, so it can be redrawn when a
   verdict changes. The script measured each label after drawing and failed when one
   overflowed its box, which caught labels that looked fine in the code.
-- Colour carried the verdict, so the text inside each box stayed short.
+- Color carried the verdict, so the text inside each box stayed short.
 
 ## Known limits
 
@@ -38,4 +38,4 @@ evidence; the figure tells the story and the map lets a reader check it.
 - The overflow check does not detect two boxes that overlap; the figure was also inspected
   by eye.
 - Not tested with more than about eight boxes; above that the map is the better view.
-- The colours have not been checked for colour-blind readers.
+- The colors have not been checked for color-blind readers.

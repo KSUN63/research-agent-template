@@ -1,7 +1,7 @@
 # diagnostics/workflow-figures
 
 The two README figures, `docs/assets/workflow.gif` and `docs/assets/hypothesis-map.png`, are
-built here. They use the colours of the reasonedtx.com stylesheet, which were read on
+built here. They use the colors of the reasonedtx.com stylesheet, which were read on
 2026-11-30.
 
 | File | Content |

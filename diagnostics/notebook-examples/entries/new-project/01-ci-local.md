@@ -132,8 +132,8 @@ the 30 runs, no red run ended with exit code 0. The red B input is the same blob
 every version (`git show df756c0`, `git show 9992ffb`).
 
 **Failed and uninterpretable runs.** At ba28809, two runs stopped at Sync on a connect timeout
-to `pypi.org` (`green-v3.log`, `red-lint-v3.log`; attempt `2026-12-01-28b32a`), and the
-repeated green run stopped at Tests on a defect of the script that 204eb1f fixed
+to `pypi.org` (`green-v3.log`, `red-lint-v3.log`; attempt `2026-12-01-28b32a`). The repeated
+green run stopped at Tests on a defect of the script that 204eb1f fixed
 (`green-v3-retry.log`). `2026-11-30/redA2-invalid-uncommitted.log` ends with `exit=1
 seconds=1796111485`; the time cannot be interpreted, and the record declares the run
 invalid (uncommitted tree).
@@ -164,10 +164,10 @@ c7a225b plus the step's files (`green-v4.log` to `green-v9.log`). The Sync timeo
 in `green-v3.log` and `red-lint-v3.log`; the longest run of A5 is in `green-v9.log`, and one
 log holds a time that cannot be interpreted (`redA2-invalid-uncommitted.log`).
 
-**Not shown:** that `ci.yml` works on GitHub Actions (O8); that other steps fail through
-the script; that the registered red B input reaches Tests (it ran only on 92c5cf2); that the
-script resists deliberate manipulation (O3, outside D8 (a)); that the unreviewed change
-a951e95..1d248be is free of defects (O5).
+**Not shown:** The runs do not show that `ci.yml` works on GitHub Actions (O8), that other
+steps fail through the script, or that the registered red B input reaches Tests (it ran only
+on 92c5cf2). They also do not show that the script resists deliberate manipulation (O3,
+outside D8 (a)), or that the unreviewed change a951e95..1d248be is free of defects (O5).
 
 ## 6. Exploratory analyses
 

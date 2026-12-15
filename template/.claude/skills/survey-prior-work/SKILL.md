@@ -43,7 +43,7 @@ different angles, in one message so that they run at the same time:
 
 | Angle | Looks for |
 | --- | --- |
-| The method | The original paper, later corrections, existing implementations and their licences |
+| The method | The original paper, later corrections, existing implementations and their licenses |
 | The numbers | Reported results, benchmarks, data sets, and the conditions of each number |
 | The failures | Reported limits, negative results, and comparisons in which the method lost |
 
@@ -79,7 +79,7 @@ Add every search query to **Searched**, including the queries that found nothing
 
 Then state, for each method and each comparison:
 
-- **Reuse**: an implementation exists and its licence allows the use. The plan row uses it.
+- **Reuse**: an implementation exists and its license allows the use. The plan row uses it.
 - **Reproduce**: a result is published and no usable code exists. The plan row states the
   published number as the expected outcome.
 - **New**: the search found nothing. The plan row states the queries that support this.
@@ -88,7 +88,7 @@ Then state, for each method and each comparison:
 
 - Each plan row that implements or compares a method cites its entries (`P3, P7`) in the
   section **Prior work that this plan depends on** of `PLAN.md`.
-- A decision that the survey opens, such as a licence that needs the user's judgement, goes
+- A decision that the survey opens, such as a license that needs the user's judgment, goes
   under **Open decisions**.
 - `/register-step` later cites the same ids in the assumptions and the expected outcome of
   the step.

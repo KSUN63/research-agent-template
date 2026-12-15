@@ -39,7 +39,7 @@ including the ones nobody has started.
 ## Also check
 
 - Does any number the end goal requires come from a path with no provenance record?
-- Can every claimed check actually fail (4.6)? State an input for which it does.
+- Can every claimed check fail (4.6)? State an input for which it does.
 - Would any result look identical whether or not the thesis holds?
 - Which tests were deselected by a marker (`compute`, `local_data`) and were therefore not run?
 - Which changed lines does no test execute?

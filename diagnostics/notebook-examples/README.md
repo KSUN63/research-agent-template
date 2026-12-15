@@ -16,10 +16,10 @@ closed step records of the trial of 2026-12-01 (`diagnostics/v002-trial/`).
 Two subagents, each started with only a brief and none of the trial's conversation, wrote the
 entries from the project files. They ran `skeleton`, filled the places marked `AGENT`, and ran
 `check` until it reported 0 problems. They wrote nothing inside the trial projects. Their
-reports on the format led to the second version: a header read from the commit that closed
-the record, a quoted expectation instead of the whole registration, a summary section, the
-assumption table generated from the record, citations inside code spans ignored, and renamed
-files skipped.
+reports on the format led to the second version. That version reads the header from the
+commit that closed the record, quotes the expectation instead of the whole registration and
+adds a summary section. It also generates the assumption table from the record, ignores
+citations inside code spans and skips renamed files.
 
 ## What `check` covers, and what it does not
 

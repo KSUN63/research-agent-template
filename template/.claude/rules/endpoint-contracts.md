@@ -4,9 +4,9 @@ Rules 1 and 2. What an endpoint must be, before any question of how it is built.
 
 ## Rule 1 — the endpoint contract
 
-An **endpoint** is anything another person or agent can call to get a result: a model arm, a
-scorer, a CLI script, a harness adapter, an MCP tool, a pipeline stage, a library function
-meant to be called from outside its own module. If something else depends on calling it, it
+An **endpoint** is anything another person or agent can call to get a result. Examples are a
+model arm, a scorer, a CLI script, a harness adapter, an MCP tool, a pipeline stage, and a
+library function meant to be called from outside its own module. If something else depends on calling it, it
 is an endpoint.
 
 Every endpoint carries a contract, and **the contract is its documentation**. An endpoint

@@ -43,7 +43,7 @@ Write each part for a reader who has none of this conversation.
 | **Discretion** | What the agent decides alone inside this step: what may be decided, the bound on it, and what turns it into a stop (5.10). The first row states the budget, in the unit that the `Resource` column of the plan row uses; where the step spends nothing that can be measured, it states that the done-condition bounds the step. | A row states no bound, or states "whatever the work needs". A decision that cannot be bounded belongs in **Open decisions**. |
 
 State also what the step does **not** show, in the Investigation part. A step that passes on
-three test systems does not show the behaviour on the fourth.
+three test systems does not show the behavior on the fourth.
 
 A design choice is not an assumption, because no observation makes it false. "The endpoint
 abstains on an empty list" is a choice. State the choices in a table in the Investigation

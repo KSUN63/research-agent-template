@@ -1,13 +1,14 @@
 # The cleanup row 0 of an adopted folder
 
 `/adopt` now gives every existing folder a row 0 that only cleans up, before any research
-row: it archives superseded plans, handoffs and drafts, makes CI pass from the first push
-against a committed baseline of the findings that already exist, and installs pre-commit.
+row. That row archives superseded plans, handoffs and drafts, and it installs pre-commit. It
+also makes CI pass from the first push against a committed baseline of the findings that
+already exist.
 This diagnostic runs that row on a generated project, end to end.
 
-The change came from a trial adoption, where the reorganisation of old plans and the repair
+The change came from a trial adoption, where the reorganization of old plans and the repair
 of CI each arrived as an unplanned request late in the work, and CI had never passed. The
-trial's own gate parsed the text output of the tools; the gates here read JSON and refuse a
+trial's own gate parsed the text output of the tools. The gates here read JSON and refuse a
 failure that lists no finding, because a text parser can count zero findings without notice
 when a tool version changes its wording.
 
@@ -28,10 +29,10 @@ mkdir -p /tmp/cleanup
 python3 diagnostics/adopt-cleanup/run_cleanup.py . /tmp/cleanup
 ```
 
-The script needs `uvx` and `uv`. It generates a project from the working tree with Copier,
-adds earlier work (three old notes that cite each other, a note that a test cites, a module
-with one lint finding, one type error and unformatted code, a failing test, and a 1.6 MB
-results file), and checks thirteen expectations.
+The script needs `uvx` and `uv`. It generates a project from the working tree with Copier
+and checks thirteen expectations after it adds earlier work to the project. The earlier work
+is three old notes that cite each other, a note that a test cites, a module with one lint
+finding, one type error and unformatted code, a failing test, and a 1.6 MB results file.
 
 ## Result on 2026-12-12
 

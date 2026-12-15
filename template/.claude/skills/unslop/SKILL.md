@@ -60,7 +60,7 @@ Use the rewrite, or your own correction of it. Run step 1 again on the result.
 
 Show the two versions side by side when the user asks for an example, and when a text
 changes for the first time in a way that the user should judge. Use a two-column table or
-two labelled blocks, and list under them the places where the reader got lost.
+two labeled blocks, and list under them the places where the reader got lost.
 
 ## What the reader should find
 
@@ -74,7 +74,7 @@ Each rule below appears in at least two independent sources. The sources are:
 | Check | What passes |
 | --- | --- |
 | The point comes first | The first lines state the goal, or the answer and its main number, and what the reader is asked to do |
-| Each statement says what it is | The goal, the proposal, the finding or result, and the open question are labelled and kept apart |
+| Each statement says what it is | The goal, the proposal, the finding or result, and the open question are labeled and kept apart |
 | Terms are defined | Each term that a reader may not know is defined at first use; terms of the field stay as they are |
 | Findings carry evidence | Each result has its number, unit, comparison and source, and an estimate says it is one |
 | It can be skimmed | Parallel items are bullets of complete sentences; headings state the point |

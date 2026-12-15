@@ -10,7 +10,7 @@ and one line of reason.
 
 ## Entries
 
-| Id | Claim | Source (DOI or URL) | Opened | Confirmed by | Reported numbers, with conditions | Implementation and licence | Decision | Used by plan row |
+| Id | Claim | Source (DOI or URL) | Opened | Confirmed by | Reported numbers, with conditions | Implementation and license | Decision | Used by plan row |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
 `Opened` is one of: full text, abstract only, summary of the page, repository, not opened.
