@@ -39,11 +39,13 @@ clone or worktree.
 
 ### 1. Setup session — `/onboard`
 
-The agent first asks you, one question at a time, what the project should show and what
-result would show that it is wrong. It then searches the literature through several
-subagents in parallel, brings back what bears on the goal, and asks what is missing. It
-proposes three to six parts that together decide the goal and revises them until you
-confirm them; they are recorded in `docs/plan/README.md`.
+The agent first asks you, one question at a time, what the project should show, what result
+would show that it is wrong, and what you already have in mind for the work. Rough notes are
+fine. When the task holds lines of work that do not need each other, it asks whether to keep
+them separate. It then explores your material and the literature through several subagents in
+parallel, and shows what is running and roughly how long is left. It brings back what bears
+on the goal, says what it kept or questions in your plan, and proposes three to six parts
+until you confirm them. The answers are recorded in `docs/plan/README.md`.
 
 When the folder held work before the template was added, `/adopt` runs instead of the
 literature step. When the folder is large, the agent asks which parts to read. It rebuilds

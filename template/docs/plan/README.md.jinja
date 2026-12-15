@@ -24,12 +24,27 @@ old goal, and the next report states in its re-evaluation that the goal changed.
 | `PLAN.md` | The global plan: every step, its status, the open decisions. `/plan-project` writes it; the user approves it. |
 | `queue.md` | Work that was found or thought of and that no current step needs. Agents add to it; the user promotes or drops each item in a planning session. |
 | `adoption.md` | For a folder that existed before the template: what was read, the goal and roadmap as found, the critique, and what the user agreed. `/adopt` writes it. |
+| `exploration.md` | What the user's own code, notes and data descriptions hold for each line of work, found by subagents in `/onboard`, with paths. |
 | `prior-work.md` | What is already published or implemented, found by `/survey-prior-work` during planning. Plan rows and step records cite its entries. |
 | `local/` | The local plan of a chunk: goal, done-when, ordered steps, what is out of scope, how to resume. `/work` writes it. |
 | `steps/` | One record per step: the expectation before the work, the result, the analysis, and the consequence for the plan. `/register-step` and `/reevaluate` write them. |
 | `ci.md` | What CI runs, and the proof that CI fails on a broken commit. |
 | `frozen/` | Values that must not change during a run. |
 | `gaps-<date>.md` | Output of `/gap-analysis`, one per checkpoint. |
+
+## The user's own plan
+
+What the user had in mind at the start, in the user's words, as `/onboard` recorded it. It is
+a source for the parts below, and it is not edited later.
+
+`not-verified`
+
+## Lines of work
+
+Parts of the task that do not need each other's result to start, as the user confirmed them,
+and where they meet. A task with one line says so.
+
+`not-verified`
 
 ## Goal and parts
 

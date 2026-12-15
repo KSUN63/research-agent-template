@@ -152,23 +152,11 @@ of the following:
    the desktop app, choose the folder when starting the session. In a terminal, run
    `cd "<PROJECT>"` and then `claude`. `/onboard` asks about the goal one question at a
    time, searches the literature and records the machine.
-4. This first message for `/onboard`, for the user to fill in:
-
-   ```text
-   /onboard
-   The task: <one sentence, the result that would count as solving it>.
-   It has these parts:
-   - Part A: <what it does>. Done when <a result that can be measured>.
-   - Part B: <what it does>. Done when <a result that can be measured>.
-   They come together at: <how the results of the parts answer the task>.
-   What I already have: <data, code, papers>.
-   Limits: <computing resources, time, deadline>.
-   ```
-
+4. That there is nothing to prepare or fill in. `/onboard` asks what the user already has in
+   mind, and rough notes in any order are fine.
 5. What comes after: a second new session runs `/plan-project`, which writes the plan for
    the user to approve, and then each step is one session that runs `/work`.
-6. How parts that could run side by side are handled. The template runs one step at a time
-   in a project, so such parts move forward in turn, and a single step can split its work
-   between subagents. Parts that share no data or code, and that the user wants to run at
-   the same time, can instead be two projects with a final step that compares them.
-   `/onboard` asks which applies.
+6. How parts that could run side by side are handled. `/onboard` asks whether to keep them
+   as separate lines of work, and explores each with its own subagent. In the plan they stay
+   separate. The work itself still runs one step at a time, and a single step can split its
+   work between subagents.
