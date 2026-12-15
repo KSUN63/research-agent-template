@@ -42,12 +42,11 @@ critic check them. It writes plans only and changes no code.
 
 2. **Add the template.** Copier asks for the title, the project slug, the package name, the
    end goal, the domain, the author's name and e-mail, the Python version and the licence.
-   `--vcs-ref main` takes the current version; without it Copier takes the older tag
-   `v0.0.1`. A rough end goal is fine at
-   this stage, because setup asks you to restate it.
+   Copier takes the latest release of the template. A rough end goal is fine at this
+   stage, because setup asks you to restate it.
 
    ```bash
-   uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template .
+   uvx copier copy gh:KSUN63/research-agent-template .
    ```
 
 3. **Resolve the files that already existed.** Copier overwrites `CLAUDE.md`, `README.md`,
@@ -111,7 +110,7 @@ python3 tools/notebook.py build                # the research map, docs/notebook
    for example "Method M reaches state S on system A at less than cost C".
 
    ```bash
-   uvx copier copy --vcs-ref main gh:KSUN63/research-agent-template my-project
+   uvx copier copy gh:KSUN63/research-agent-template my-project
    cd my-project
    git init
    uv sync --all-extras
@@ -187,10 +186,11 @@ later be turned into slides or a report.
 ## Updating a project to a newer template
 
 ```bash
-copier update --vcs-ref main
+copier update
 ```
 
-Run it on a clean working tree. Without `--vcs-ref`, Copier moves only to the latest tag. Copier merges the template's changes into your files and
+Run it on a clean working tree. Copier moves to the latest release, which is the latest tag,
+and `--vcs-ref dev` takes changes that are not released yet. Copier merges the template's changes into your files and
 marks any conflict.
 
 ## A worked example: `sar-explore`, an existing folder
