@@ -50,6 +50,8 @@ and its parts are agreed, and skips any that the folder or an earlier answer set
 - [ ] Environment manager; is there an existing environment to extend?
 - [ ] Test runner; existing CI?
 - [ ] Branch and push permissions — may the agent push, or hand back a diff?
+- [ ] License of the project. Ask only when the repository is about to become public or the
+      code is about to be given to someone. While it is undecided, `pyproject.toml` states none.
 - [ ] Network access from compute nodes?
 - [ ] Credentials needed and how supplied. **Never** ask for a secret in chat.
 - [ ] Is anyone else working in this repo concurrently? Frozen files need somewhere a

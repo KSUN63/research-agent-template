@@ -105,6 +105,6 @@ python_version:
 
 license:
   type: str
-  help: Licence of the generated project.
-  default: MIT
-  choices: ["MIT", "Apache-2.0", "BSD-3-Clause", "Proprietary"]
+  help: License of the generated project. It can stay undecided until the project is first shared.
+  default: undecided
+  choices: ["undecided", "MIT", "Apache-2.0", "BSD-3-Clause", "Proprietary"]
