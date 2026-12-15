@@ -6,6 +6,10 @@ only where a step is marked **ask**. When a command fails, stop, and show the us
 command and its error. Do not work around it. The checks of steps 1 and 3 are the exception:
 each states which exit status passes.
 
+When a command fails after step 4 has generated files, also tell the user what the project
+folder now holds, and that running this file again needs an empty folder. Do not delete or
+edit anything to recover. Whether to remove the folder or fix the cause is the user's choice.
+
 This file covers a **new** project. If the user wants to add the template to a folder that
 already holds their code or documents, stop and point them to Case 1 of
 [ONBOARDING.md](https://github.com/KSUN63/research-agent-template/blob/main/ONBOARDING.md),
@@ -54,7 +58,7 @@ default, so the user always writes those two.
 | --- | --- | --- |
 | Title (`project_name`) | The title of the project, for people | none |
 | End goal (`end_goal`) | The end goal in one sentence that a result could show to be false, such as "Method M reaches state S on system A at less than cost C". For a task with several parts, the goal of the whole task; the parts are agreed later in `/onboard` | none |
-| Folder | Where the project is created | `START/<slug>`, or `<the folder that holds REPO>/<slug>` when `START` is inside a repository, written as an absolute path. Say why when it is not under `START` |
+| Folder | Where the project is created | A new folder named `<slug>` inside `START`, or inside the folder that holds `REPO` when `START` is inside a repository. Write that parent as an absolute path, followed by `/<slug>`, and say why when it is not `START`. Step 3 shows the full path once the title is known |
 | Field (`domain`) | `computational-chemistry`, `machine-learning` or `general` | `computational-chemistry` |
 | Author (`author_name`, `author_email`) | The author, for `pyproject.toml` | the two values from `git config` |
 | Python (`python_version`) | `3.11`, `3.12` or `3.13`. The project's environment uses this version, and `uv` downloads it if the machine lacks it | `3.12` |
