@@ -853,6 +853,79 @@ def test_notebook_check_reads_the_correction_and_not_the_entry_it_supersedes(
     assert tool("notebook.py", repo, "check").returncode == 1  # no supersedes, no excuse
 
 
+# -- step_record.py approve plan: the user's approval of the whole plan -------------------
+
+
+def test_a_person_approves_the_plan_with_one_command(repo: Path) -> None:
+    plan = write_plan(repo, status="draft\nApproved by: —")
+    before = plan.read_text()
+    assert not step_record.plan_approved(repo)
+    done = tool("step_record.py", repo, "approve", "plan", "--by", r"A. \\1 Author")
+    assert done.returncode == 0, done.stdout
+    assert step_record.plan_approved(repo)
+    after = plan.read_text()
+    assert r"Approved by: A. \\1 Author, " in after
+    assert before.split("\n## ", 1)[1:] == after.split("\n## ", 1)[1:]
+    again = tool("step_record.py", repo, "approve", "plan", "--by", "B")
+    assert again.returncode == 1 and "approved already" in again.stdout
+    assert plan.read_text() == after
+
+
+@pytest.mark.adversarial
+def test_the_plan_is_not_approved_without_a_name_a_header_or_a_file(repo: Path) -> None:
+    def approve(by: str) -> str:
+        done = tool("step_record.py", repo, "approve", "plan", "--by", by)
+        assert done.returncode == 1
+        return done.stdout
+
+    assert "does not exist" in approve("A")
+    plan = write_plan(repo, status="draft")
+    assert "who approves" in approve(" ")
+    plan.write_text("# Global plan\n\n## Steps\n\nStatus: draft\nApproved by: —\n")
+    assert "its top does not hold" in approve("A")
+    assert not step_record.plan_approved(repo)
+
+
+def test_an_outline_asks_for_the_path_and_cannot_be_approved(repo: Path) -> None:
+    page = plan_map_repo(repo, OVERVIEW_PLAN.replace("Status: draft", "Status: outline"))
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "Is this your path to the end goal?" in page.read_text()
+    assert "This is worked out after you confirm the path." in page.read_text()
+    assert "Approve the plan" not in page.read_text()
+    refused = tool("step_record.py", repo, "approve", "plan", "--by", "A")
+    assert refused.returncode == 1 and "it is an outline" in refused.stdout
+    assert not step_record.plan_approved(repo)
+
+
+def test_the_plan_page_shows_the_marks_of_an_open_decision(repo: Path) -> None:
+    text = OVERVIEW_PLAN.replace("Which baseline is used", "**Baseline:** is `a <b>` used")
+    page = plan_map_repo(repo, text)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    shown = "<li><strong>Baseline:</strong> is <code>a &lt;b&gt;</code> used "
+    assert shown in page.read_text()
+
+
+def test_the_plan_page_shows_a_gist_that_runs_over_two_lines(repo: Path) -> None:
+    page = plan_map_repo(
+        repo, OVERVIEW_PLAN.replace("two inputs, and then", "two inputs,\nand then")
+    )
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    gist = "We read one file, rank two inputs, and then test the method against the baseline.<"
+    assert gist in page.read_text()
+
+
+def test_the_research_map_shows_the_budget_beside_the_cost_of_the_runs(repo: Path) -> None:
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    plan_run(repo, "Rank the inputs", step="2")
+    page = repo / "docs" / "notebook" / "index.html"
+    assert tool("notebook.py", repo, "build").returncode == 0
+    assert "No budget is recorded." in page.read_text()
+    readme = repo / "docs" / "plan" / "README.md"
+    readme.write_text("# Plan\n\n## Budget\n\nIn all.\n\nLimit: here, <3 hours>.\n\n## Next\n")
+    assert tool("notebook.py", repo, "build").returncode == 0
+    assert "The budget is: here, &lt;3 hours&gt;." in page.read_text()
+
+
 # -- tools/runs.py: the runs of each step, and their place on the research map -----------
 
 

@@ -23,6 +23,10 @@ folders are those that `pyproject.toml` lists under `[tool.research-agent]` as `
 `src/` when it lists none. An adopted project whose package is elsewhere lists that folder
 (`/adopt`), because a gate does not watch a folder that is not listed.
 
+A planning session first agrees with the user on the whole path to the end goal, on the map,
+and works out the steps only after the user confirmed it (`/plan-project`). The user approves
+the plan with `python3 tools/step_record.py approve plan --by "<name>"`.
+
 A revision of the plan is a planning session. The user sets `Status: draft`, the plan is
 revised, and the user approves it again.
 

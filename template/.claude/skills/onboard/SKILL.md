@@ -124,7 +124,8 @@ For an existing folder, go to part 2 instead.
      search service like Valyu, the `paperclip` command, or a connector to arXiv, ChemRxiv,
      Crossref, OpenAlex or PubMed.
 
-   Record the budget under **Budget**, and the tools under **Session zero answers**, in
+   Record the budget on the line `Limit:` under **Budget**, because the research map shows
+   that line, and the tools under **Session zero answers**, in
    `docs/plan/README.md`. That file names no account and no partition; those belong to
    `.local/environment.json` (part 3). A budget that is not decided is recorded as
    `not-verified`, and no run starts under it.

@@ -119,7 +119,7 @@ line; the user decides later whether it becomes a skill.
 
 Run `python3 tools/step_record.py check`, `python3 tools/task_queue.py check` and
 `/notebook`, which rebuilds the research map from the records. Then give the user the
-verdict in one sentence, the proposals, and the raised queue items with their evidence.
+verdict in one sentence, one sentence on whether the path to the end goal still holds, the proposals, and the raised queue items with their evidence.
 Also give the line that `python3 tools/task_queue.py summary` prints, the link or path of
 the map, and this command:
 
