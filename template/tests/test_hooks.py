@@ -527,6 +527,7 @@ def test_record_guard_denies_an_agent_that_approves_or_writes_by_shell(working: 
     for event in (
         edit("Status: draft", "Status: approved"),
         bash("python3 tools/step_record.py approve 3 --by A"),
+        bash("python3 tools/step_record.py approve plan --by A"),
         bash("python3 tools/step_record.py accept --by A 3"),
         bash(f"sed -i s/10/6/ {STEP}"),
         bash(f"rm {STEP}"),

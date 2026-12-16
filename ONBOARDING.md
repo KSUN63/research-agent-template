@@ -129,12 +129,17 @@ python3 tools/notebook.py build                # the research map, docs/notebook
    plan only where a finding forces it, and proposes three to six parts until you confirm
    them.
 
-3. **Run `/plan-project` in a new session.** It searches the published work in more depth,
-   writes `docs/plan/prior-work.md` and proposes steps, each with a done-condition that is a
-   command. An independent critic, the `plan-critic` agent, reviews the steps before you see
+3. **Run `/plan-project` in a new session.** It draws your path to the end goal on the map and
+   revises it with you until you confirm it. It then searches the published work in more
+   depth, writes `docs/plan/prior-work.md` and works out the steps, each with a done-condition
+   that is a command. An independent critic, the `plan-critic` agent, reviews the steps before you see
    them: their size, their order, their registrations, and for an adopted folder whether
-   every old roadmap item has a home. You read its comments with the plan, settle the open
-   decisions and approve the plan.
+   every old roadmap item has a home. You read its comments with the plan and the
+   estimated cost beside your budget, settle the open decisions and approve the plan:
+
+   ```bash
+   python3 tools/step_record.py approve plan --by "<your name>"
+   ```
 
 4. **Run `/work` once per step, each in a new session.** A plan row that states its
    registration (the expectation of the step) is locked when you approve the plan, and its

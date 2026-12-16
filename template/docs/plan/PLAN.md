@@ -3,7 +3,8 @@
 Status: draft
 Approved by: —
 
-<!-- The user changes the two lines above to `Status: approved` and their name and date.
+<!-- The user approves the plan with `python3 tools/step_record.py approve plan --by "<name>"`,
+     which sets the two lines above. An agent does not run it.
      Until then the phase gate denies edits under src/. `/plan-project` writes this file. -->
 
 ## At a glance

@@ -51,6 +51,8 @@ PATH_TOKEN = re.compile(
     r"yaml|yml|toml|html|png|svg|pdf|ipynb))(?![\w/-])"
 )
 COMMIT_TOKEN = re.compile(r"\b[0-9a-f]{7,40}\b")
+DECISIONS = Path("docs/plan/README.md")
+LIMIT = re.compile(r"^Limit:[ \t]*(\S.*)$", re.MULTILINE)
 PLACEHOLDER = re.compile(r"@@(PLANLINK|GOAL|SUMMARY|NOW|PROBLEMS|SVG|DATA)@@")
 VERDICTS = ("confirmed", "contradicted", "undecided")
 COLUMN, ROW, BOX_W, BOX_H, PILL_H, PAD = 236, 18, 204, 64, 24, 24
@@ -214,8 +216,19 @@ class ResearchMap:
             self.problems.append(f"The runs cannot be read. {exc}")
             return []
         if runs:
-            self.effort, self.as_of = log.effort(), log.last_entry()
+            self.effort = f"{log.effort()} {self._budget()}"
+            self.as_of = log.last_entry()
         return [self._run(run) for run in runs]
+
+    def _budget(self) -> str:
+        """Return the budget that the user gave, or that none is recorded, in one sentence."""
+        path = self.root / DECISIONS
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        section = text.split("\n## Budget\n", 1)[-1].split("\n## ", 1)[0]
+        found = LIMIT.search(section)
+        if found is None or UNKNOWN in found.group(1):
+            return "No budget is recorded."
+        return f"The budget is: {found.group(1).strip().rstrip('.')}."
 
     def _run(self, run: Run) -> Node:
         node = Node(f"run-{run.id}", "run", f"{run.id}. {run.purpose}", run.state)

@@ -62,12 +62,16 @@ and is not in git. The agent never asks for a password or a token.
 
 ### 2. Planning session — `/plan-project`
 
-The agent reads the end goal, the code that exists and the earlier attempts, asks what is
-still open, and writes `docs/plan/PLAN.md`: ordered steps, each with a done-condition, the
-tests it needs and the resource it uses. The `plan-critic` agent, which did not write the
-plan, reviews its steps before you see it. Read the plan and the critic's comments. When you
-agree, change its header to
-`Status: approved`. Until then the agent cannot edit `src/`.
+The agent first draws your path to the end goal on the map, with one plain sentence for each
+step, and revises it with you until you confirm it. Only then does it work out the steps in
+`docs/plan/PLAN.md`: the done-condition, the tests and the resources of each one. The
+`plan-critic` agent, which did not write the plan, reviews it before you see it. The agent
+then shows you the estimated cost beside your budget and asks for your approval. When you
+agree, run this command; until then the agent cannot edit `src/`:
+
+```bash
+python3 tools/step_record.py approve plan --by "<your name>"
+```
 
 ### 3. Implementation sessions — `/work`
 

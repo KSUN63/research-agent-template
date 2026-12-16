@@ -1,7 +1,7 @@
 ---
 name: plan-project
-description: Planning session. Search prior work through subagents, then turn the end goal into docs/plan/PLAN.md - ordered steps that each have a done-condition, a tier and a test plan - and obtain the user's approval. Use after /onboard and before any implementation, and whenever the plan must be revised. Writes no code under src/.
-allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill
+description: Planning session. Draw the path to the end goal on the map and revise it with the user until they confirm it; then search prior work through subagents and turn the path into docs/plan/PLAN.md - ordered steps that each have a done-condition, a tier and a test plan - and obtain the user's approval. Use after /onboard and before any implementation, and whenever the plan must be revised. Writes no code under src/.
+allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, AskUserQuestion
 ---
 
 # Planning session
@@ -30,14 +30,40 @@ Write it for a reader who has none of this conversation.
   the user is in a row, in the task queue, or named with the reason why it is in neither.
 - The open items of `docs/plan/queue.md`. This is the session where the user decides them.
 
-## 2. Ask what is still open, in one message
+## 2. Agree on the whole path, on the map
 
-Use `/plan-feature` for the questions and for the three-column inventory (exists and
-reusable, exists and needs a change, must be written). Wait for the answers. Inside this
-session the inventory is written into `PLAN.md`, and the user confirms it by approving the
-plan in step 6; `/plan-feature` does not stop for a separate confirmation here.
+The user confirms the path to the end goal before any step is worked out, because the
+details of a step are wasted when the path changes. Ask as `/onboard` does: one question at a
+time, a choice through the question prompt, an open question in plain text, and nothing that
+the user has already answered.
 
-## 3. Survey prior work, before any row is written (5.9)
+1. **Draw the path.** Write only `## At a glance`, `## Overview` and the `## Steps` table of
+   `docs/plan/PLAN.md`, as step 5 describes them. Take the steps from the plan and the parts
+   that the user confirmed, in the user's order and words. In this outline a cell that is not
+   known yet is `not-verified`, and **Done when** says in plain words what will show that the
+   step is finished. A step that needs a run (6.12) says so in its plain line, with a rough
+   cost that is labeled as an estimate.
+2. **Show it.** Build and publish the map as step 7 describes, and give the user the link. Say
+   in a few sentences what you added to the user's plan and why, which idea of the user is
+   not on the path, and where the lines of work meet.
+3. **Ask for the user's opinion** on what would change the path, the most important question
+   first. Then ask with the question prompt: this is my path, change something, or I have
+   more to add. The user may also comment on the map; read the comments before each revision.
+4. **Revise and show it again** until the user confirms it. Then add a row to the **Decision
+   log** of `docs/plan/README.md` with the date: the user confirmed the path.
+
+Write no command, test, inventory or registration before the path is confirmed. In a
+revision of an approved plan, show the whole path and say which steps changed.
+
+## 3. Ask what is still open
+
+Use `/plan-feature` for the topics and for the three-column inventory (exists and
+reusable, exists and needs a change, must be written). Ask as step 2 states, and not in one
+message. Inside this session the inventory is written into `PLAN.md`, and the user confirms
+it by approving the plan in step 7; `/plan-feature` does not stop for a separate confirmation
+here.
+
+## 4. Survey prior work, before the steps are worked out (5.9)
 
 When the plan would implement a method, compare methods, or report a number against a
 baseline, run `/survey-prior-work`. It dispatches `literature-scout` subagents in parallel
@@ -46,11 +72,15 @@ the search checks what the background did not capture.
 
 The outcome for each method goes into `PLAN.md` under **Prior work that this plan depends
 on**. The outcome is to reuse an implementation, to reproduce a published result, or new
-work with the queries that found nothing. The user reads it with the plan in step 6. Do not wait for the user
-here. A choice that the survey opens and that only the user can make, such as a license, is
-an open decision.
+work with the queries that found nothing. The user reads it with the plan in step 7. Do not
+wait for the user here, with one exception: when a finding changes the path, show the user
+the changed step with the finding, and ask before going on. A choice that the survey opens
+and that only the user can make, such as a license, is an open decision.
 
-## 4. Write `docs/plan/PLAN.md`
+## 5. Work out the steps in `docs/plan/PLAN.md`
+
+Keep the path that the user confirmed. A step that has to be split keeps its place, and any
+other change of the path goes back to step 2.
 
 - **Start with At a glance.** The user reads the plan through its mind map first, often
   instead of the file, and every word on a node comes from `## At a glance`. Write a TL;DR
@@ -114,7 +144,7 @@ an open decision.
 - Do not write the step records themselves here. The record is created from the row when the
   work starts.
 
-## 5. Check the plan against the goal, then have it reviewed
+## 6. Check the plan against the goal, then have it reviewed
 
 State which steps, once closed, make the end goal true or false. When no set of steps does,
 report that before asking for approval.
@@ -124,9 +154,9 @@ for an adopted folder `docs/plan/adoption.md`. Do not give it your reasoning or 
 the plan (4.4). Revise the plan for each CRITICAL and MAJOR comment, or write why it stands.
 Dispatch the critic a second time only when its first review returned a CRITICAL comment
 that changed a row; there is no third. The comments and their answers go to the user with
-the plan in step 6.
+the plan in step 7.
 
-## 6. Obtain approval
+## 7. Obtain approval
 
 Build the plan at a glance and present it first:
 
@@ -144,12 +174,27 @@ present a plan whose map does not build. Publish both pages as `/notebook` step 
 and give the user the link to the plan page. The user can comment on any node there, and the
 comments are read and answered before the plan is revised.
 
-Then present the step table, the open decisions, and the critic's comments with their answers.
-Then list the open items of the task queue
+Then present what changed since the user confirmed the path, the open decisions, and the
+critic's comments with their answers. Then list the open items of the task queue
 and ask the user to promote or drop each one; an item the user does not decide stays
-queued. The user approves by changing the header of
-`docs/plan/PLAN.md` to `Status: approved`, with their name and the date. The agent does not
-change that line.
+queued.
+
+**Ask for the resources together with the plan.** State what the runs will use, from
+`python3 tools/runs.py list`, beside the **Budget** in `docs/plan/README.md`: where they run,
+the estimated total, and which runs have no estimate. When the estimate is above the budget,
+say so first and propose what to leave out. Ask with the question prompt: approve the plan
+and these resources, change something, or not yet.
+
+When the user approves, give them this command in a block of its own, with their name filled
+in, and end the turn:
+
+```bash
+python3 tools/step_record.py approve plan --by "<name>"
+```
+
+The answer in the question prompt is not the approval, because the agent would have to write
+it down itself. The command is, and only a person runs it. The user can also set the two
+lines at the top of `docs/plan/PLAN.md` by hand. The agent does neither.
 
 ## Done when
 
@@ -158,6 +203,6 @@ with `Status: draft` and every row that can state its registration now has one u
 `## Registrations`. The other conditions are that `python3 tools/step_record.py check` and
 `python3 tools/plan_map.py check` pass, the critic's comments are answered, every open item
 of an earlier roadmap has a destination, and the plan is presented.
-The user then sets `Status: approved` and commits both files on a branch named
+The user then approves the plan and commits both files on a branch named
 `plan/<date>`, or asks the agent to commit after the approval. Implementation is a separate
 session (`/work`).
