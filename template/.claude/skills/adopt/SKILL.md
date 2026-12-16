@@ -1,7 +1,7 @@
 ---
 name: adopt
 description: Setup for an existing folder that the template was added to. Decide with the user which parts to read when the folder is large, read the code and the documents to rebuild the goal and the roadmap that already exist, have an independent critic comment on what is weak, then agree with the user on the goal, the fixes that come first and the next parts. Use from /onboard when tools/survey_folder.py reports work from before the template.
-allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearch, WebFetch
+allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearch, WebFetch, AskUserQuestion
 ---
 
 # Adopting an existing folder
@@ -14,8 +14,9 @@ criticized, and agrees with the user on what comes next.
 This skill writes plans and changes no code. When the reading or the critic finds something
 broken, the fix is agreed here and recorded, and a later step of the plan makes it.
 
-The rules of asking in `/onboard` hold here: plain text, one question per message, no answer
-taken from the files. This skill writes only `docs/plan/adoption.md`, `docs/plan/README.md`,
+The rules of asking and of showing progress in `/onboard` hold here: a question prompt for a
+choice, plain text for an open question, one at a time, and no answer taken from the files.
+This skill writes only `docs/plan/adoption.md`, `docs/plan/README.md`,
 `docs/plan/prior-work.md` and `docs/plan/queue.md`, and the `[tool.research-agent]` table of
 `pyproject.toml` (section 5). It changes no other file of the user's, and it runs no
 training, no job and no command that writes outside `.scratchpad/`.
@@ -142,7 +143,7 @@ ask for work the goal does not need go into the task queue.
    what the project is still trying to become, so ask about each one. An item marked out of
    scope is the user's decision, never the agent's.
 5. **Context.** When the next parts implement or compare a method, ask whether the user
-   wants a literature search first; when yes, run steps 2 to 4 of part 1 of `/onboard`.
+   wants a literature search first; when yes, run steps 4 to 6 of part 1 of `/onboard`.
 
 ## 5. Record
 

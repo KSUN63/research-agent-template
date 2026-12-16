@@ -47,11 +47,12 @@ folder where you keep your projects, and paste this line:
 Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/main/SETUP.md and follow it step by step.
 ```
 
-The agent asks every question in one message: the title, the end goal, the folder, the
-field, the author, the Python version, the license and an optional GitHub repository. It
-proposes a new subfolder of the current folder and shows its full path. It then generates
+The agent asks what the project is about, and offers wordings for the title and the end goal
+that you choose from or replace. It then proposes the folder, the field, the author and the
+Python version in one short list for you to accept or change. After your yes it generates
 the project, installs its tools, makes the first commit, and tells you how to start
-`/onboard` in a new session in that folder. It asks before it pushes to GitHub.
+`/onboard` in a new session in that folder. Connecting GitHub comes last and can wait, and
+the license stays undecided until you first share the project.
 [SETUP.md](SETUP.md) lists each step that it takes.
 
 To run the steps yourself instead:
@@ -69,7 +70,9 @@ git add . && git commit -m "chore: generate from template"
 ```
 
 Copier asks for the project title, the project slug, the package name, the end goal in one
-sentence, the domain, the author's name and email, the Python version and the license.
+sentence, the domain, the author's name and email, the Python version and the license. The
+license can stay `undecided`. To record it later, commit your work and run
+`uvx copier update --vcs-ref=:current: --defaults --data license=MIT` with your choice.
 
 Copier takes the latest release, which is the latest tag and the state of the `main`
 branch. Changes for the next release collect on the `dev` branch. To try them before they
@@ -114,7 +117,7 @@ uvx copier copy gh:KSUN63/research-agent-template .
 
 | Session | Skill | Result |
 | --- | --- | --- |
-| Setup | `/onboard`, with `/adopt` for an existing folder | `docs/plan/README.md` holds the goal and three to six parts, which the user confirmed one question at a time after a parallel literature search. For an existing folder, `docs/plan/adoption.md` holds the goal and roadmap as found, an independent critique and the fixes that come first. The untracked `.local/environment.json` records the machine, the scheduler and the resources that the user allowed. |
+| Setup | `/onboard`, with `/adopt` for an existing folder | `docs/plan/README.md` holds the goal and three to six parts, which the user confirmed in a conversation. It starts from the user's own plan, which the agent writes back and the user confirms before subagents explore the material and the literature. For an existing folder, `docs/plan/adoption.md` holds the goal and roadmap as found, an independent critique and the fixes that come first. The untracked `.local/environment.json` records the machine, the scheduler and the resources that the user allowed. |
 | Planning | `/plan-project` | `docs/plan/prior-work.md` from a literature search by subagents, and `docs/plan/PLAN.md`, which the user approves |
 | Implementation | `/work` | One step, one reviewed pull request. The expectation of the step is locked before the work, by the approval of the plan or, for a row that the plan does not register, by the user's approval of its record; the user accepts the analysis after it. |
 

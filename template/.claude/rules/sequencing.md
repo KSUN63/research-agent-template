@@ -12,7 +12,7 @@ conversation of an earlier one, because that conversation cannot be reproduced.
 
 | Phase | Session | Skill | Ends when |
 | --- | --- | --- | --- |
-| Setup | 1 | `/onboard` | `.local/environment.json` passes `tools/environment.py check` |
+| Setup | 1 | `/onboard` | The user has confirmed the goal and its parts, and `.local/environment.json` passes `tools/environment.py check` |
 | Planning | 2 | `/plan-project` | `docs/plan/PLAN.md` has `Status: approved`, set by the user |
 | Implementation | 3 and later | `/work` | One step per session is the normal size |
 
@@ -207,7 +207,9 @@ approval on the first route; an agent sets none of them by editing the file.
 A plan that implements a method, compares methods, or reports a number against a baseline
 starts with a search of the literature and of public code. The search runs **in the planning
 session**, through subagents (`/survey-prior-work`), also when the user supplied background
-papers, because the background may not hold the one source that matters.
+papers, because the background may not hold the one source that matters. When `/onboard` has already
+searched, the planning session reads its entries in `docs/plan/prior-work.md` and searches only
+for the methods and comparisons that they do not cover.
 
 The result is `docs/plan/prior-work.md`, and it has three uses:
 

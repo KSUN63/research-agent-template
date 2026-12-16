@@ -33,6 +33,7 @@ MEMORY_FILES = (
     HANDOFF,
     "CLAUDE.md",
     "docs/plan/README.md",
+    "docs/plan/exploration.md",
     "docs/plan/adoption.md",
     "docs/plan/PLAN.md",
     "docs/plan/steps",

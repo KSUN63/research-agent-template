@@ -24,6 +24,10 @@ Write it for a reader who has none of this conversation.
 - The goal and its parts that the user confirmed in `/onboard`, under **Goal and parts** in
   `docs/plan/README.md`, and for an adopted folder `docs/plan/adoption.md`. The plan follows
   those parts; a part that the plan splits further keeps its name.
+- **The user's own plan**, **Lines of work** and **Budget** in the same file, and
+  `docs/plan/exploration.md` when it exists. The plan keeps the lines apart: a row of one
+  line is never blocked by a row of another line unless it needs its result. Each idea of
+  the user is in a row, in the task queue, or named with the reason why it is in neither.
 - The open items of `docs/plan/queue.md`. This is the session where the user decides them.
 
 ## 2. Ask what is still open, in one message
