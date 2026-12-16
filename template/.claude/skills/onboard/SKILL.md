@@ -48,7 +48,8 @@ parts.
 
 ## 0. The first turn: look, then ask one question
 
-Run these two commands and read nothing else yet, apart from the user's preferences:
+Run these two commands and read nothing else yet, apart from the user's preferences, a file
+that the user's message points to, and what a starter skill in an outer folder had you read:
 
 ```bash
 python3 tools/survey_folder.py
@@ -65,7 +66,8 @@ the project was set up. Then ask the first question, and end the turn:
 
 When the user's first message already answers this, or already says what they have in mind,
 do not ask for it again. Record it as part 1 states, and go on with the first step of part 1
-that is still open.
+that is still open. When the message answers only one of the two questions, ask the other one
+before anything of step 2.
 
 When `.local/environment.json` already passes its check and `docs/plan/README.md` already
 holds **Goal and parts**, report both instead and ask whether they are still correct.
@@ -78,7 +80,8 @@ For an existing folder, go to part 2 instead.
    differ, or when the answer cannot turn out false, propose one wording that can, and ask
    the user to choose between it and their own. Only the user changes the end goal; the
    change follows **Changes to the end goal** in `docs/plan/README.md`. Record the result
-   that would show the goal wrong in the **Decision log** of that file.
+   that would show the goal wrong in the **Decision log** of that file, and also that the user
+   confirmed the goal when its wording stays as it was.
 2. **What the user already has in mind.** Ask this open question, and end the turn:
 
    > What do you already have in mind for how this should go? Steps, methods, an order,
@@ -87,6 +90,10 @@ For an existing folder, go to part 2 instead.
    Record the answer under **The user's own plan** in `docs/plan/README.md`, in the user's
    words. That file is tracked and may be pushed, so put a short description in brackets in
    place of anything the user calls private, such as a path, and ask when you are not sure.
+
+   **When the notes are in a file outside the project**, show the text that you would record,
+   with names of people, customers and unpublished items replaced by descriptions in brackets,
+   and write it only after the user's yes (`memory-and-data.md` 6.10).
 3. **The user's plan, written back.** Before any investigation, turn the notes into a short
    concrete plan and show it. The user often has a clear plan in mind, and an investigation
    that starts before it is understood answers the wrong questions. Read nothing for this
