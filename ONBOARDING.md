@@ -42,7 +42,8 @@ critic check them. It writes plans only and changes no code.
 
 2. **Add the template.** Copier asks for the title, the project slug, the package name, the
    end goal, the domain, the author's name and email, the Python version and the license.
-   Copier takes the latest release of the template. A rough end goal is fine at this
+   Copier takes the latest release of the template. For the newest version, add
+   `--vcs-ref dev` after `copier copy`. A rough end goal is fine at this
    stage, because setup asks you to restate it.
 
    ```bash
@@ -108,6 +109,9 @@ python3 tools/notebook.py build                # the research map, docs/notebook
 
 1. **Generate the project.** The end goal is one sentence that a result could show false,
    for example "Method M reaches state S on system A at less than cost C".
+
+   These commands install the latest release. For the newest version, add `--vcs-ref dev` after
+   `copier copy`.
 
    ```bash
    uvx copier copy gh:KSUN63/research-agent-template my-project

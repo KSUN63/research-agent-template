@@ -41,7 +41,15 @@ small group, and who run part of it on a cluster.
 ## Creating a project
 
 The quickest way is to let Claude Code do the setup. Open a new Claude Code session in the
-folder where you keep your projects, and paste this line:
+folder where you keep your projects, and paste the line for the version that you want.
+
+**The newest version, from the `dev` branch.** It holds the changes that are not released yet:
+
+```text
+Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/dev/SETUP.md and follow it step by step.
+```
+
+**The latest release, from the `main` branch:**
 
 ```text
 Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/main/SETUP.md and follow it step by step.
@@ -55,13 +63,14 @@ the project, installs its tools, makes the first commit, and tells you how to st
 comes last and can wait, and the license stays undecided until you first share the project.
 [SETUP.md](SETUP.md) lists each step that it takes.
 
-To run the steps yourself instead:
+To run the steps yourself instead, use the commands below. They install the newest version.
+For the latest release, leave out `--vcs-ref dev`.
 
 [ONBOARDING.md](ONBOARDING.md) walks through both cases step by step: adding the template to
 a folder that already holds work, and starting a new project.
 
 ```bash
-uvx copier copy gh:KSUN63/research-agent-template my-project
+uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template my-project
 cd my-project
 git init
 uv sync --all-extras
@@ -74,9 +83,8 @@ sentence, the domain, the author's name and email, the Python version and the li
 license can stay `undecided`. To record it later, commit your work and run
 `uvx copier update --vcs-ref=:current: --defaults --data license=MIT` with your choice.
 
-Copier takes the latest release, which is the latest tag and the state of the `main`
-branch. Changes for the next release collect on the `dev` branch. To try them before they
-are released, add `--vcs-ref dev`.
+Without `--vcs-ref dev`, Copier takes the latest release, which is the latest tag and the state
+of the `main` branch. Changes for the next release collect on the `dev` branch.
 
 The "Use this template" button of GitHub does not work for this repository. It copies the
 files without filling them in. Use `copier copy`.
@@ -88,7 +96,7 @@ commit. `/onboard` then detects the earlier work and runs `/adopt`.
 ```bash
 cd my-existing-folder
 git switch -c chore/adopt-research-agent-template
-uvx copier copy gh:KSUN63/research-agent-template .
+uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template .
 ```
 
 ## Contents of a generated project
@@ -128,7 +136,9 @@ copier update
 ```
 
 Copier updates to the latest release. `copier update --vcs-ref dev` takes the changes that
-are not released yet.
+are not released yet. In a project that was made from `dev`, use that command until the next
+release. The plain one stops there with "Downgrades are not supported", because the latest
+release is older than the project's version.
 
 ## Developing the template
 
