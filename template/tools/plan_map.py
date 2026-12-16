@@ -620,8 +620,9 @@ class MindMap:
 
 
 def _code(text: str) -> str:
-    """Escape *text* for HTML and show each span between backquotes as code."""
-    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
+    """Escape *text* for HTML, and show spans between backquotes or double stars as marked."""
+    text = re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
+    return re.sub(r"\*\*([^*<>]+)\*\*", r"<strong>\1</strong>", text)
 
 
 class MindMapPage:
@@ -675,7 +676,7 @@ class MindMapPage:
     def _waiting(self) -> str:
         plan = self.map.overview
         items = [
-            f'<li>{html.escape(d.text)} <span class="muted">(blocks: {html.escape(d.blocks)}; '
+            f'<li>{_code(d.text)} <span class="muted">(blocks: {html.escape(d.blocks)}; '
             f"needed by: {html.escape(d.needed_by)})</span></li>"
             for d in plan.decisions
             if d.open

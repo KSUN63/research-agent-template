@@ -897,6 +897,14 @@ def test_an_outline_asks_for_the_path_and_cannot_be_approved(repo: Path) -> None
     assert not step_record.plan_approved(repo)
 
 
+def test_the_plan_page_shows_the_marks_of_an_open_decision(repo: Path) -> None:
+    text = OVERVIEW_PLAN.replace("Which baseline is used", "**Baseline:** is `a <b>` used")
+    page = plan_map_repo(repo, text)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    shown = "<li><strong>Baseline:</strong> is <code>a &lt;b&gt;</code> used "
+    assert shown in page.read_text()
+
+
 def test_the_plan_page_shows_a_gist_that_runs_over_two_lines(repo: Path) -> None:
     page = plan_map_repo(
         repo, OVERVIEW_PLAN.replace("two inputs, and then", "two inputs,\nand then")

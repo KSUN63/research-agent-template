@@ -73,7 +73,8 @@ In a revision of an approved plan, show the whole path and say which steps chang
 
 Use `/plan-feature` for the topics and for the three-column inventory (exists and
 reusable, exists and needs a change, must be written). Ask as step 2 states, and not in one
-message. Inside this session the inventory is written into `PLAN.md`, and the user confirms
+message as that skill says. Short choices that belong together may share one question prompt,
+up to four, each with the option that you propose first. Inside this session the inventory is written into `PLAN.md`, and the user confirms
 it by approving the plan in step 7; `/plan-feature` does not stop for a separate confirmation
 here.
 
@@ -90,6 +91,10 @@ work with the queries that found nothing. The user reads it with the plan in ste
 wait for the user here, with one exception: when a finding changes the path, show the user
 the changed step with the finding, and ask before going on. A choice that the survey opens
 and that only the user can make, such as a license, is an open decision.
+
+When the search cannot run, write its questions under **Not searched** and go on with the
+plan. In step 7, say first that the search has not run, name the steps that rest on it, and
+recommend to search before the plan is approved.
 
 ## 5. Work out the steps in `docs/plan/PLAN.md`
 
@@ -130,7 +135,11 @@ other change of the path goes back to step 2.
   when the user reads the plan. When a revision of the plan removes or renumbers a step, drop
   its planned runs and register the ones that remain under the new number.
 - Everything that only the user can decide goes under **Open decisions**, with what it
-  blocks.
+  blocks. A decision that a registration rests on is asked before the approval, because the
+  approval locks that text.
+- A value that judges a result, such as a threshold or the set of test cases, is fixed before
+  the run that it judges. Only the user writes to `docs/plan/frozen/`, so propose the values
+  and say before which step the user puts the file there.
 - Write only the steps that the end goal needs. A step that would be useful but that no part
   of the goal needs goes into the task queue (`change-scope.md` 3.7), not into the plan.
 - For an adopted folder, row 0 is the cleanup that `docs/plan/adoption.md` records as
@@ -199,8 +208,9 @@ queued.
 **Ask for the resources together with the plan.** State what the runs will use, from
 `python3 tools/runs.py list`, beside the **Budget** in `docs/plan/README.md`: where they run,
 the estimated total, and which runs have no estimate. When the estimate is above the budget,
-say so first and propose what to leave out. Ask with the question prompt: approve the plan
-and these resources, change something, or not yet.
+say so first and propose what to leave out. Ask for the approval alone, after the decisions
+that it rests on are answered, with the question prompt: approve the plan and these
+resources, change something, or not yet.
 
 When the user approves, give them this command in a block of its own, with their name filled
 in, and end the turn:
