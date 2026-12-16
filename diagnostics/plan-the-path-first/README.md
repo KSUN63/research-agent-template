@@ -51,7 +51,8 @@ Left open, because each is a change of its own:
 
 - Two lines of work cannot run at the same time, because one step is open at a time.
 - Step 1 of the template expects a repository with a remote, and the local script that it names
-  as the other choice does not exist.
+  as the other choice does not exist. `tools/local_ci.py` was added afterwards
+  (`diagnostics/local-ci/`).
 - A ledger row has no field for the hash of the input data or for a path.
 - After the second pass of the critic, nobody checks the fixes of its comments.
 
