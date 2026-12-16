@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -628,3 +629,99 @@ def test_lint_after_edit_leaves_files_outside_the_project_alone(
     assert run_hook("lint_after_edit.py", project, json.dumps(event)).stdout == ""
     event = {"tool_name": "Write", "tool_input": {"file_path": str(inside)}}
     assert run_hook("lint_after_edit.py", project, json.dumps(event)).stdout != ""
+
+
+# -- update_map.py: the map keeps up with the files that it shows -------------------------
+
+
+@pytest.fixture
+def mapped(tmp_path: Path) -> Path:
+    """Make a project with a plan, a first map and no later change."""
+    for folder in ("tools", ".claude/hooks"):
+        shutil.copytree(
+            HOOKS.parent.parent / folder,
+            tmp_path / folder,
+            ignore=shutil.ignore_patterns("*cache*"),
+        )
+    (tmp_path / "docs" / "plan" / "steps").mkdir(parents=True)
+    (tmp_path / "docs" / "plan" / "PLAN.md").write_text(map_plan("Measure the baseline"))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    return tmp_path
+
+
+def map_plan(title: str) -> str:
+    return (
+        "# Global plan\n\nStatus: approved\n\n## Steps\n\n"
+        "| # | Step | Done when | Tier | Resource | Status | Branch / PR | Blocked by |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- |\n"
+        f"| 1 | {title} | a test passes | standard | none | open | — | — |\n"
+    )
+
+
+def build_map(project: Path) -> None:
+    command = [sys.executable, str(project / "tools" / "notebook.py"), "build"]
+    subprocess.run(command, check=True, capture_output=True)
+
+
+def map_hook(project: Path, event: str, **fields: object) -> dict[str, object]:
+    stdin = json.dumps({"hook_event_name": event, **fields})
+    done = run_hook("update_map.py", project, stdin)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout) if done.stdout else {}
+
+
+def test_the_map_is_built_again_when_the_plan_changes(mapped: Path) -> None:
+    page = mapped / "docs" / "notebook" / "index.html"
+    map_hook(mapped, "PostToolUse")
+    assert not page.exists()  # the first build belongs to /plan-project
+    build_map(mapped)
+    assert map_hook(mapped, "PostToolUse") == {}
+
+    (mapped / "docs" / "plan" / "PLAN.md").write_text(map_plan("Repeat the published value"))
+    assert map_hook(mapped, "PostToolUse") == {}
+    assert "Repeat the published value" in page.read_text()
+    page.write_text("unchanged sources")
+    map_hook(mapped, "PostToolUse")
+    assert page.read_text() == "unchanged sources"
+    assert map_hook(mapped, "Stop") == {}  # nothing is published, so nothing is asked
+
+
+def test_a_published_map_is_asked_for_once_per_version(mapped: Path) -> None:
+    build_map(mapped)
+    (mapped / ".local").mkdir()
+    (mapped / ".local" / "notebook.json").write_text('{"artifact": "made-up"}')
+    assert map_hook(mapped, "Stop")["decision"] == "block"
+    assert map_hook(mapped, "Stop") == {}
+
+    (mapped / "docs" / "plan" / "PLAN.md").write_text(map_plan("Repeat the published value"))
+    assert map_hook(mapped, "Stop", stop_hook_active=True) == {}
+    asked = map_hook(mapped, "Stop")
+    assert asked["decision"] == "block"
+    assert "plan" in str(asked["reason"]).lower()
+    assert map_hook(mapped, "Stop") == {}
+
+
+def test_a_map_built_after_the_commit_is_named(mapped: Path) -> None:
+    build_map(mapped)
+    map_hook(mapped, "PostToolUse")
+    (mapped / "docs" / "plan" / "PLAN.md").write_text(map_plan("Repeat the published value"))
+    user = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "add", "."], cwd=mapped, check=True)
+    subprocess.run(["git", *user, "commit", "-qm", "x"], cwd=mapped, check=True)
+    told = json.dumps(map_hook(mapped, "PostToolUse"))
+    assert "Commit docs/notebook/ too" in told
+
+
+@pytest.mark.adversarial
+def test_the_map_hook_never_breaks_a_turn(mapped: Path) -> None:
+    for stdin in ("", "not json"):
+        assert run_hook("update_map.py", mapped, stdin).returncode == 0
+    build_map(mapped)
+    (mapped / ".claude" / ".map_state").write_text("not json")
+    (mapped / "memory").mkdir()
+    (mapped / "memory" / "runs.jsonl").write_text("broken\n")
+    (mapped / "docs" / "plan" / "PLAN.md").write_bytes(b"\xff\xfe")
+    assert "decision" not in map_hook(mapped, "Stop")
+    shutil.rmtree(mapped / "tools")
+    (mapped / "docs" / "plan" / "PLAN.md").write_text("changed")
+    assert "decision" not in map_hook(mapped, "Stop")

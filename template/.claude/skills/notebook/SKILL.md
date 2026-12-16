@@ -12,8 +12,8 @@ row that the plan marks closed while its record is still in work is shown in wor
 label under each row says what the plan and the record each state. Each run of
 `memory/runs.jsonl` hangs below the step that it serves, colored by its state (6.12), and a
 box at the top states what is happening now: what is running, in work, planned and waiting
-for the user. The page shows the state at the last build, so build it again when a run
-starts or ends. Each entry of
+for the user. The page shows the state at the last build. The hook `update_map.py` builds both
+pages again after each change of a file that they show, once the map exists. Each entry of
 `memory/attempts.jsonl` hangs below the step that it belongs to, and the end goal closes the
 map. Clicking a node shows what was expected, the conclusion, the facts and the
 files and commits that hold the evidence. The page holds nothing that the files do not, so a
@@ -74,6 +74,10 @@ repository files, so they work only in the copy that is opened from the reposito
 - **One Artifact per project and account.** The first publish writes the Artifact's slug to
   the untracked file `.local/notebook.json` as `{"artifact": "<slug>"}`, because the slug
   belongs to one account. A later build republishes that slug instead of creating another.
+- **Keep the published copy current.** The hook cannot publish. At the end of a turn that
+  changed the map, it asks for the new version to be published. Publish it then, and do not wait
+  for the user to ask. During a long turn, also publish when a run starts or ends and when a step
+  changes its state.
 - **Comments.** The user can comment on any node of the published page. A comment does not
   wake a local session, so read the comments with the Artifact tools when the user says
   that they left some, and before each new build. A comment that corrects a fact is
@@ -92,7 +96,8 @@ Elsewhere, give the user the path `docs/notebook/index.html` to open in a browse
 ## 3. Commit
 
 The pages are committed with the step or the plan revision that changed their sources, by
-explicit path, in the closing commit of `/ship-slice` or with the approved plan. A page
+explicit path, with the record of a run, in the closing commit of `/ship-slice` or with the
+approved plan. A page
 rebuilt without a change of its sources is not committed.
 
 ## Turning the map into a report or slides
