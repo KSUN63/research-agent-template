@@ -54,6 +54,12 @@ To establish it, once:
 3. Revert. Confirm green.
 4. Record the date and the run URL here.
 
+**Without a remote**, run `python3 tools/local_ci.py` after each commit of steps 1 and 3 in
+place of the push. It reads the steps from the workflow file and runs them on a clean copy of
+the last commit. Record the last line that it prints in place of the URL. That shows that the
+checks can fail. It does not show that they run on a CI service, so run the four steps again
+when the project gets a remote.
+
 | Checked | Date | Run | Failed on the expected step? |
 | --- | --- | --- | --- |
 | Workflow goes red when broken | `not-verified` | — | — |
