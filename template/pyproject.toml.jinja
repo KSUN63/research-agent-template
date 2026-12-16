@@ -4,7 +4,9 @@ version = "0.1.0"
 description = {{ project_name | tojson }}
 authors = [{ name = {{ author_name | tojson }}, email = {{ author_email | tojson }} }]
 requires-python = ">={{ python_version }}"
+{% if license != 'undecided' -%}
 license = { text = "{{ license }}" }
+{% endif -%}
 dependencies = ["pydantic>=2.7", "pyyaml>=6"]
 
 [project.optional-dependencies]
