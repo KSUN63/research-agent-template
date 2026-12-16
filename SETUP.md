@@ -124,20 +124,24 @@ why. When both pass, tell the user the absolute path in one line and go on.
 
 ## 4. Generate the project
 
+**Which version.** When you read this file from an address that holds `/dev/`, or the user asks
+for the version on `dev`, write `--vcs-ref dev` in place of `<version>` below. Otherwise delete
+`<version>`, and Copier takes the latest release, which is its latest tag.
+
 Run this as **one** command, so that the temporary file of answers exists for all of it.
 The answers are JSON, which Copier reads as YAML. The quoted `'JSON'` marker stops the shell
 from changing anything between the markers, so the only escaping needed is JSON's own: write
 `\"` for a double quote and `\\` for a backslash inside a value.
 
 ```bash
-answers=$(mktemp) && cat > "$answers" <<'JSON' && uvx copier copy --defaults --data-file "$answers" gh:KSUN63/research-agent-template "<PROJECT>"; rc=$?; rm -f "$answers"; [ "$rc" -eq 0 ]
+answers=$(mktemp) && cat > "$answers" <<'JSON' && uvx copier copy --defaults <version> --data-file "$answers" gh:KSUN63/research-agent-template "<PROJECT>"; rc=$?; rm -f "$answers"; [ "$rc" -eq 0 ]
 {"project_name": "<title>", "end_goal": "<end goal>", "domain": "<field>",
  "author_name": "<name>", "author_email": "<email>", "python_version": "<3.11, 3.12 or 3.13>"}
 JSON
 ```
 
-Copier takes the latest release of the template, which is its latest tag. Copier prints a closing message with setup commands. Follow step 5 of
-this file instead, which runs the same commands one at a time.
+Copier prints a closing message with setup commands. Follow step 5 of this file instead, which
+runs the same commands one at a time.
 
 ## 5. Install and commit
 
@@ -220,8 +224,9 @@ the outer folder by hand.
 The project's skills and hooks load when a session starts, so this session stops here and does
 not run `/onboard`. Send the user one message with all of the following:
 
-1. The absolute path of the project, and the commits that were made. For a public repository,
-   also that a `LICENSE` file is still missing.
+1. The absolute path of the project, the version of the template that was installed (the latest
+   release or `dev`), and the commits that were made. For a public repository, also that a
+   `LICENSE` file is still missing.
 2. Whether GitHub is connected, and if not, the three commands of step 6 for later.
 3. How to continue: open a new Claude Code session in the folder that the user chose in
    step 7, or else in the project folder, and type `/onboard`. In the desktop app, choose the
