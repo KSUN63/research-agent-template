@@ -2,6 +2,7 @@
 
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -2386,3 +2387,176 @@ def test_local_ci_refuses_a_missing_or_empty_workflow(repo: Path) -> None:
     local_workflow(repo, "name: CI\n")
     done = tool("local_ci.py", repo)
     assert done.returncode == 2 and "no step to run" in done.stderr
+
+
+# -- tools/outer_folder.py: a session that is opened in the folder around the project -----
+
+
+def outer_project(outer: Path, name: str = "project") -> Path:
+    """Make a project with the skills, the hooks and the tools of this repository."""
+    project = outer / name
+    for folder in (".claude", "tools"):
+        shutil.copytree(ROOT / folder, project / folder, ignore=shutil.ignore_patterns("*cache*"))
+    (project / "docs" / "plan").mkdir(parents=True)
+    (project / "docs" / "plan" / "PLAN.md").write_text("# Global plan\n\nStatus: draft\n")
+    (project / "src" / "pkg").mkdir(parents=True)
+    git(project, "init", "-q")
+    return project
+
+
+def outer_tool(project: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(project / "tools" / "outer_folder.py"), *args],
+        cwd=project.parent,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def outer_denies(outer: Path, tool_name: str, **tool_input: str) -> bool:
+    """Run the PreToolUse hooks of the outer settings as Claude Code runs them."""
+    settings = json.loads((outer / ".claude" / "settings.json").read_text())
+    event = {"tool_name": tool_name, "tool_input": tool_input, "cwd": str(outer)}
+    denied = False
+    for group in settings["hooks"]["PreToolUse"]:
+        if tool_name not in group["matcher"].split("|"):
+            continue
+        for hook in group["hooks"]:
+            assert "args" not in hook
+            done = subprocess.run(
+                ["sh", "-c", hook["command"]],
+                input=json.dumps(event),
+                cwd=outer,
+                env={**os.environ, "CLAUDE_PROJECT_DIR": str(outer)},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            denied |= done.returncode == 2 or '"permissionDecision": "deny"' in done.stdout
+    return denied
+
+
+def test_the_outer_folder_gets_guards_that_protect_only_the_project(tmp_path: Path) -> None:
+    project = outer_project(tmp_path, "my project")
+    assert outer_tool(project, "check").returncode == 1
+    done = outer_tool(project, "install")
+    assert done.returncode == 0, done.stdout
+    assert outer_tool(project, "check").returncode == 0
+    assert "wrote" not in outer_tool(project, "install").stdout
+
+    code = {"file_path": "my project/src/pkg/a.py", "content": "X = 1\n"}
+    assert outer_denies(tmp_path, "Write", **code)
+    assert outer_denies(tmp_path, "Write", file_path=str(project / "src/pkg/a.py"), content="X")
+    approve = 'cd "my project" && python3 tools/step_record.py approve 1 --by A'
+    assert outer_denies(tmp_path, "Bash", command=approve)
+    assert not outer_denies(tmp_path, "Write", file_path="private/src/a.py", content="X = 1\n")
+    assert not outer_denies(tmp_path, "Write", file_path="my project/docs/a.md", content="a\n")
+    shutil.rmtree(project)
+    assert not outer_denies(tmp_path, "Write", file_path="private/a.py", content="X = 1\n")
+
+
+def test_a_starter_names_the_skill_of_the_project_and_copies_nothing(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+    assert outer_tool(project, "install").returncode == 0
+    skills = tmp_path / ".claude" / "skills"
+    assert {p.name for p in skills.iterdir()} == {"onboard", "plan-project", "work", "notebook"}
+    for folder in skills.iterdir():
+        text = (folder / "SKILL.md").read_text()
+        assert text.startswith(f"---\nname: {folder.name}\ndescription: ")
+        assert f"PROJECT/.claude/skills/{folder.name}/SKILL.md" in text
+        assert len(text.splitlines()) < 50
+    listed = json.loads((tmp_path / ".claude" / "research-projects.json").read_text())
+    assert list(listed["projects"]) == ["project"]
+
+
+def test_the_settings_of_the_user_are_kept_and_come_back(tmp_path: Path) -> None:
+    own = {
+        "model": "x",
+        "permissions": {"allow": ["Read"], "deny": ["Bash(git add -A*)", "Bash(rm *)"]},
+        "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]},
+    }
+    path = tmp_path / ".claude" / "settings.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps(own))
+    first, second = outer_project(tmp_path, "a"), outer_project(tmp_path, "b")
+    for project in (first, second, first):
+        assert outer_tool(project, "install").returncode == 0
+    for project in (first, second):
+        assert outer_tool(project, "check").returncode == 0, outer_tool(project, "check").stdout
+    both = json.loads(path.read_text())
+    assert both["model"] == "x" and both["permissions"]["allow"] == ["Read"]
+    assert both["permissions"]["deny"].count("Bash(git add -A*)") == 1
+    assert {"Read(./a/.env)", "Read(./b/.env)"} <= set(both["permissions"]["deny"])
+    assert both["hooks"]["Stop"][0] == own["hooks"]["Stop"][0]  # type: ignore[index]
+
+    assert outer_tool(first, "remove").returncode == 0
+    assert outer_tool(second, "check").returncode == 0
+    assert "/a/" not in path.read_text() and "./a/" not in path.read_text()
+    assert outer_tool(second, "remove").returncode == 0
+    assert json.loads(path.read_text()) == own
+    assert not (tmp_path / ".claude" / "research-projects.json").exists()
+    assert not list((tmp_path / ".claude" / "skills").iterdir())
+
+
+@pytest.mark.adversarial
+def test_the_outer_folder_is_left_alone_when_it_cannot_be_set_up(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+
+    def refused(reason: str, *args: str, **env: str) -> None:
+        before = {p: p.read_bytes() for p in (tmp_path / ".claude").rglob("*") if p.is_file()}
+        done = outer_tool(project, "install", *args, **env)
+        assert done.returncode == 1 and reason in done.stdout, done.stdout
+        after = {p: p.read_bytes() for p in (tmp_path / ".claude").rglob("*") if p.is_file()}
+        assert before == after
+
+    refused("your home folder", HOME=str(tmp_path))
+    refused("does not hold the project", "--outer", str(project / "docs"))
+    mine = tmp_path / ".claude" / "skills" / "work" / "SKILL.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("my own skill\n")
+    refused("a skill of your own")
+    mine.unlink()
+    settings = tmp_path / ".claude" / "settings.json"
+    for text, reason in (
+        ("{ // a comment\n}", "cannot be read"),
+        ("[]", "does not hold a JSON object"),
+        ('{"hooks": []}', "is not an object"),
+    ):
+        settings.write_text(text)
+        refused(reason)
+    settings.unlink()
+    odd = outer_project(tmp_path, "it$(x)")
+    done = outer_tool(odd, "install")
+    assert done.returncode == 1 and "a character that a command cannot carry" in done.stdout
+    shutil.rmtree(project / ".git")
+    (project / ".git").write_text("gitdir: elsewhere\n")
+    refused("a linked worktree")
+
+
+def test_a_tool_finds_its_project_from_any_folder(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+    (project / "memory").mkdir()
+    for name, args, written in (
+        (
+            "runs.py",
+            ["plan", "Rank", "--step", "1", "--where", "here", "--cost", "1 minute"],
+            "memory/runs.jsonl",
+        ),
+        (
+            "feedback.py",
+            ["add", "Short", "--topic", "length", "--quote", "short"],
+            "memory/feedback.jsonl",
+        ),
+    ):
+        done = subprocess.run(
+            [sys.executable, str(project / "tools" / name), *args],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert (project / written).is_file()
+    assert {p.name for p in tmp_path.iterdir()} == {"project"}

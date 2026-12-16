@@ -118,7 +118,9 @@ python3 tools/notebook.py build                # the research map, docs/notebook
    git add . && git commit -m "chore: generate from template"
    ```
 
-2. **Run `/onboard` in a new session.** It asks what the project should show and what
+2. **Run `/onboard` in a new session.** Open it in the project folder. To open your sessions in
+   the folder around it, where you may keep private files, run
+   `python3 tools/outer_folder.py install` in the project first. `/onboard` asks what the project should show and what
    result would show it wrong. It then asks what you already have in mind; rough notes in
    any order are fine. It writes them back as a short plan, with separate lines of work
    where parts do not need each other, and asks for your opinion on what would change it.

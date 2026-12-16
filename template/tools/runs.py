@@ -288,7 +288,7 @@ class RunLog:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
     sub = parser.add_subparsers(dest="command", required=True)
     plan = sub.add_parser("plan", help="register a run before it starts")
     plan.add_argument("purpose", help="what the run is for, in plain words")

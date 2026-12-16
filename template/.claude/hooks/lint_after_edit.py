@@ -36,6 +36,8 @@ def main() -> None:
     path = (event.get("tool_input") or {}).get("file_path")
     if not isinstance(path, str) or not path.endswith(".py") or not Path(path).is_file():
         return
+    if not Path(path).resolve().is_relative_to(root):
+        return  # a file outside the project is not held to its style
     name = Path(path).name
 
     ruff = ruff_command(root)

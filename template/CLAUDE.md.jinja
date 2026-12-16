@@ -163,6 +163,7 @@ python3 tools/report.py write                   # the report of the run, from th
 python3 tools/step_record.py check              # their format and their locks
 uv run python tools/baseline.py check           # lint, format, types against .baseline.json
 python3 tools/archive.py check                  # the archive of superseded documents
+python3 tools/outer_folder.py check             # the folder around this project, when it is set up
 ```
 
 `data/`, `tests/data_local/`, `runs/` and `.local/` are not in git. `data/manifest.jsonl`,
