@@ -1,0 +1,18 @@
+small: build exit 0; Wrote out/small/docs/notebook/index.html with 9 nodes; 0 rows or records it cannot show, listed at the top of the page; 0 cited paths not found.
+  2 of 4 runs have ended and used 35 minutes; the estimate for all 4 was 20-30 minutes, 2 hours, 4-6 GPU-hours.
+  map check exit 0
+  nodes: 1 goal, 5 run, 3 step
+  map size: 960 by 314 pixels
+  page script: parses
+large: build exit 0; Wrote out/large/docs/notebook/index.html with 43 nodes; 0 rows or records it cannot show, listed at the top of the page; 0 cited paths not found.
+  9 of 30 runs have ended and used 18 hours; the estimate for all 30 was 60-90 hours.
+  map check exit 0
+  nodes: 1 goal, 30 run, 12 step
+  map size: 1904 by 492 pixels
+  page script: parses
+no-runs: build exit 0; Wrote out/no-runs/docs/notebook/index.html with 4 nodes; 0 rows or records it cannot show, listed at the top of the page; 0 cited paths not found.
+  No run is registered.
+  map check exit 0
+  nodes: 1 goal, 3 step
+  map size: 960 by 138 pixels
+  page script: parses

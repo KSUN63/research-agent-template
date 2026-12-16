@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="claude:search" content="Research map: the plan, the step records and the attempts of this project, with the verdict and the evidence of each step">
+<meta name="claude:search" content="Research map: the plan, its runs, the step records and the attempts of this project, with the verdict and the evidence of each step">
 <title>Research map</title>
 <style>
 :root{--bg:#fbfaf7;--fg:#1f2328;--muted:#5b616b;--line:#c9ccd1;--card:#ffffff;
@@ -31,6 +31,10 @@ padding:14px 16px;max-height:80vh;overflow:auto}
 .s-dropped rect,.s-abandoned rect{fill:var(--open);stroke-dasharray:4 3}
 .legend .await:before{border:1px dashed var(--fg)}
 .s-awaiting rect{fill:var(--card);stroke:var(--fg);stroke-width:2;stroke-dasharray:6 3}
+.now{margin:12px 0 0;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:14px}
+.now h2{font-size:15px;margin:0 0 4px}.now p{margin:6px 0 0;color:var(--muted)}.now p:empty{display:none}.now ul{margin:0;padding-left:18px}
+.now button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;text-decoration:underline;cursor:pointer}
+.run rect{stroke-width:1.5}.s-done rect{fill:var(--ok)}.s-stopped rect{fill:var(--mid)}.s-running rect{fill:var(--work);stroke:var(--fg)}
 .problems{margin:12px 0 0;padding:10px 14px;border:1px solid var(--bad);border-radius:8px;background:var(--card)}
 .problems h2{font-size:15px;margin:0 0 4px}.problems p{margin:0 0 6px;font-size:14px}
 .problems ul{margin:0;padding-left:18px;font-size:14px}
@@ -42,12 +46,12 @@ letter-spacing:.04em;color:var(--muted);margin:14px 0 4px}aside p,aside li{margi
 .miss{color:#b3261e}a{color:inherit}aside code{font-size:12.5px;background:var(--open);padding:0 3px;border-radius:3px}aside ul{padding-left:18px;margin:0}
 </style></head><body>
 <header>@@PLANLINK@@<h1>Research map</h1><p class="goal"><strong>End goal.</strong> @@GOAL@@</p>
-<p class="sum">@@SUMMARY@@ Click a node to see its conclusion and the facts behind it.</p>
-<div class="legend"><span style="--c:var(--ok)">closed, or a result you accepted; an attempt that worked</span>
-<span style="--c:var(--bad)">a result you accepted that contradicted its expectation; an attempt that failed</span>
-<span style="--c:var(--mid)">a result you accepted that was undecided; an attempt that partly worked or was inconclusive</span>
-<span style="--c:var(--work)">in work</span><span style="--c:var(--open)">open</span>
-<span class="await" style="--c:var(--card)">result waiting for you to accept</span></div>@@PROBLEMS@@</header>
+<p class="sum">@@SUMMARY@@ Click a node to see its conclusion and the facts behind it.</p>@@NOW@@@@PROBLEMS@@
+<div class="legend"><span style="--c:var(--ok)">closed, or a result you accepted, or a finished run</span>
+<span style="--c:var(--bad)">failed, or contradicted what was expected</span>
+<span style="--c:var(--mid)">stopped, undecided or partly worked</span>
+<span style="--c:var(--work)">in work or running</span><span style="--c:var(--open)">open or planned</span>
+<span class="await" style="--c:var(--card)">result waiting for you to accept</span></div></header>
 <main><div class="map">@@SVG@@</div><aside id="panel"><p>Select a node.</p></aside></main>
 <script id="data" type="application/json">@@DATA@@</script>
 <script>
@@ -71,9 +75,9 @@ function show(id){
   document.querySelectorAll(".node.sel").forEach(x=>x.classList.remove("sel"));
   document.querySelector(`.node[data-id="${CSS.escape(id)}"]`)?.classList.add("sel");
   panel.append(el("h2", n.title));panel.append(el("span", n.label||(n.kind+" · "+n.state), "tag"));
-  const label = n.kind==="attempt" ? "Approach" : n.kind==="goal" ? "Statement" : "Expected";
-  section(label, n.question);section("Conclusion", n.conclusion);
-  section(n.kind==="attempt" ? "Observed" : "Facts", n.facts);section("Lesson", n.lesson);
+  const label = n.kind==="attempt" ? "Approach" : n.kind==="run" ? "Purpose" : n.kind==="goal" ? "Statement" : "Expected";
+  section(label, n.question);section(n.kind==="run" ? "Result" : "Conclusion", n.conclusion);
+  section(n.kind==="attempt" ? "Observed" : n.kind==="run" ? "Details" : "Facts", n.facts);section("Lesson", n.lesson);
   if(n.evidence.length){panel.append(el("h3","Evidence"));const ul=el("ul");
     n.evidence.forEach(e=>{const li=el("li");
       if(e.commit){li.textContent="commit "+e.commit;}
@@ -86,4 +90,6 @@ function show(id){
 document.querySelectorAll(".node").forEach(g=>{
   g.addEventListener("click",()=>show(g.dataset.id));
   g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show(g.dataset.id);}});});
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>{show(b.dataset.go);
+  document.querySelector(`.node[data-id="${CSS.escape(b.dataset.go)}"]`)?.scrollIntoView({block:"center",inline:"center"});}));
 </script></body></html>

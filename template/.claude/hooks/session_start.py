@@ -41,6 +41,7 @@ MEMORY_FILES = (
     "memory/PROJECT.md",
     "memory/attempts.jsonl",
     "memory/feedback.jsonl",
+    "memory/runs.jsonl",
 )
 
 

@@ -853,6 +853,140 @@ def test_notebook_check_reads_the_correction_and_not_the_entry_it_supersedes(
     assert tool("notebook.py", repo, "check").returncode == 1  # no supersedes, no excuse
 
 
+# -- tools/runs.py: the runs of each step, and their place on the research map -----------
+
+
+def runs(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return tool("runs.py", repo, *args)
+
+
+def plan_run(repo: Path, purpose: str, step: str = "1", cost: str = "20-30 minutes") -> None:
+    done = runs(repo, "plan", purpose, "--step", step, "--where", "here", "--cost", cost)
+    assert done.returncode == 0, done.stderr
+
+
+def finish_run(repo: Path, run: str, outcome: str, cost: str, result: str = "It ended.") -> None:
+    end = ("--outcome", outcome, "--cost", cost, "--result", result, "--evidence", "not-verified")
+    done = runs(repo, "finish", run, *end)
+    assert done.returncode == 0, done.stderr
+
+
+def test_runs_are_registered_started_and_finished_with_their_cost(repo: Path) -> None:
+    plan_run(repo, "Time the baseline")
+    plan_run(repo, "Time the method", cost="1 hour")
+    plan_run(repo, "Time both again", cost="not-verified")
+    assert "Commit memory/runs.jsonl" in runs(repo, "start", "R1").stdout
+    finish_run(repo, "R1", "failed", "10 min")
+    assert runs(repo, "start", "R2").returncode == 0
+    finish_run(repo, "R2", "done", "45 minutes")
+    listed = runs(repo, "list").stdout
+    assert "R1 (failed) step 1: Time the baseline" in listed
+    assert "2 of 3 runs have ended and used 55 minutes" in listed
+    assert "was 20-30 minutes, 1 hour, 1 of unknown cost" in listed
+    assert runs(repo, "drop", "R3", "--reason", "R1 answers it.").returncode == 0
+    assert "2 of 2 runs have ended" in runs(repo, "list").stdout
+
+
+def test_a_second_finish_corrects_the_first(repo: Path) -> None:
+    plan_run(repo, "Time the baseline")
+    runs(repo, "start", "R1")
+    finish_run(repo, "R1", "done", "10 minutes")
+    finish_run(repo, "R1", "failed", "12 minutes", "The log shows an error.")
+    assert "R1 (failed)" in runs(repo, "list").stdout
+    assert "used 12 minutes" in runs(repo, "list").stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("args", "reason"),
+    [
+        (("start", "R9"), "registers"),
+        (
+            (
+                "finish",
+                "R1",
+                "--outcome",
+                "done",
+                "--cost",
+                "1 h",
+                "--result",
+                "r",
+                "--evidence",
+                "e",
+            ),
+            "planned",
+        ),
+        (("plan", "p", "--step", "one", "--where", "here", "--cost", "1 hour"), "row number"),
+        (("plan", "p", "--step", "1", "--where", "here", "--cost", "a while"), "with a unit"),
+        (("plan", "p", "--step", "1", "--where", "here", "--cost", "30"), "with a unit"),
+        (("plan", " ", "--step", "1", "--where", "here", "--cost", "1 hour"), "non-empty"),
+    ],
+)
+def test_runs_refuses_an_event_that_does_not_fit(
+    repo: Path, args: tuple[str, ...], reason: str
+) -> None:
+    plan_run(repo, "Time the baseline")
+    before = (repo / "memory" / "runs.jsonl").read_text()
+    done = runs(repo, *args)
+    assert done.returncode == 2 and reason in done.stderr
+    assert (repo / "memory" / "runs.jsonl").read_text() == before
+
+
+@pytest.mark.adversarial
+def test_runs_check_fails_on_an_edited_line_and_on_a_repeated_id(repo: Path) -> None:
+    plan_run(repo, "Time the baseline")
+    commit_all(repo, "register R1")
+    path = repo / "memory" / "runs.jsonl"
+    line = path.read_text()
+    assert runs(repo, "check", "--base", "HEAD").returncode == 0
+    path.write_text(line + line)
+    done = runs(repo, "check", "--base", "HEAD")
+    assert done.returncode == 1 and "a second time" in done.stderr
+    path.write_text(line.replace("Time the baseline", "Time the method"))
+    done = runs(repo, "check", "--base", "HEAD")
+    assert done.returncode == 1 and "changed or removed" in done.stderr
+
+
+def test_the_research_map_draws_each_run_under_its_step_and_states_what_is_running(
+    repo: Path,
+) -> None:
+    (repo / "CLAUDE.md").write_text("## The end goal\n\n> The scorer ranks A above B.\n")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page_path = repo / "docs" / "notebook" / "index.html"
+    assert "What is happening now" not in page_path.read_text()
+
+    plan_run(repo, "Rank <all> the inputs", step="2")
+    plan_run(repo, "Rank them again", step="2")
+    runs(repo, "start", "R1", "--by", "job 7")
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = page_path.read_text()
+    assert "<strong>Running:</strong>" in page and 'data-go="run-R1"' in page
+    assert "Rank &lt;all&gt; the inputs" in page and "Rank <all> the inputs" not in page
+    node = page_data(page)["run-R1"]
+    assert node["state"] == "running" and "Started by: job 7" in str(node["facts"])
+    finish_run(repo, "R1", "done", "25 minutes", "A ranks first.")
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = page_path.read_text()
+    assert "<strong>Running:</strong>" not in page
+    assert page_data(page)["run-R1"]["conclusion"] == "A ranks first."
+
+
+@pytest.mark.adversarial
+def test_the_research_map_names_a_run_that_it_cannot_place(repo: Path) -> None:
+    """A run of a step that the plan does not hold is drawn and named, never left out."""
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    plan_run(repo, "Rank the inputs", step="7")
+    done = tool("notebook.py", repo, "check")
+    assert done.returncode == 1 and "belongs to step 7" in done.stderr
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    assert 'data-id="run-R1"' in page and "belongs to step 7" in page
+    (repo / "memory" / "runs.jsonl").write_text("not json\n")
+    done = tool("notebook.py", repo, "check")
+    assert done.returncode == 1 and "The runs cannot be read" in done.stderr
+
+
 # -- tools/plan_map.py: the plan at a glance, the subpage of the research map -------------
 
 OVERVIEW_PLAN = """# Global plan

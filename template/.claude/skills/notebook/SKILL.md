@@ -1,6 +1,6 @@
 ---
 name: notebook
-description: Build the research map - the plan, the step records and the attempts as one clickable HTML page in which each node shows its question, its conclusion and the facts behind it - with its subpage, the plan at a glance (the end goal, its parts and every row as a mind map), and publish both as one private Artifact where that tool exists. Use after /plan-project and /reevaluate, when the user asks where the project stands, and before a report or slides are written from the records.
+description: Build the research map - the plan, the runs of each step, the step records and the attempts as one clickable HTML page in which each node shows its question, its conclusion and the facts behind it - with its subpage, the plan at a glance (the end goal, its parts and every row as a mind map), and publish both as one private Artifact where that tool exists. Use after /plan-project and /reevaluate, when the user asks where the project stands, and before a report or slides are written from the records.
 allowed-tools: Read, Bash
 ---
 
@@ -9,7 +9,11 @@ allowed-tools: Read, Bash
 The map is a view of the repository. Each row of `docs/plan/PLAN.md` is a node, colored by
 its status, and by the verdict of its step record once a person has accepted that record. A
 row that the plan marks closed while its record is still in work is shown in work, and the
-label under each row says what the plan and the record each state. Each entry of
+label under each row says what the plan and the record each state. Each run of
+`memory/runs.jsonl` hangs below the step that it serves, colored by its state (6.12), and a
+box at the top states what is happening now: what is running, in work, planned and waiting
+for the user. The page shows the state at the last build, so build it again when a run
+starts or ends. Each entry of
 `memory/attempts.jsonl` hangs below the step that it belongs to, and the end goal closes the
 map. Clicking a node shows what was expected, the conclusion, the facts and the
 files and commits that hold the evidence. The page holds nothing that the files do not, so a
