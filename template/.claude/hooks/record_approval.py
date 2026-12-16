@@ -5,10 +5,11 @@ The approval of the plan is the decision of a person, and the agent must not wri
 answer to a question prompt comes from the user and reaches this hook without passing through
 the agent, so the hook can record it.
 
-Only one question counts, and it names the project, because a session in an outer folder may
-hold several. Before the question is shown, the hook refuses one that offers the approval in
-other words, that lets several answers be chosen, or that brings its own answer. It also keeps
-a hash of the plan, so that a plan that changed while the question was open is not approved.
+Only one question counts. It names the project, because a session in an outer folder may hold
+several, and it is the only question of its prompt. A question that offers the approval in
+another way is refused before it is shown, so that no answer is lost. The hook keeps the id of
+the prompt and a hash of the plan and its resources. An answer to another prompt, an answer
+with a condition, and a plan that changed while the question was open are not recorded.
 
 A typed message does not count, because the UserPromptSubmit event also fires for the messages
 of subagents and of other sessions.
@@ -16,8 +17,10 @@ of subagents and of other sessions.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +28,100 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _common import BadEvent, context, emit, git, project_dir, read_event, state_of
 
 PLAN = "docs/plan/PLAN.md"
+ASKED_ABOUT = [PLAN, "docs/plan/README.md", "memory/runs.jsonl"]  # the plan and its resources
 MARKER = Path(".claude") / ".approval_question"
+PROJECTS = Path(".claude") / "research-projects.json"
 APPROVE = "Approve the plan"
 START, END = "Do you approve the plan of ", " and the resources that it uses?"
+COMMAND = '`python3 tools/step_record.py approve plan --by "<name>"`'
 
 
-def refuse(reason: str) -> None:
+def plain(text: object) -> str:
+    """Return *text* with one encoding for each accented letter."""
+    return unicodedata.normalize("NFC", str(text))
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    """Return the object that *path* holds, or an empty one when it holds none."""
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def offers_approval(question: dict[str, Any]) -> bool:
+    """Return whether the user could take the question for the approval of the plan."""
+    text = plain(question.get("question"))
+    labels = [plain(option.get("label")).lower() for option in question.get("options") or []]
+    approving = any(label.startswith("approve") for label in labels)
+    return text.startswith(START) or (approving and "plan" in " ".join([text, *labels]).lower())
+
+
+def in_other_checkout(root: Path, folder: Path) -> bool:
+    """Return whether *folder* is in another worktree of the repository at *root*."""
+
+    def shared(place: Path) -> Path | None:
+        found = git(place, "rev-parse", "--git-common-dir") if place.is_dir() else None
+        return (place / found.strip()).resolve() if found else None
+
+    top = git(folder, "rev-parse", "--show-toplevel") if folder.is_dir() else None
+    if not top or Path(top.strip()).resolve() == root:
+        return False
+    return shared(folder) is not None and shared(folder) == shared(root)
+
+
+def refusal(root: Path, event: dict[str, Any]) -> str | None:
+    """Return why the prompt is refused, ``""`` when it asks for this approval, or ``None``."""
+    tool_input = event.get("tool_input") or {}
+    questions = tool_input.get("questions") or []
+    answers = tool_input.get("answers") or {}
+    if not any(offers_approval(q) for q in questions) and not any(
+        plain(key).startswith(START) for key in answers
+    ):
+        return None
+    listed = [
+        Path(name).name
+        for parent in root.parents
+        for name in read_json(parent / PROJECTS).get("projects", {})
+    ]
+    name = plain(root.name)
+    names = [plain(other) for other in listed] or [name]
+    first = questions[0] if questions else {}
+    text = plain(first.get("question"))
+    if text in [f"{START}{other}{END}" for other in names if other != name]:
+        return None  # the hook of that project answers
+    labels = [option.get("label") for option in first.get("options") or []]
+    exact = text == f"{START}{name}{END}" and APPROVE in labels and not first.get("multiSelect")
+    if not exact or len(questions) != 1 or answers:
+        return (
+            "The answer to this question would not be recorded as the approval of the plan. The "
+            f"question that counts is `{START}{name}{END}`, with the option `{APPROVE}`, one "
+            "choice, no other question in the prompt, and no answer filled in."
+        )
+    if names.count(name) > 1:
+        return (
+            f"Two projects here have a folder named {name}, so the question does not say which "
+            f"plan it means. The user runs {COMMAND} in the project instead."
+        )
+    if in_other_checkout(root, Path(str(event.get("cwd") or root))):
+        return (
+            "This session works in another checkout of the project than the one where it was "
+            f"opened, so the answer could approve the wrong plan. The user runs {COMMAND} in the "
+            "checkout that holds the plan."
+        )
+    return ""
+
+
+def check_question(root: Path, event: dict[str, Any]) -> None:
+    """Refuse an unclear question about the approval, and remember the prompt of a clear one."""
+    reason = refusal(root, event)
+    if reason is None:
+        return
+    if not reason:
+        asked = {"prompt": event.get("tool_use_id"), "state": state_of(root, ASKED_ABOUT)}
+        (root / MARKER).write_text(json.dumps(asked), encoding="utf-8")
+        return
     emit(
         {
             "hookSpecificOutput": {
@@ -42,59 +133,59 @@ def refuse(reason: str) -> None:
     )
 
 
-def check_question(root: Path, tool_input: dict[str, Any]) -> None:
-    """Refuse an unclear question about the approval, and remember the plan of a clear one."""
-    for question in tool_input.get("questions") or []:
-        labels = [option.get("label") for option in question.get("options") or []]
-        text = str(question.get("question"))
-        if APPROVE not in labels and not text.startswith(START):
-            continue
-        clear = text.startswith(START) and text.endswith(END) and APPROVE in labels
-        if not clear or question.get("multiSelect") or tool_input.get("answers"):
-            refuse(
-                "The answer to this question would not be recorded as the approval of the plan. "
-                f"The question that counts is `{START}{root.name}{END}`, with the option "
-                f"`{APPROVE}`, one choice, and no answer filled in."
-            )
-            return
-        if text == f"{START}{root.name}{END}":
-            (root / MARKER).write_text(state_of(root, [PLAN]), encoding="utf-8")
+def has_condition(response: dict[str, Any]) -> bool:
+    """Return whether the prompt returned anything beside the chosen option."""
+    notes = response.get("annotations") or {}
+    said = [n.get("notes") or n.get("unanswered") for n in notes.values() if isinstance(n, dict)]
+    return bool(response.get("response") or response.get("afkTimeoutMs") is not None or any(said))
 
 
-def record(root: Path, answers: dict[str, Any]) -> None:
+def approve(root: Path) -> str:
+    """Run the approval command, and return what the agent is told."""
+    name = (git(root, "config", "user.name") or "").strip()
+    if not name:
+        return "The approval was not recorded, because git has no user.name here."
+    tool = str(root / "tools" / "step_record.py")
+    done = subprocess.run(
+        [sys.executable, tool, "approve", "plan", "--by", name],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    if done.returncode != 0:
+        return f"The approval was not recorded. {(done.stdout or done.stderr).strip()}"
+    return f"The user approved the plan, and this hook recorded it in {PLAN} as {name}."
+
+
+def record(root: Path, event: dict[str, Any]) -> None:
     """Approve the plan when the user chose to, and tell the agent what was recorded."""
-    marker = root / MARKER
-    asked = marker.read_text(encoding="utf-8") if marker.is_file() else ""
-    answer = answers.get(f"{START}{root.name}{END}")
-    if answer is None:
-        return  # another question, or the plan of another project
-    marker.unlink(missing_ok=True)
+    response = event.get("tool_response")
+    answers = response.get("answers") if isinstance(response, dict) else None
+    if not isinstance(response, dict) or not isinstance(answers, dict):
+        return
+    chosen = {plain(text): answer for text, answer in answers.items()}
+    answer = chosen.get(f"{START}{plain(root.name)}{END}")
     if answer != APPROVE:
         return
-    name = (git(root, "config", "user.name") or "").strip()
-    if asked != state_of(root, [PLAN]):
-        outcome = f"{PLAN} changed while the question was open, so the user has to see it again."
-    elif not name:
-        outcome = "git has no user.name here, so the approval has no name to be recorded under."
-    else:
-        tool = str(root / "tools" / "step_record.py")
-        done = subprocess.run(
-            [sys.executable, tool, "approve", "plan", "--by", name],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
+    asked = read_json(root / MARKER)
+    (root / MARKER).unlink(missing_ok=True)
+    if not asked.get("prompt") or asked["prompt"] != event.get("tool_use_id"):
+        told = "The approval was not recorded, because the answer is not to the last prompt."
+    elif has_condition(response):
+        told = (
+            "The approval was not recorded, because the answer came with a note, or the prompt "
+            "closed before the user sent it. The user decides again once that is settled."
         )
-        if done.returncode == 0:
-            context(
-                "PostToolUse",
-                f"The user approved the plan, and this hook recorded it in {PLAN} under the "
-                f"name {name}.",
-            )
-            return
-        outcome = (done.stdout or done.stderr).strip()
-    context("PostToolUse", f"The approval was not recorded. {outcome}")
+    elif asked.get("state") != state_of(root, ASKED_ABOUT):
+        told = (
+            "The approval was not recorded, because the plan or its resources changed while the "
+            "question was open. The user has to see them again."
+        )
+    else:
+        told = approve(root)
+    context("PostToolUse", told)
 
 
 def main() -> None:
@@ -104,12 +195,9 @@ def main() -> None:
         return  # nothing is recorded, so the plan stays unapproved
     root = project_dir(event)
     if event.get("hook_event_name") == "PreToolUse":
-        check_question(root, event.get("tool_input") or {})
-        return
-    response = event.get("tool_response")
-    answers = response.get("answers") if isinstance(response, dict) else None
-    if isinstance(answers, dict):
-        record(root, answers)
+        check_question(root, event)
+    else:
+        record(root, event)
 
 
 if __name__ == "__main__":

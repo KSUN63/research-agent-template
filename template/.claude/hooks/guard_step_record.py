@@ -42,7 +42,7 @@ GUARDED = Path("docs") / "plan" / "steps"
 PLAN = Path("docs") / "plan" / "PLAN.md"
 PLAN_APPROVED = re.compile(r"^Status:[ \t]*approved\b", re.MULTILINE)
 PERSON_COMMAND = re.compile(r"step_record\.py\b[^\n;&|]*\s(approve|accept)(\s|$)")
-APPROVAL_HOOK = Path("record_approval.py")
+RUNS_APPROVAL_HOOK = re.compile(r"(\b(python[\d.]*|sh|bash|zsh)\b[^\n;&|]*|\./\S*)record_approva")
 GIT_ALLOWED = READ_ONLY_GIT | {"add", "commit"}
 
 
@@ -71,7 +71,7 @@ def shell_reason(command: str) -> str | None:
             "person runs them. The record is ready when the user has read it; give the user "
             "the command and end the turn."
         )
-    if shell_may_write(command, APPROVAL_HOOK, GIT_ALLOWED):
+    if RUNS_APPROVAL_HOOK.search(command):
         return (
             "`record_approval.py` records the user's answer to the question prompt, and Claude "
             "Code starts it. An agent does not run it."

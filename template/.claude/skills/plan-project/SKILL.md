@@ -226,7 +226,9 @@ The agent never sets them. When the hook confirms it, tell the user in one line 
 approved and under which name. When the user chooses `Change something`, ask what, revise the
 plan, show it and ask again.
 
-When the session has no question prompt, or the hook says that it recorded nothing, say why and
+When the hook says that the answer came with a note, or that the plan changed, settle that with
+the user and ask again. When the session has no question prompt, when the hook refuses the
+exact question, or when it confirms nothing after `Approve the plan`, say why and
 give the user this command in a block of its own, with their name filled in. Then end the turn:
 
 ```bash

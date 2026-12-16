@@ -42,6 +42,7 @@ def prompt(outer: Path, text: str, chosen: str) -> str:
     labels = ("Approve the plan", "Change something", "Not yet")
     questions = [{"question": text, "options": [{"label": x} for x in labels]}]
     common = {"tool_name": "AskUserQuestion", "tool_input": {"questions": questions}}
+    common["tool_use_id"] = "p1"
     before = send(outer, {"hook_event_name": "PreToolUse", **common})
     if '"deny"' in before:
         return "question refused"

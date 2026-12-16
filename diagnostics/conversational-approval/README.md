@@ -13,8 +13,10 @@ itself. The agent asks the question and writes nothing.
 | --- | --- |
 | Only the question prompt counts, and a typed message does not | The documentation of Claude Code says that the event for a typed message also fires for the messages of subagents and other sessions (read on 2026-12-15) |
 | The question has fixed words and names the project's folder | An outer folder can hold several projects, and the hooks of all of them receive each answer |
-| A question that offers the approval in other words is refused before it is shown | The user would answer it, and nothing would be recorded |
-| The plan must be the same before and after the question | A subagent may edit the plan while the question is open |
+| A question that offers the approval in another way is refused before it is shown | The user would answer it, and nothing would be recorded |
+| An answer with a note, or from a prompt that timed out, is not recorded | The user may have set a condition, or may not have decided |
+| A session that works in another worktree is sent to the command | The hook sees the folder where the session was opened, and that folder may hold an older plan |
+| The plan, the budget and the runs must be the same before and after the question, and the answer must belong to that prompt | A subagent or a second session may change them while the question is open |
 
 ## What was tried
 
@@ -30,13 +32,22 @@ the events of a question prompt to the hooks of the outer folder (2026-12-15).
 The shape of the answer in the events was compared with the question prompts that earlier sessions
 of this repository recorded.
 
+## An independent review
+
+An agent that did not write the hook tried to have a plan approved without the user's choice
+(2026-12-15). It found five defects and two small ones in the first version. The answer could
+approve the plan of another worktree, or count in spite of a note. A question with a wrong folder
+name lost the answer without a message. The answer was not tied to one prompt, and an answer that
+the agent filled in under another question was not refused. Each of them now has a test in
+`template/tests/test_hooks.py`.
+
 ## Limits
 
 - Not run: a real question prompt with the hook.
 - The approval is recorded under `user.name` of git. Nobody checks that this is the person who
   answered.
 - Two projects in one outer folder whose own folders have the same name, such as `a/study` and
-  `b/study`, would share the question.
+  `b/study`, are approved with the command.
 - A step record that needs its own approval, and the acceptance of a result, still use a command.
 - The guard denies a command that runs the hook. An agent that edits the hooks themselves is not
   stopped, which was so for the other guards before.
