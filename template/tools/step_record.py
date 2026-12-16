@@ -636,10 +636,11 @@ def cmd_approve_plan(root: Path, by: str) -> int:
     if reason:
         print(f"FAIL {PLAN_FILE} was not approved: {reason}.")
         return 1
-    for name, value in lines.items():
-        new = f"{name}: {value}"
-        head = re.sub(rf"^{name}:.*$", lambda _, new=new: new, head, flags=re.MULTILINE)
-    path.write_text(head + body, encoding="utf-8")
+    changed = []
+    for line in head.split("\n"):
+        name = line.split(":", 1)[0]
+        changed.append(f"{name}: {lines[name]}" if name in lines else line)
+    path.write_text("\n".join(changed) + body, encoding="utf-8")
     print(f"{PLAN_FILE} is approved. The steps that it registers may start, one at a time.")
     return 0
 
