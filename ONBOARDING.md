@@ -141,11 +141,8 @@ python3 tools/notebook.py build                # the research map, docs/notebook
    that is a command. An independent critic, the `plan-critic` agent, reviews the steps before you see
    them: their size, their order, their registrations, and for an adopted folder whether
    every old roadmap item has a home. You read its comments with the plan and the
-   estimated cost beside your budget, settle the open decisions and approve the plan:
-
-   ```bash
-   python3 tools/step_record.py approve plan --by "<your name>"
-   ```
+   estimated cost beside your budget, settle the open decisions, and approve the plan by
+   choosing "Approve the plan" when the agent asks.
 
 4. **Run `/work` once per step, each in a new session.** A plan row that states its
    registration (the expectation of the step) is locked when you approve the plan, and its

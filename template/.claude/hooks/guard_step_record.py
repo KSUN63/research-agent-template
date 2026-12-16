@@ -13,7 +13,8 @@ does not depend on the model resisting it. It denies three things:
 - an edit that writes ``Status: approved`` into ``docs/plan/PLAN.md``, because that line is
   what locks every registration taken from the plan, and the user sets it;
 - a shell command that runs ``step_record.py approve`` or ``accept``, or that may write
-  under ``docs/plan/steps/`` where the guard cannot see the result.
+  under ``docs/plan/steps/`` where the guard cannot see the result;
+- a shell command that runs ``record_approval.py``, which records the user's own answer.
 
 This guard fails closed, as ``guard_frozen.py`` does. A shell command can still write a
 file in ways that no pattern sees. ``tools/step_record.py check`` compares the records with
@@ -41,6 +42,7 @@ GUARDED = Path("docs") / "plan" / "steps"
 PLAN = Path("docs") / "plan" / "PLAN.md"
 PLAN_APPROVED = re.compile(r"^Status:[ \t]*approved\b", re.MULTILINE)
 PERSON_COMMAND = re.compile(r"step_record\.py\b[^\n;&|]*\s(approve|accept)(\s|$)")
+APPROVAL_HOOK = Path("record_approval.py")
 GIT_ALLOWED = READ_ONLY_GIT | {"add", "commit"}
 
 
@@ -68,6 +70,11 @@ def shell_reason(command: str) -> str | None:
             "`step_record.py approve` and `accept` record the decision of a person, so a "
             "person runs them. The record is ready when the user has read it; give the user "
             "the command and end the turn."
+        )
+    if shell_may_write(command, APPROVAL_HOOK, GIT_ALLOWED):
+        return (
+            "`record_approval.py` records the user's answer to the question prompt, and Claude "
+            "Code starts it. An agent does not run it."
         )
     if GUARDED.as_posix() in command and shell_may_write(command, GUARDED, GIT_ALLOWED):
         return (

@@ -698,7 +698,8 @@ class MindMapPage:
         elif not plan.approved:
             items.insert(
                 0,
-                "<li>Approve the plan: run <code>python3 tools/step_record.py approve plan --by "
+                "<li>Approve the plan: choose it when the agent asks you in the session, or run "
+                "<code>python3 tools/step_record.py approve plan --by "
                 '"&lt;your name&gt;"</code>. A comment here does not approve it.</li>',
             )
         if not items:

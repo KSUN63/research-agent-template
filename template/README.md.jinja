@@ -73,8 +73,10 @@ The agent first draws your path to the end goal on the map, with one plain sente
 step, and revises it with you until you confirm it. Only then does it work out the steps in
 `docs/plan/PLAN.md`: the done-condition, the tests and the resources of each one. The
 `plan-critic` agent, which did not write the plan, reviews it before you see it. The agent
-then shows you the estimated cost beside your budget and asks for your approval. When you
-agree, run this command; until then the agent cannot edit `src/`:
+then shows you the estimated cost beside your budget and asks for your approval. Choose
+"Approve the plan" when you agree. Your answer is recorded under the name in your git settings,
+and the agent cannot record it for you. Until then it cannot edit `src/`. Without the question
+prompt, you can approve with a command:
 
 ```bash
 python3 tools/step_record.py approve plan --by "<your name>"
