@@ -271,6 +271,12 @@ reader understood the hypotheses, how a job was split, and how a data set was cl
   expected outcome are folded below it. The approval still covers the whole of
   `docs/plan/PLAN.md`, the registrations included.
 
+The map keeps up by itself once it exists. `update_map.py` builds both pages after each change
+of the plan, a step record, an attempt or a run. When the project has a published map and the
+pages changed, it asks the agent at the end of the turn to publish them, once for each version.
+That the agent then publishes is **not enforced**. Outside Claude Code, build the pages with the
+two commands above.
+
 That a how-to is written when one would help is **not enforced**. It depends on the agent.
 That the map agrees with the records holds because the map is built from them. The two
 pages and `tools/report.py` read the Steps table and pair each step record with its row
@@ -301,8 +307,8 @@ is one run. A quick check of the code, an edit or a search is not a run.
 - **Build the map and commit before the run begins**, with the subject `memory: start R1`.
   A result from a repository with uncommitted changes is not reportable (6.7), and the commit
   shows what was planned before anything ran.
-- **Build the map again when a run ends** (`python3 tools/notebook.py build`), and publish it
-  when the project has a published map (`/notebook`).
+- **Publish the map when a run starts and when it ends**, when the project has a published map
+  (`/notebook`). The user follows a long run there.
 - **A run that failed or was stopped is recorded like any other.** A retry is a new run.
 - The record does not give permission. The budget of the step and the limits in
   `.local/environment.json` decide what may run (5.10, 6.6).
