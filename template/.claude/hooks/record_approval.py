@@ -18,6 +18,8 @@ of subagents and of other sessions.
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 import sys
 import unicodedata
@@ -50,76 +52,85 @@ def read_json(path: Path) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def offers_approval(question: dict[str, Any]) -> bool:
+def offers_approval(question: dict[str, Any], draft: bool) -> bool:
     """Return whether the user could take the question for the approval of the plan."""
     text = plain(question.get("question"))
-    labels = [plain(option.get("label")).lower() for option in question.get("options") or []]
-    approving = any(label.startswith("approve") for label in labels)
-    return text.startswith(START) or (approving and "plan" in " ".join([text, *labels]).lower())
+    labels = [plain(option.get("label")) for option in question.get("options") or []]
+    words = " ".join([text, *labels]).lower()
+    in_other_words = re.search(r"\bapprov", words) and re.search(r"\bplan\b", words)
+    return text.startswith(START) or APPROVE in labels or bool(draft and in_other_words)
 
 
-def in_other_checkout(root: Path, folder: Path) -> bool:
-    """Return whether *folder* is in another worktree of the repository at *root*."""
+def checkout(root: Path, event: dict[str, Any]) -> Path:
+    """Return the checkout in which the session works.
+
+    In a worktree session, ``CLAUDE_PROJECT_DIR`` may name the main checkout, while ``cwd`` is
+    in the worktree that holds the plan of the session.
+    """
+    folder = Path(str(event.get("cwd") or root))
 
     def shared(place: Path) -> Path | None:
-        found = git(place, "rev-parse", "--git-common-dir") if place.is_dir() else None
+        found = git(place, "rev-parse", "--git-common-dir")
         return (place / found.strip()).resolve() if found else None
 
     top = git(folder, "rev-parse", "--show-toplevel") if folder.is_dir() else None
-    if not top or Path(top.strip()).resolve() == root:
-        return False
-    return shared(folder) is not None and shared(folder) == shared(root)
+    if not top or os.path.samefile(top.strip(), root):
+        return root
+    same = shared(folder) is not None and shared(folder) == shared(root)
+    return Path(top.strip()).resolve() if same else root
 
 
-def refusal(root: Path, event: dict[str, Any]) -> str | None:
+def refusal(root: Path, plan_root: Path, tool_input: dict[str, Any]) -> str | None:
     """Return why the prompt is refused, ``""`` when it asks for this approval, or ``None``."""
-    tool_input = event.get("tool_input") or {}
     questions = tool_input.get("questions") or []
     answers = tool_input.get("answers") or {}
-    if not any(offers_approval(q) for q in questions) and not any(
+    plan = plan_root / PLAN
+    text = plan.read_text(encoding="utf-8", errors="replace") if plan.is_file() else ""
+    draft = re.search(r"^Status:[ \t]*draft\b", text.split("\n## ", 1)[0], re.MULTILINE)
+    if not any(offers_approval(q, bool(draft)) for q in questions) and not any(
         plain(key).startswith(START) for key in answers
     ):
         return None
-    listed = [
-        Path(name).name
+    projects = {
+        (parent / name).resolve()
         for parent in root.parents
         for name in read_json(parent / PROJECTS).get("projects", {})
-    ]
+    }
     name = plain(root.name)
-    names = [plain(other) for other in listed] or [name]
+    others = [plain(project.name) for project in projects if project != root]
     first = questions[0] if questions else {}
-    text = plain(first.get("question"))
-    if text in [f"{START}{other}{END}" for other in names if other != name]:
+    asked = plain(first.get("question"))
+    if asked in [f"{START}{other}{END}" for other in others if other != name]:
         return None  # the hook of that project answers
     labels = [option.get("label") for option in first.get("options") or []]
-    exact = text == f"{START}{name}{END}" and APPROVE in labels and not first.get("multiSelect")
+    exact = asked == f"{START}{name}{END}" and APPROVE in labels and not first.get("multiSelect")
     if not exact or len(questions) != 1 or answers:
         return (
             "The answer to this question would not be recorded as the approval of the plan. The "
             f"question that counts is `{START}{name}{END}`, with the option `{APPROVE}`, one "
-            "choice, no other question in the prompt, and no answer filled in."
+            "choice, no other question in the prompt, and no answer filled in. A question about "
+            "something else passes when it does not speak of approving a plan."
         )
-    if names.count(name) > 1:
+    if name in others:
         return (
             f"Two projects here have a folder named {name}, so the question does not say which "
             f"plan it means. The user runs {COMMAND} in the project instead."
-        )
-    if in_other_checkout(root, Path(str(event.get("cwd") or root))):
-        return (
-            "This session works in another checkout of the project than the one where it was "
-            f"opened, so the answer could approve the wrong plan. The user runs {COMMAND} in the "
-            "checkout that holds the plan."
         )
     return ""
 
 
 def check_question(root: Path, event: dict[str, Any]) -> None:
     """Refuse an unclear question about the approval, and remember the prompt of a clear one."""
-    reason = refusal(root, event)
+    plan_root = checkout(root, event)
+    reason = refusal(root, plan_root, event.get("tool_input") or {})
     if reason is None:
         return
     if not reason:
-        asked = {"prompt": event.get("tool_use_id"), "state": state_of(root, ASKED_ABOUT)}
+        asked = {
+            "prompt": event.get("tool_use_id"),
+            "checkout": str(plan_root),
+            "state": state_of(plan_root, ASKED_ABOUT),
+        }
         (root / MARKER).write_text(json.dumps(asked), encoding="utf-8")
         return
     emit(
@@ -156,7 +167,7 @@ def approve(root: Path) -> str:
     )
     if done.returncode != 0:
         return f"The approval was not recorded. {(done.stdout or done.stderr).strip()}"
-    return f"The user approved the plan, and this hook recorded it in {PLAN} as {name}."
+    return f"The user approved the plan, and this hook recorded it in {root / PLAN} as {name}."
 
 
 def record(root: Path, event: dict[str, Any]) -> None:
@@ -170,6 +181,7 @@ def record(root: Path, event: dict[str, Any]) -> None:
     if answer != APPROVE:
         return
     asked = read_json(root / MARKER)
+    plan_root = Path(str(asked.get("checkout") or root))
     (root / MARKER).unlink(missing_ok=True)
     if not asked.get("prompt") or asked["prompt"] != event.get("tool_use_id"):
         told = "The approval was not recorded, because the answer is not to the last prompt."
@@ -178,13 +190,13 @@ def record(root: Path, event: dict[str, Any]) -> None:
             "The approval was not recorded, because the answer came with a note, or the prompt "
             "closed before the user sent it. The user decides again once that is settled."
         )
-    elif asked.get("state") != state_of(root, ASKED_ABOUT):
+    elif asked.get("state") != state_of(plan_root, ASKED_ABOUT):
         told = (
             "The approval was not recorded, because the plan or its resources changed while the "
             "question was open. The user has to see them again."
         )
     else:
-        told = approve(root)
+        told = approve(plan_root)
     context("PostToolUse", told)
 
 

@@ -839,17 +839,32 @@ def test_the_approval_is_not_recorded_for_a_plan_that_changed(planned: Path) -> 
     assert not approved(planned)
 
 
-@pytest.mark.adversarial
-def test_a_session_in_another_checkout_is_sent_to_the_command(planned: Path) -> None:
+def test_a_worktree_session_approves_the_plan_of_its_worktree(planned: Path) -> None:
     user = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
     subprocess.run(["git", "add", "."], cwd=planned, check=True)
     subprocess.run(["git", *user, "commit", "-qm", "x"], cwd=planned, check=True)
     other = planned / ".claude" / "worktrees" / "plan-x"
     subprocess.run(["git", "worktree", "add", "-q", str(other)], cwd=planned, check=True)
     text = question(planned.name)
-    assert "another checkout" in json.dumps(ask(planned, text, cwd=str(other / "docs")))
-    assert ask(planned, text, cwd=str(planned / "docs")) == {}
-    assert ask(planned, text, cwd=str(planned.parent)) == {}
+    assert ask(planned, text, cwd=str(other / "docs")) == {}
+    assert "plan-x/docs/plan/PLAN.md" in answer(planned, text, "Approve the plan")
+    assert approved(other) and not approved(planned)
+    for cwd in (planned / "docs", planned.parent, planned / "no such folder"):
+        assert ask(planned, text, cwd=str(cwd)) == {}
+    assert "The user approved" in answer(planned, text, "Approve the plan")
+    assert approved(planned)
+
+
+def test_other_questions_are_not_held_to_the_fixed_words(planned: Path) -> None:
+    yes_no = [{"label": "Approve"}, {"label": "Ask for an explanation"}]
+    for text in ("Start the planar relaxation?", "Download the plant data?", "Run the long job?"):
+        assert ask(planned, text, options=yes_no) == {}, text
+    plain = [{"label": "Yes"}, {"label": "No"}]
+    for text in ("Do you approve the plan?", "Is the plan ready to approve?"):
+        assert ask(planned, text, options=plain) != {}, text
+    plan = planned / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace("Status: draft", "Status: approved"))
+    assert ask(planned, "Do you approve adding this idea to the plan?", options=plain) == {}
 
 
 @pytest.mark.adversarial
@@ -873,8 +888,20 @@ def test_an_agent_cannot_run_the_approval_hook(planned: Path) -> None:
         f"echo '{{}}' | python3 {hook}",
         f"cd .claude/hooks && ./{Path(hook).name}",
         "python3 -c 'import record_approval'",
+        f"uv run --no-project {hook} < e.json",
+        "python3 - <<'E'\nimport record_approval\nE",
+        "echo x > .claude/.approval_question",
     ):
         out = json.loads(record_guard(planned, bash(command)))
         assert out["hookSpecificOutput"]["permissionDecision"] == "deny", command
-    for command in (f"cat {hook}", f"git add {hook}", f"ruff check {hook}", f"sed -n 1,9p {hook}"):
+    for command in (
+        f"cat {hook}",
+        f"git add {hook}",
+        f"cat ./{hook}",
+        f"ruff check {hook}",
+        f"sed -n 1,9p {hook}",
+    ):
         assert record_guard(planned, bash(command)) == "", command
+    marker = {"file_path": ".claude/.approval_question", "content": "{}"}
+    out = json.loads(record_guard(planned, {"tool_name": "Write", "tool_input": marker}))
+    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"

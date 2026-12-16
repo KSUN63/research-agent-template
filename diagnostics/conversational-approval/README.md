@@ -15,7 +15,7 @@ itself. The agent asks the question and writes nothing.
 | The question has fixed words and names the project's folder | An outer folder can hold several projects, and the hooks of all of them receive each answer |
 | A question that offers the approval in another way is refused before it is shown | The user would answer it, and nothing would be recorded |
 | An answer with a note, or from a prompt that timed out, is not recorded | The user may have set a condition, or may not have decided |
-| A session that works in another worktree is sent to the command | The hook sees the folder where the session was opened, and that folder may hold an older plan |
+| In a worktree session, the plan of that worktree is approved | Claude Code may point the hooks at the main checkout, whose plan may be older |
 | The plan, the budget and the runs must be the same before and after the question, and the answer must belong to that prompt | A subagent or a second session may change them while the question is open |
 
 ## What was tried
@@ -41,6 +41,11 @@ name lost the answer without a message. The answer was not tied to one prompt, a
 the agent filled in under another question was not refused. Each of them now has a test in
 `template/tests/test_hooks.py`.
 
+The same agent repeated its attempts on the second version. No approval got through without a
+deliberately dishonest agent. It found that a worktree session was always refused, and that
+questions with words such as "planar" were refused as well. It also found that `uv run` could
+start the hook. These are fixed and have tests too. The third version was not reviewed again.
+
 ## Limits
 
 - Not run: a real question prompt with the hook.
@@ -48,6 +53,7 @@ the agent filled in under another question was not refused. Each of them now has
   answered.
 - Two projects in one outer folder whose own folders have the same name, such as `a/study` and
   `b/study`, are approved with the command.
+- A session that was opened inside one project and asks about its neighbor loses the answer.
 - A step record that needs its own approval, and the acceptance of a result, still use a command.
 - The guard denies a command that runs the hook. An agent that edits the hooks themselves is not
   stopped, which was so for the other guards before.
