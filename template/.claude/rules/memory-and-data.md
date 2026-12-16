@@ -215,6 +215,7 @@ memory, and the SessionStart hook lists those that exist:
 | `docs/plan/queue.md` | Work that no current step needs |
 | `memory/PROJECT.md`, `memory/attempts.jsonl` | What the project established, and what was tried |
 | `memory/feedback.jsonl` | What the user said about how to work (6.9) |
+| `memory/runs.jsonl` | The runs of each step, with their state and cost (6.12) |
 | `docs/playbook/` | Procedures that worked and would help again (6.11) |
 | `.local/` | This machine only; untracked, and never cited by a tracked file |
 
@@ -267,3 +268,37 @@ That the map agrees with the records holds because the map is built from them. T
 pages and `tools/report.py` read the Steps table and pair each step record with its row
 through one module, `tools/plan_steps.py`, so the pages cannot show one row in two ways. The
 report refuses only on a defect that changes what it states (`sequencing.md` 5.11).
+
+## 6.12 — every run is registered before it starts
+
+A step can hide hours of computing behind one line of the plan. So each run is registered
+under its step, and the research map shows it there.
+
+A **run** is work that spends computing time, money or a shared machine: a simulation, a
+training run, a sweep, a benchmark, a data-processing job. A sweep or a batch with one purpose
+is one run. A quick check of the code, an edit or a search is not a run.
+
+| When | Command |
+| --- | --- |
+| The run is known, at the latest before it starts | `python3 tools/runs.py plan "<what it is for>" --step <row> --where "<place>" --cost "<estimate>"` |
+| It starts | `python3 tools/runs.py start R1` |
+| It ends, whatever the outcome | `python3 tools/runs.py finish R1 --outcome done --cost "<what it used>" --result "<one sentence>" --evidence <path>` |
+| It will not happen | `python3 tools/runs.py drop R1 --reason "<why>"` |
+
+- **The purpose is in plain words**, because the user reads it on the map. The place is a
+  description such as "this computer" or "the cluster". Accounts, partitions and host names
+  stay in `.local/` (6.8).
+- **A cost is a number or a range with a unit**, such as `20-30 minutes`, `4 GPU-hours` or
+  `12 USD`. A cost that nobody can estimate is `not-verified`, never a guess.
+- **Build the map and commit before the run begins**, with the subject `memory: start R1`.
+  A result from a repository with uncommitted changes is not reportable (6.7), and the commit
+  shows what was planned before anything ran.
+- **Build the map again when a run ends** (`python3 tools/notebook.py build`), and publish it
+  when the project has a published map (`/notebook`).
+- **A run that failed or was stopped is recorded like any other.** A retry is a new run.
+- The record does not give permission. The budget of the step and the limits in
+  `.local/environment.json` decide what may run (5.10, 6.6).
+
+`tools/runs.py check` enforces the format, the order of the events and, with `--base`, that
+the record is append-only, in pre-commit and in CI. That every run is registered is **not
+enforced**. It depends on the agent.

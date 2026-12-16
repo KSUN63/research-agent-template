@@ -70,6 +70,14 @@ jobs:
         if: github.event_name != 'pull_request'
         run: python3 tools/feedback.py check
 
+      - name: The record of runs is valid and append-only
+        if: github.event_name == 'pull_request'
+        run: python3 tools/runs.py check --base "origin/${{ github.base_ref }}"
+
+      - name: The record of runs is valid
+        if: github.event_name != 'pull_request'
+        run: python3 tools/runs.py check
+
       - name: Frozen value changes carry a decision-log entry
         if: github.event_name == 'pull_request'
         run: python3 tools/check_frozen.py --base "origin/${{ github.base_ref }}"

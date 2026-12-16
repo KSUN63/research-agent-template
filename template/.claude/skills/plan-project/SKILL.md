@@ -73,6 +73,11 @@ an open decision.
 - For each step that needs a scheduler, an accelerator or a data file, state which resource
   from `.local/environment.json` it uses, the expected cost, and whether the user or the
   agent submits the job.
+- Register each run that a step will need and that is known now:
+  `python3 tools/runs.py plan "<what it is for>" --step <row> --where "<place>" --cost
+  "<estimate>"` (6.12). The research map then shows the planned computing under each step
+  when the user reads the plan. When a revision of the plan removes or renumbers a step, drop
+  its planned runs and register the ones that remain under the new number.
 - Everything that only the user can decide goes under **Open decisions**, with what it
   blocks.
 - Write only the steps that the end goal needs. A step that would be useful but that no part

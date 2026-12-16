@@ -21,9 +21,13 @@ sqlite3 .memory/index.db "select outcome, count(*) from attempts group by outcom
 permanent preferences that the user gave three times (Rule 6.9).
 `python3 tools/feedback.py summary` prints both.
 
-- Both files are append-only. A correction of an attempt is a new entry whose `supersedes` field holds the id
+`runs.jsonl` records every run before it starts, how it ended and what it cost (Rule 6.12).
+`python3 tools/runs.py list` prints the runs, and the research map draws each one under its
+step.
+
+- The three files are append-only. A correction of an attempt is a new entry whose `supersedes` field holds the id
   of the earlier entry.
-- `.gitattributes` sets `merge=union` for both files, so entries from two branches merge
+- `.gitattributes` sets `merge=union` for the three files, so entries from two branches merge
   without a conflict.
 - `.memory/index.db` is an untracked SQLite index. `search` rebuilds it when the file
   changes.

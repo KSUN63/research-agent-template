@@ -1,2 +1,3 @@
 memory/attempts.jsonl merge=union
 memory/feedback.jsonl merge=union
+memory/runs.jsonl merge=union

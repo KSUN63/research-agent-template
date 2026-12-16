@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""The research map: the plan, the step records and the attempts as one clickable page.
+"""The research map: the plan, its runs, records and attempts as one clickable page.
 
 Each row of ``docs/plan/PLAN.md`` is a node, coloured by its status and, once a person has
 accepted its step record, by the verdict of that record. The rows and the records are read
 by ``tools/plan_steps.py``, as the plan page reads them, so the two pages show every row
 alike. A row or a record that the map cannot show gets no node, and the page names it at the
-top in plain words. Each entry of ``memory/attempts.jsonl`` hangs below the step that it belongs
-to, and the end goal closes the map. Clicking a node shows its question, its conclusion and
+top in plain words. Each run of ``memory/runs.jsonl`` (``tools/runs.py``) and each entry of
+``memory/attempts.jsonl`` hangs below the step that it belongs to, and the end goal closes the
+map. A box above the map states what is happening now: the runs that are running or planned,
+the steps in work, and the results that wait for the user. Clicking a node shows its question, its conclusion and
 the facts behind it, with a link to every cited file that exists and a mark on every cited
 file that does not. The page is generated from the repository and holds nothing that the
 files do not, so the same files can later become slides or a report.
@@ -37,6 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_steps import PLAN, StepRow, StepsTable
+from runs import LOG_PATH, UNKNOWN, Run, RunLog, RunsError
 from step_record import StepRecord, StepRecords
 
 ATTEMPTS = Path("memory/attempts.jsonl")
@@ -47,9 +50,12 @@ PATH_TOKEN = re.compile(
     r"yaml|yml|toml|html|png|svg|pdf|ipynb))(?![\w/-])"
 )
 COMMIT_TOKEN = re.compile(r"\b[0-9a-f]{7,40}\b")
-PLACEHOLDER = re.compile(r"@@(PLANLINK|GOAL|SUMMARY|PROBLEMS|SVG|DATA)@@")
+PLACEHOLDER = re.compile(r"@@(PLANLINK|GOAL|SUMMARY|NOW|PROBLEMS|SVG|DATA)@@")
 VERDICTS = ("confirmed", "contradicted", "undecided")
 COLUMN, ROW, BOX_W, BOX_H, PILL_H, PAD = 236, 18, 204, 64, 24, 24
+SMALL = ("run", "attempt")
+HEIGHTS = {"run": 38, "attempt": PILL_H}
+MAX_LISTED = 4
 MAX_FACTS = 10
 MAX_TEXT = 900
 
@@ -76,6 +82,11 @@ class Node:
     after: list[str] = field(default_factory=list)
     x: int = 0
     y: int = 0
+
+    @property
+    def height(self) -> int:
+        """Return the height of the node on the map, in pixels."""
+        return HEIGHTS.get(self.kind, BOX_H)
 
     def panel(self) -> dict[str, Any]:
         """Return what the page needs to show this node."""
@@ -105,6 +116,11 @@ def _count(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
+def _when(recorded_at: str) -> str:
+    """Return the time of an entry without seconds, or ``""`` when there is none."""
+    return f"{recorded_at[:16].replace('T', ' ')} UTC" if recorded_at else ""
+
+
 def _paragraph(text: str) -> str:
     text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).strip()
     return _clip(text.split("\n\n", 1)[0]) if text else ""
@@ -126,6 +142,9 @@ class ResearchMap:
         self.planned = 0
         self.goal = self._goal()
         self.steps = self._steps()
+        self.effort = ""
+        self.as_of = ""
+        self.runs = self._runs()
         self.attempts = self._attempts()
         self._layout()
 
@@ -180,6 +199,50 @@ class ResearchMap:
         node.conclusion = _paragraph(analysis)
         node.facts = _lines(record.section("Result"))
         node.evidence = self._evidence(record.section("Result") + record.section("Analysis"))
+
+    def _runs(self) -> list[Node]:
+        """Return a node for each run, below the step that it serves.
+
+        A record that breaks its format gives no nodes, and a run whose step the map does not
+        show hangs below the end goal. The page names both at the top.
+        """
+        try:
+            log = RunLog(self.root)
+            runs = log.runs()
+        except (OSError, RunsError) as exc:
+            self.problems.append(f"The runs cannot be read. {exc}")
+            return []
+        if runs:
+            self.effort, self.as_of = log.effort(), log.last_entry()
+        return [self._run(run) for run in runs]
+
+    def _run(self, run: Run) -> Node:
+        node = Node(f"run-{run.id}", "run", f"{run.id}. {run.purpose}", run.state)
+        node.label = f"run · {run.state}"
+        node.question = run.purpose
+        node.conclusion = run.result
+        node.facts = [
+            f"{name}: {value}"
+            for name, value in (
+                ("Where", run.where),
+                ("Estimated cost", run.estimate),
+                ("Actual cost", run.cost),
+                ("Started", _when(run.started)),
+                ("Started by", run.by),
+                ("Ended", _when(run.ended)),
+            )
+            if value
+        ]
+        node.source = str(LOG_PATH)
+        node.evidence = self._evidence(run.evidence) if run.evidence != UNKNOWN else []
+        node.after = [f"step-{run.step}"]
+        if run.step not in self.steps:
+            node.after = ["goal"]
+            self.problems.append(
+                f"The run {run.id} belongs to step {run.step}, which the map does not show. The "
+                "run is drawn below the end goal."
+            )
+        return node
 
     def _attempts(self) -> list[Node]:
         path = self.root / ATTEMPTS
@@ -276,26 +339,27 @@ class ResearchMap:
         columns: dict[int, list[Node]] = {}
         for number in sorted(self.steps):
             columns.setdefault(depth[self.steps[number].id], []).append(self.steps[number])
-        loose = [a for a in self.attempts if a.after[0] not in depth]
+        small = [*self.runs, *self.attempts]
+        loose = [n for n in small if n.after[0] not in depth]
         tallest = PAD
         for column, nodes in sorted(columns.items()):
             y = PAD
             for node in nodes:
                 node.x, node.y = PAD + column * COLUMN, y
                 y += BOX_H + 8
-                for attempt in self.attempts:
-                    if attempt.after[0] == node.id:
-                        attempt.x, attempt.y = node.x + 14, y
-                        y += PILL_H + 6
+                for pill in small:
+                    if pill.after[0] == node.id:
+                        pill.x, pill.y = node.x + 14, y
+                        y += pill.height + 6
                 y += ROW
             tallest = max(tallest, y)
         self.goal.x = PAD + (max(columns, default=-1) + 1) * COLUMN
         self.goal.y = max(PAD, tallest // 2 - BOX_H // 2)
         self.goal.after = [n.id for n in self.steps.values() if not self._has_successor(n.id)]
         y = self.goal.y + BOX_H + 8
-        for attempt in loose:
-            attempt.x, attempt.y = self.goal.x + 14, y
-            y += PILL_H + 6
+        for pill in loose:
+            pill.x, pill.y = self.goal.x + 14, y
+            y += pill.height + 6
         self.width = self.goal.x + BOX_W + PAD
         self.height = max(tallest, y) + PAD
 
@@ -303,8 +367,9 @@ class ResearchMap:
         return any(node_id in other.after for other in self.steps.values())
 
     def nodes(self) -> list[Node]:
-        """Return every node: the steps in plan order, the attempts, then the goal."""
-        return [*(self.steps[n] for n in sorted(self.steps)), *self.attempts, self.goal]
+        """Return every node: the steps in plan order, the runs, the attempts, the goal."""
+        steps = [self.steps[n] for n in sorted(self.steps)]
+        return [*steps, *self.runs, *self.attempts, self.goal]
 
     def missing(self) -> list[tuple[str, str]]:
         """Return each cited path that does not exist, with the node that cites it.
@@ -337,16 +402,16 @@ class MapPage:
         self.map = research_map
 
     def _box(self, node: Node) -> str:
-        small = node.kind == "attempt"
-        width, height = (BOX_W - 28, PILL_H) if small else (BOX_W, BOX_H)
+        small = node.kind in SMALL
+        width, height = BOX_W - 28 if small else BOX_W, node.height
         words, lines, line = node.title.split(), [], ""
         for word in words:
-            if len(line) + len(word) > (30 if not small else 28) and line:
+            if len(line) + len(word) > (30 if not small else 22) and line:
                 lines.append(line)
                 line = ""
             line = f"{line} {word}".strip()
         lines.append(line)
-        keep = 1 if small else 3
+        keep = {"run": 2, "attempt": 1}.get(node.kind, 3)
         if len(lines) > keep:
             lines = lines[:keep]
             lines[-1] = lines[-1].rstrip(" ,.;:") + "…"
@@ -370,10 +435,9 @@ class MapPage:
                 source = where.get(source_id)
                 if source is None:
                     continue
-                if node.kind == "attempt":
-                    bottom = PILL_H if source.kind == "attempt" else BOX_H
-                    x1, y1 = source.x + 6, source.y + bottom
-                    x2, y2 = node.x, node.y + PILL_H // 2
+                if node.kind in SMALL:
+                    x1, y1 = source.x + 6, source.y + source.height
+                    x2, y2 = node.x, node.y + node.height // 2
                     paths.append(f'<path class="edge thin" d="M{x1},{y1} V{y2} H{x2}"/>')
                     continue
                 x1, y1 = source.x + BOX_W, source.y + BOX_H // 2
@@ -408,18 +472,56 @@ class MapPage:
         summary = (
             f"The plan has {_count(self.map.planned, 'row')}, and the map shows {len(steps)} "
             f"of them: {accepted} with a result that you accepted and {waiting} with a result "
-            f"waiting for you to accept. {_count(len(self.map.attempts), 'recorded attempt')} "
+            f"waiting for you to accept. {_count(len(self.map.runs), 'run')}, "
+            f"{_count(len(self.map.attempts), 'recorded attempt')} "
             f"and {_count(len(self.map.missing()), 'cited path')} not found."
         )
         values = {
             "PLANLINK": link,
             "GOAL": html.escape(self.map.goal.question),
             "SUMMARY": html.escape(summary),
+            "NOW": self._now(),
             "PROBLEMS": self._problems(),
             "SVG": svg,
             "DATA": data,
         }
         return PLACEHOLDER.sub(lambda m: values[m.group(1)], PAGE.read_text(encoding="utf-8"))
+
+    def _now(self) -> str:
+        """Return the box that states what is running, in work, planned and waiting."""
+        steps = list(self.map.steps.values())
+        groups = (
+            ("Running", [n for n in self.map.runs if n.state == "running"]),
+            ("In work", [n for n in steps if n.state == "in progress"]),
+            ("Waiting for you to accept", [n for n in steps if n.state == "awaiting"]),
+            ("Planned runs", [n for n in self.map.runs if n.state == "planned"]),
+        )
+        rows = "".join(
+            f"<li><strong>{name}:</strong> {self._listed(nodes)}</li>"
+            for name, nodes in groups
+            if nodes
+        )
+        if not rows and not self.map.effort:
+            return ""
+        rows = rows or "<li>Nothing is running, in work or waiting for you.</li>"
+        as_of = f"<p>{html.escape(self.map.effort)}" if self.map.effort else "<p>"
+        if self.map.as_of:
+            as_of += f" The last entry about a run is from {html.escape(_when(self.map.as_of))}."
+        return f'<section class="now"><h2>What is happening now</h2><ul>{rows}</ul>{as_of}</p></section>'
+
+    def _listed(self, nodes: list[Node]) -> str:
+        """Return the first few nodes as buttons, and how many more the map shows."""
+        more = len(nodes) - MAX_LISTED
+        tail = f", and {more} more on the map" if more > 0 else ""
+        return "; ".join(self._jump(n) for n in nodes[:MAX_LISTED]) + tail
+
+    @staticmethod
+    def _jump(node: Node) -> str:
+        """Return a button that selects *node* on the map."""
+        return (
+            f'<button type="button" data-go="{html.escape(node.id)}">'
+            f"{html.escape(_clip(node.title, 90))}</button>"
+        )
 
     def _problems(self) -> str:
         """Return the box that names each row or record the map cannot show, or ``""``."""

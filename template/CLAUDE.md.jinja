@@ -154,6 +154,7 @@ uv run python contracts/route.py --have <inputs that you hold>
 python3 tools/memory.py search <terms>          # prior attempts
 python3 tools/memory.py record --help           # record one attempt
 python3 tools/feedback.py summary               # the user's preferences and notes
+python3 tools/runs.py list                      # the runs of each step and their cost
 python3 tools/data_manifest.py add <path> --source "<origin and date>"
 python3 tools/data_manifest.py verify
 python3 tools/environment.py check [--compute]  # the machine record
@@ -165,7 +166,8 @@ python3 tools/archive.py check                  # the archive of superseded docu
 ```
 
 `data/`, `tests/data_local/`, `runs/` and `.local/` are not in git. `data/manifest.jsonl`,
-`memory/attempts.jsonl`, `memory/feedback.jsonl` and `memory/PROJECT.md` are.
+`memory/attempts.jsonl`, `memory/feedback.jsonl`, `memory/runs.jsonl` and
+`memory/PROJECT.md` are.
 
 `memory/PROJECT.md` is the summary of what the project has established, and it is a
 deliverable. It holds only what is true on every machine. What was learned about one
