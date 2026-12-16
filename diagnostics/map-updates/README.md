@@ -12,7 +12,7 @@ pages when the project has a published map and the pages changed.
 `try_map.py <generated project>` copies a project and goes through a short working session. After
 each action it compares the page on disk with a page that is built at that moment. The hook is
 started with the command from the project's own settings (2026-12-15, a generated project with a
-plan of nine rows).
+plan of two rows).
 
 | After | Without the hook | With the hook |
 | --- | --- | --- |
