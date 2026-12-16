@@ -7,6 +7,7 @@ Requires ``copier``, ``uv`` and ``git`` on PATH, and network access for ``uv syn
 """
 
 import ast
+import shutil
 import subprocess
 import tomllib
 from pathlib import Path
@@ -111,6 +112,31 @@ def test_quotes_and_backslashes_in_free_text_answers_reach_the_project_intact(
     assert meta["authors"] == [{"name": author, "email": ANSWERS["author_email"]}]
     module = ast.parse((project / "src" / "crystal" / "__init__.py").read_text())
     assert ast.get_docstring(module) == f"{title}."
+
+
+def test_the_license_stays_undecided_until_it_is_recorded(tmp_path: Path) -> None:
+    """A skipped license question records no license, and the choice can be made later."""
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    source = tmp_path / "template-repo"
+    shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns(".git", "worktrees"))
+    for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "v1"], ["tag", "v1.0.0"]):
+        assert run(source, *git, *command).returncode == 0
+
+    project = tmp_path / "project"
+    answers = [part for item in ANSWERS.items() for part in ("-d", "=".join(item))]
+    done = run(tmp_path, "copier", "copy", "--defaults", *answers, str(source), str(project))
+    assert done.returncode == 0, done.stderr
+    pyproject = project / "pyproject.toml"
+    assert "license" not in tomllib.loads(pyproject.read_text())["project"]
+
+    for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "init"]):
+        assert run(project, *git, *command).returncode == 0
+    update = ["copier", "update", "--vcs-ref=:current:", "--defaults"]
+    done = run(project, *update, "--data", "license=Apache-2.0")
+    assert done.returncode == 0, done.stderr
+    assert tomllib.loads(pyproject.read_text())["project"]["license"] == {"text": "Apache-2.0"}
+    changed = run(project, "git", "status", "--porcelain").stdout.split()
+    assert changed == ["M", ".copier-answers.yml", "M", "pyproject.toml"]
 
 
 @pytest.mark.parametrize(
