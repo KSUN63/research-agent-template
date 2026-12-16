@@ -118,7 +118,7 @@ uvx copier copy gh:KSUN63/research-agent-template .
 | Session | Skill | Result |
 | --- | --- | --- |
 | Setup | `/onboard`, with `/adopt` for an existing folder | `docs/plan/README.md` holds the goal and three to six parts, which the user confirmed in a conversation. It starts from the user's own plan, which the agent writes back and the user confirms before subagents explore the material and the literature. For an existing folder, `docs/plan/adoption.md` holds the goal and roadmap as found, an independent critique and the fixes that come first. The untracked `.local/environment.json` records the machine, the scheduler and the resources that the user allowed. |
-| Planning | `/plan-project` | `docs/plan/prior-work.md` from a literature search by subagents, and `docs/plan/PLAN.md`, which the user approves |
+| Planning | `/plan-project` | The path to the end goal on the map, which the user revises and confirms before any step is worked out. Then `docs/plan/prior-work.md` from a literature search by subagents, and `docs/plan/PLAN.md`, which the user approves |
 | Implementation | `/work` | One step, one reviewed pull request. The expectation of the step is locked before the work, by the approval of the plan or, for a row that the plan does not register, by the user's approval of its record; the user accepts the analysis after it. |
 
 ## Updating a project

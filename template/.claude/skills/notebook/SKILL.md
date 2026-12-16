@@ -84,8 +84,8 @@ repository files, so they work only in the copy that is opened from the reposito
 - **Comments on the plan page.** A comment on a row or a part of `plan.html` is about the
   plan. While the plan is a draft, revise it in the planning session and build again. Once
   it is approved, a change of a row goes under **Proposed steps** and waits for a planning
-  session (5.8). A comment never approves the plan: the user approves it by setting
-  `Status: approved` in `docs/plan/PLAN.md`.
+  session (5.8). A comment never approves the plan: the user approves it with
+  `python3 tools/step_record.py approve plan --by "<name>"`.
 
 Elsewhere, give the user the path `docs/notebook/index.html` to open in a browser.
 

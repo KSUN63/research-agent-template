@@ -18,6 +18,8 @@ Usage
     List every record with its state.
 ``python3 tools/step_record.py approve 3 --by "A. Author"``
     A person approves the registration. This locks it.
+``python3 tools/step_record.py approve plan --by "A. Author"``
+    A person approves the global plan. This locks every registration that the plan states.
 ``python3 tools/step_record.py accept 3 --by "A. Author"``
     A person accepts the analysis and the proposed changes to the plan. This closes it.
 ``python3 tools/step_record.py check [--staged | --base origin/main]``
@@ -147,6 +149,10 @@ def plan_row(root: Path, number: int) -> str | None:
         rf"^### Row {number}\b.*?(?=^### |^## |\Z)", text, flags=re.MULTILINE | re.DOTALL
     )
     return found.group(0).strip() if found else None
+
+
+# The status of a plan whose path the user has not confirmed yet (`/plan-project` step 2).
+OUTLINE = "outline"
 
 
 def plan_approved(root: Path) -> bool:
@@ -608,6 +614,37 @@ def cmd_approve(records: StepRecords, number: int, by: str) -> int:
     return 0
 
 
+def cmd_approve_plan(root: Path, by: str) -> int:
+    """Set the two lines at the top of the global plan, in the name of a person."""
+    path = root / PLAN_FILE
+    if not path.is_file():
+        print(f"FAIL {PLAN_FILE} does not exist.")
+        return 1
+    text = path.read_text(encoding="utf-8")
+    found = re.search(r"^## ", text, flags=re.MULTILINE)
+    head, body = (text[: found.start()], text[found.start() :]) if found else (text, "")
+    lines = {"Status": "approved", "Approved by": f"{by.strip()}, {date.today().isoformat()}"}
+    reason = ""
+    if not by.strip():
+        reason = "--by states who approves"
+    elif plan_approved(root):
+        reason = "it is approved already. Set `Status: draft` before it is revised"
+    elif any(len(re.findall(rf"^{name}:", head, flags=re.MULTILINE)) != 1 for name in lines):
+        reason = "its top does not hold one line `Status:` and one line `Approved by:`"
+    elif re.search(rf"^Status:[ \t]*{OUTLINE}\b", head, flags=re.MULTILINE):
+        reason = "it is an outline, and its steps are not worked out yet (/plan-project)"
+    if reason:
+        print(f"FAIL {PLAN_FILE} was not approved: {reason}.")
+        return 1
+    changed = []
+    for line in head.split("\n"):
+        name = line.split(":", 1)[0]
+        changed.append(f"{name}: {lines[name]}" if name in lines else line)
+    path.write_text("\n".join(changed) + body, encoding="utf-8")
+    print(f"{PLAN_FILE} is approved. The steps that it registers may start, one at a time.")
+    return 0
+
+
 def cmd_accept(records: StepRecords, number: int, by: str) -> int:
     """Close one record, in the name of a person who read its analysis."""
     try:
@@ -655,6 +692,11 @@ def cmd_check(records: StepRecords, staged: bool, base: str | None) -> int:
     return 1 if problems else 0
 
 
+def _row_or_plan(value: str) -> int | str:
+    """Return the row number that *value* states, or the word ``plan``."""
+    return value if value == "plan" else int(value)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="repository root")
@@ -674,7 +716,11 @@ def main() -> int:
 
     for command, text in (("approve", "lock a registration"), ("accept", "close a record")):
         person = sub.add_parser(command, help=f"{text}; a person runs this")
-        person.add_argument("number", type=int)
+        person.add_argument(
+            "number",
+            type=_row_or_plan if command == "approve" else int,
+            help="the plan row; `approve` also takes the word plan",
+        )
         person.add_argument("--by", required=True, help="the name of the person")
 
     check = sub.add_parser("check", help="check the format and the locks")
@@ -688,6 +734,8 @@ def main() -> int:
         return cmd_new(records, args.number, args.name, args.title, args.from_plan)
     if args.command == "status":
         return cmd_status(records)
+    if args.command == "approve" and args.number == "plan":
+        return cmd_approve_plan(records.root, args.by)
     if args.command == "approve":
         return cmd_approve(records, args.number, args.by)
     if args.command == "accept":
