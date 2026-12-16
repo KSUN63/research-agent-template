@@ -56,3 +56,4 @@
 {"event": "close", "id": "2026-12-15-2a6199", "date": "2026-12-15", "commit": "2704372"}
 {"event": "close", "id": "2026-12-15-ce304c", "date": "2026-12-15", "commit": "2704372"}
 {"event": "open", "id": "2026-12-15-63ca87", "date": "2026-12-15", "source": "merge of the setup and onboarding changes into the map branch, 2026-12-15", "feedback": "The merge brings in the setup and onboarding changes, which entries 2026-12-15-d9c124, 2026-12-15-43b524 and 2026-12-15-8dc183 already judged.", "test": "Nothing new is written. The files are identical to the onboarding branch or combined by git from changes that were each judged for chemistry, drug discovery, machine learning and general software projects.", "decision": "include", "general_form": "The setup and onboarding changes as they are merged into dev.", "files": ["copier.yml", "README.md", "template/*"]}
+{"event": "close", "id": "2026-12-15-63ca87", "date": "2026-12-15", "commit": "3f09991"}
