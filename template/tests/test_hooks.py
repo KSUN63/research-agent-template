@@ -602,3 +602,29 @@ def test_session_start_reports_the_step_records(working: Path) -> None:
     done = run_hook("session_start.py", working, json.dumps({"hook_event_name": "SessionStart"}))
     text = json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "03-scorer.md is draft" in text and "edits in src/ are denied" in text
+
+
+def test_session_start_names_the_project_when_the_session_is_opened_above_it(
+    project: Path,
+) -> None:
+    def text(cwd: Path) -> str:
+        event = json.dumps({"hook_event_name": "SessionStart", "cwd": str(cwd)})
+        return run_hook("session_start.py", project, event).stdout
+
+    assert "opened outside of the project" in text(project.parent)
+    assert str(project.resolve()) in text(project.parent)
+    assert "opened outside of the project" not in text(project)
+    assert "opened outside of the project" not in text(project / "docs")
+
+
+def test_lint_after_edit_leaves_files_outside_the_project_alone(
+    project: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    private = tmp_path_factory.mktemp("private") / "a.py"
+    inside = project / "a.py"
+    for path in (private, inside):
+        path.write_text("import os\n")
+    event = {"tool_name": "Write", "tool_input": {"file_path": str(private)}}
+    assert run_hook("lint_after_edit.py", project, json.dumps(event)).stdout == ""
+    event = {"tool_name": "Write", "tool_input": {"file_path": str(inside)}}
+    assert run_hook("lint_after_edit.py", project, json.dumps(event)).stdout != ""

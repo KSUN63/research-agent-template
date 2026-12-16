@@ -33,6 +33,13 @@ uv run pre-commit install     # the checks then run on every commit
 git add . && git commit -m "chore: generate from template"   # the one commit that uses `git add .`
 ```
 
+To open your sessions in the folder around this project, where you may keep private files, run
+`python3 tools/outer_folder.py install` once. It adds a `.claude` folder there with short
+starter skills and with settings that point this project's safety checks at this project. It
+keeps the settings that are already there. Without it, the checks do not protect the project in a
+session that starts there. Run it again after an update of the template; `check` says when that
+is needed, and `remove` undoes it.
+
 Commit `uv.lock`. CI fails without it, because the lock file is part of what makes a result
 reproducible. `pre-commit install` holds for one clone only, so run it again in every new
 clone or worktree.

@@ -553,7 +553,7 @@ class MapPage:
 def main() -> int:
     """Run the command line."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("build", help="write the page").add_argument("--out", type=Path, default=OUT)
     sub.add_parser("check", help="list what the map cannot show and cited paths not found")

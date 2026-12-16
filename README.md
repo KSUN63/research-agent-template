@@ -51,8 +51,8 @@ The agent asks what the project is about, and offers wordings for the title and 
 that you choose from or replace. It then proposes the folder, the field, the author and the
 Python version in one short list for you to accept or change. After your yes it generates
 the project, installs its tools, makes the first commit, and tells you how to start
-`/onboard` in a new session in that folder. Connecting GitHub comes last and can wait, and
-the license stays undecided until you first share the project.
+`/onboard` in a new session, in that folder or in the folder around it. Connecting GitHub
+comes last and can wait, and the license stays undecided until you first share the project.
 [SETUP.md](SETUP.md) lists each step that it takes.
 
 To run the steps yourself instead:

@@ -245,7 +245,7 @@ class FolderSurvey:
 def main() -> int:
     """Run the command line."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--max-files", type=int, default=200)
     parser.add_argument("--max-lines", type=int, default=20_000)
     parser.add_argument("--json", action="store_true", help="print the survey as JSON")

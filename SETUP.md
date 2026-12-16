@@ -188,22 +188,44 @@ cd "<PROJECT>" && git remote add origin git@github.com:<owner>/<name>.git
 cd "<PROJECT>" && git push -u origin main
 ```
 
-When the user says no to the push, run none of the three, and give them in step 7. If the
+When the user says no to the push, run none of the three, and give them in step 8. If the
 push is refused, show the message. The user may need to add an SSH key or run
 `gh auth login`, and both are the user's steps.
 
-## 7. Hand over
+## 7. Offer to work from the outer folder (**ask**)
 
-The project's skills and hooks load only in a session that starts in the project folder,
-so this session stops here and does not run `/onboard`. Send the user one message with all
-of the following:
+Do this step only when `PROJECT` lies inside `START` and the file
+`<PROJECT>/tools/outer_folder.py` exists. Otherwise go to step 8.
+
+Some users keep notes or private files in `START` and prefer to open their sessions there.
+Ask with the question prompt where the user wants to open sessions for this project:
+
+| Option | What to say about it |
+| --- | --- |
+| The outer folder, `START` | Setup adds a folder `.claude` there. It holds four short starter skills and a settings file that points the project's safety checks at the project. Settings that are already there are kept, and no other file is touched. Everything that is in the outer folder stays out of the project unless the user brings it in |
+| The project folder, `PROJECT` | Nothing is added. The session sees only the project |
+
+Offer first the one that fits what the user has said. Only when the user chooses the outer
+folder, run:
+
+```bash
+cd "<PROJECT>" && python3 tools/outer_folder.py install --outer "<START>"
+```
+
+When it refuses, show the message and continue with the project folder. Do not edit the files of
+the outer folder by hand.
+
+## 8. Hand over
+
+The project's skills and hooks load when a session starts, so this session stops here and does
+not run `/onboard`. Send the user one message with all of the following:
 
 1. The absolute path of the project, and the commits that were made. For a public repository,
    also that a `LICENSE` file is still missing.
 2. Whether GitHub is connected, and if not, the three commands of step 6 for later.
-3. How to continue: open a new Claude Code session in that folder and type `/onboard`. In
-   the desktop app, choose the folder when starting the session. In a terminal, run
-   `cd "<PROJECT>"` and then `claude`. `/onboard` asks about the goal one question at a
+3. How to continue: open a new Claude Code session in the folder that the user chose in
+   step 7, or else in the project folder, and type `/onboard`. In the desktop app, choose the
+   folder when starting the session. In a terminal, run `cd "<folder>"` and then `claude`. `/onboard` asks about the goal one question at a
    time, searches the literature and records the machine.
 4. That there is nothing to prepare or fill in. `/onboard` asks what the user already has in
    mind, and rough notes in any order are fine.
