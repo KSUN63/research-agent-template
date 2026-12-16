@@ -97,6 +97,28 @@ def test_generated_project_passes_its_own_checks(
     assert run(project, "git", "status", "--porcelain").stdout == "", "the checks changed files"
 
 
+def test_a_project_without_a_remote_sees_its_checks_pass_and_then_fail(tmp_path: Path) -> None:
+    """Step 1 of the plan can be done on one machine, with the steps of the shipped workflow."""
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    project = tmp_path / "project"
+    assert copier(project, package_name="verify_me").returncode == 0
+    for command in (["git", "init", "-q"], ["uv", "lock"], [*git, "add", "."]):
+        assert run(project, *command).returncode == 0
+    assert run(project, *git, "commit", "-qm", "init").returncode == 0
+    assert run(project, "git", "remote").stdout == ""
+
+    done = run(project, "python3", "tools/local_ci.py")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "== Adversarial battery" in done.stdout and ": passed" in done.stdout
+
+    registry = project / "contracts" / "capabilities.json"
+    registry.write_text(registry.read_text() + "\n")
+    assert run(project, *git, "commit", "-qam", "break one thing").returncode == 0
+    done = run(project, "python3", "tools/local_ci.py")
+    assert done.returncode == 1
+    assert "FAILED at 'Contract registry is current'" in done.stdout
+
+
 def test_quotes_and_backslashes_in_free_text_answers_reach_the_project_intact(
     tmp_path: Path,
 ) -> None:

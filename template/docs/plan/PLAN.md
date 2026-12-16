@@ -124,15 +124,16 @@ Add the workflow that runs the CI-safe selection, `pytest -m "not compute and no
 local_data"`, with the lint, format, type and import checks. Commit a deliberate break,
 record that run, fix it, and record the passing run. `docs/plan/ci.md` holds both, each with
 its command and its exit code, and with the run's URL where the repository has a remote.
+Without a remote, `python3 tools/local_ci.py` runs the same steps on this machine.
 
 This step does not show that the suite covers the project's own code, because the project
 has none yet. It shows that a failure reaches the author.
 
 #### Assumptions
 
-A1. The repository has a remote whose CI runs the workflow, or the project records the
-local script instead. Source: `docs/plan/ci.md`. False when neither exists, and the step
-then records CI as `not-verified: no remote`.
+A1. The repository has a remote whose CI runs the workflow, or `python3 tools/local_ci.py`
+runs its steps on this machine. Source: `git remote`, and the output of the tool. False when
+neither runs, and the step then records CI as `not-verified`, with the reason.
 
 A2. The CI-safe selection is not empty, so a red run is possible at all. Source: `tests/`.
 False when `pytest -m "not compute and not local_data"` collects no test.
@@ -149,7 +150,7 @@ selects at least one test that the break affects.
 | --- | --- | --- |
 | As expected | A failure reaches the author before a merge | Row 2 starts |
 | Contrary to the expectation | The red run passed, so the check cannot fail and is decoration (4.6) | Row 1 stays open until the selection includes a test that the break affects |
-| Undecided | No run could be made, because there is no remote and no local script | The step closes with CI `not-verified: no remote`, and the gap is stated in the handoff |
+| Undecided | No run could be made, on a remote or with `tools/local_ci.py` | The step closes with CI `not-verified` and the reason, and the gap is stated in the handoff |
 
 #### Discretion
 

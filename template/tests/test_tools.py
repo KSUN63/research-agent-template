@@ -2288,3 +2288,101 @@ def test_plan_map_refuses_a_row_with_no_plain_line(repo: Path) -> None:
     checked = tool("plan_map.py", repo, "check")
     assert checked.returncode == 1
     assert "row 3 has no line in '## At a glance'" in checked.stderr
+
+
+# -- tools/local_ci.py: the CI steps on this machine, for a project without a remote ------
+
+LOCAL_WORKFLOW = """\
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A comment: with a colon.
+      - name: The value is right
+        run: grep -q "a: 1" docs/plan/frozen/x.yaml
+      - name: Only for a pull request
+        if: github.event_name == 'pull_request'
+        run: exit 9 # ${{ github.base_ref }}
+      - name: Two lines
+        if: github.event_name != 'pull_request'
+        run: |
+          test ! -e untracked.txt
+          echo "seen: $CI"
+"""
+
+
+def local_workflow(repo: Path, text: str = LOCAL_WORKFLOW) -> None:
+    path = repo / ".github" / "workflows" / "ci.yml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    git(repo, "add", ".github")
+    git(repo, "commit", "-qm", "ci")
+
+
+def test_local_ci_passes_and_then_fails_on_a_broken_commit(repo: Path) -> None:
+    local_workflow(repo)
+    (repo / "untracked.txt").write_text("not part of the commit\n")
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "seen: true" in done.stdout and ": passed" in done.stdout
+    assert "1 change(s) are not committed" in done.stdout
+    assert "Only for a pull request" not in done.stdout
+
+    (repo / "docs" / "plan" / "frozen" / "x.yaml").write_text("a: 2\n")
+    assert tool("local_ci.py", repo).returncode == 0  # the break is not committed yet
+    git(repo, "commit", "-qam", "break one thing")
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 1
+    assert "FAILED at 'The value is right', exit code 1" in done.stdout
+    assert "Two lines" not in done.stdout
+
+
+def test_local_ci_lists_what_it_does_not_run(repo: Path) -> None:
+    local_workflow(repo)
+    done = tool("local_ci.py", repo, "--list")
+    assert done.returncode == 0
+    assert "not run  actions/checkout@v4 (it sets up the CI machine)" in done.stdout
+    assert "not run  Only for a pull request (only a pull request has it)" in done.stdout
+    assert "run      Two lines" in done.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        ("!= 'pull_request'", "== 'schedule'", "is not known"),
+        ("grep -q", "echo ${{ secrets.X }}; grep -q", "a value that only CI has"),
+        (
+            "        run: grep",
+            "        continue-on-error: true\n        run: grep",
+            "is not applied",
+        ),
+        ("    runs-on:", "    env:\n      A: b\n    runs-on:", "'env' is not applied"),
+        ("        run: |\n", "        run: >\n", "a folded command is not read"),
+        ("    steps:", "    stages:", "no step to run"),
+    ],
+)
+def test_local_ci_refuses_a_workflow_that_it_cannot_run_as_ci_would(
+    repo: Path, old: str, new: str, reason: str
+) -> None:
+    assert old in LOCAL_WORKFLOW
+    local_workflow(repo, LOCAL_WORKFLOW.replace(old, new))
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 2 and reason in done.stderr, done.stdout + done.stderr
+
+
+@pytest.mark.adversarial
+def test_local_ci_refuses_a_missing_or_empty_workflow(repo: Path) -> None:
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 2 and "it cannot be read" in done.stderr
+    local_workflow(repo, "name: CI\n")
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 2 and "no step to run" in done.stderr

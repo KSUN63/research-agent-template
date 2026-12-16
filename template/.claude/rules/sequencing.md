@@ -52,7 +52,8 @@ CI" and record where its result lives.
 
 A repository with no CI is `not-verified`, never "passing", and the plan states the
 denominator ("1 of 5 repositories has CI"). Rule 4.6 applies to CI itself: **a workflow is
-not trusted until it has been seen to go red on a deliberately broken commit.** CI
+not trusted until it has been seen to go red on a deliberately broken commit.** Without a
+remote, `python3 tools/local_ci.py` runs the same steps on this machine. CI
 credentials are the user's to create and grant; never commit a token, and never work around
 a missing one.
 
