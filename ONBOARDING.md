@@ -119,10 +119,15 @@ python3 tools/notebook.py build                # the research map, docs/notebook
    ```
 
 2. **Run `/onboard` in a new session.** It asks what the project should show and what
-   result would show it wrong. It then asks what you already have, records which literature
-   tools to use, and sends three literature searches in parallel: what is established, the
-   data sets and baselines, and the known failures. It brings back at most ten points for
-   you to correct, and proposes three to six parts until you confirm them.
+   result would show it wrong. It then asks what you already have in mind; rough notes in
+   any order are fine. It writes them back as a short plan, with separate lines of work
+   where parts do not need each other, and asks for your opinion on what would change it.
+   Nothing is investigated until you confirm that plan and give a budget. Subagents then
+   explore your material and search the literature: what is established, the data sets and
+   baselines, and the known failures. A short list shows what is finished and roughly how
+   long is left. The agent brings back at most ten points for you to correct, changes your
+   plan only where a finding forces it, and proposes three to six parts until you confirm
+   them.
 
 3. **Run `/plan-project` in a new session.** It searches the published work in more depth,
    writes `docs/plan/prior-work.md` and proposes steps, each with a done-condition that is a
