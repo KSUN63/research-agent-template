@@ -48,3 +48,4 @@
 {"event": "close", "id": "2026-12-15-43b524", "date": "2026-12-15", "commit": "8eb7728"}
 {"event": "close", "id": "2026-12-15-8dc183", "date": "2026-12-15", "commit": "8eb7728"}
 {"event": "open", "id": "2026-12-15-14177e", "date": "2026-12-15", "source": "merge of dev into the onboarding branch, 2026-12-15", "feedback": "The merge brings in the setup change, which entry 2026-12-15-d9c124 already judged.", "test": "Nothing new is written. The files are identical to dev or combined by git from two changes that were each judged for chemistry, drug discovery, machine learning and general software projects.", "decision": "include", "general_form": "The setup change as it was merged into dev.", "files": ["copier.yml", "README.md", "template/docs/plan/00-session-zero.md", "template/docs/plan/README.md.jinja", "template/pyproject.toml.jinja"]}
+{"event": "close", "id": "2026-12-15-14177e", "date": "2026-12-15", "commit": "13d7594"}
