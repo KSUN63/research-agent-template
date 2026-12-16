@@ -40,6 +40,17 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/record_approval.py"],
+            "timeout": 20
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit|NotebookEdit|Bash",
         "hooks": [
           {
@@ -77,6 +88,17 @@
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/record_approval.py"],
+            "timeout": 20
+          }
+        ]
+      },
       {
         "matcher": "Write|Edit",
         "hooks": [

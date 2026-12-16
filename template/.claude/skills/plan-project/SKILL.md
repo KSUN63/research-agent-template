@@ -209,19 +209,34 @@ queued.
 `python3 tools/runs.py list`, beside the **Budget** in `docs/plan/README.md`: where they run,
 the estimated total, and which runs have no estimate. When the estimate is above the budget,
 say so first and propose what to leave out. Ask for the approval alone, after the decisions
-that it rests on are answered, with the question prompt: approve the plan and these
-resources, change something, or not yet.
+that it rests on are answered.
 
-When the user approves, give them this command in a block of its own, with their name filled
-in, and end the turn:
+Ask it with the question prompt (`AskUserQuestion`), as the only question, in exactly these
+words. `<folder>` is the name of the project's folder:
+
+| Part | Text |
+| --- | --- |
+| Question | `Do you approve the plan of <folder> and the resources that it uses?` |
+| First option | `Approve the plan`, with the number of steps and the estimated total of the runs |
+| Other options | `Change something` and `Not yet` |
+
+**The user's answer is the approval.** The hook `record_approval.py` reads it from the prompt and
+sets the two lines at the top of `docs/plan/PLAN.md`, under the name in the user's git settings.
+The agent never sets them. When the hook confirms it, tell the user in one line that the plan is
+approved and under which name. When the user chooses `Change something`, ask what, revise the
+plan, show it and ask again.
+
+When the hook says that the answer came with a note, or that the plan changed, settle that with
+the user and ask again. When the session has no question prompt, when the hook refuses the
+exact question, or when it confirms nothing after `Approve the plan`, say why and
+give the user this command in a block of its own, with their name filled in. Then end the turn:
 
 ```bash
 python3 tools/step_record.py approve plan --by "<name>"
 ```
 
-The answer in the question prompt is not the approval, because the agent would have to write
-it down itself. The command is, and only a person runs it. The user can also set the two
-lines at the top of `docs/plan/PLAN.md` by hand. The agent does neither.
+Any other yes, such as a typed "looks good" or a comment on the map, is not recorded. Ask the
+question above then.
 
 ## Done when
 
@@ -230,6 +245,6 @@ with `Status: draft` and every row that can state its registration now has one u
 `## Registrations`. The other conditions are that `python3 tools/step_record.py check` and
 `python3 tools/plan_map.py check` pass, the critic's comments are answered, every open item
 of an earlier roadmap has a destination, and the plan is presented.
-The user then approves the plan and commits both files on a branch named
-`plan/<date>`, or asks the agent to commit after the approval. Implementation is a separate
+The user then approves the plan. After the approval, offer to commit both files on a branch
+named `plan/<date>`. Implementation is a separate
 session (`/work`).

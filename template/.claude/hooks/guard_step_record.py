@@ -13,7 +13,9 @@ does not depend on the model resisting it. It denies three things:
 - an edit that writes ``Status: approved`` into ``docs/plan/PLAN.md``, because that line is
   what locks every registration taken from the plan, and the user sets it;
 - a shell command that runs ``step_record.py approve`` or ``accept``, or that may write
-  under ``docs/plan/steps/`` where the guard cannot see the result.
+  under ``docs/plan/steps/`` where the guard cannot see the result;
+- a shell command that may run ``record_approval.py``, which records the user's own answer, or
+  any write to the file in which that hook keeps the open question.
 
 This guard fails closed, as ``guard_frozen.py`` does. A shell command can still write a
 file in ways that no pattern sees. ``tools/step_record.py check`` compares the records with
@@ -28,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _common import (
+    READ_ONLY,
     READ_ONLY_GIT,
     BadEvent,
     emit,
@@ -41,6 +44,8 @@ GUARDED = Path("docs") / "plan" / "steps"
 PLAN = Path("docs") / "plan" / "PLAN.md"
 PLAN_APPROVED = re.compile(r"^Status:[ \t]*approved\b", re.MULTILINE)
 PERSON_COMMAND = re.compile(r"step_record\.py\b[^\n;&|]*\s(approve|accept)(\s|$)")
+HARMLESS = READ_ONLY | {"git", "sed", "ruff", "pytest"}
+OPEN_QUESTION = Path(".claude") / ".approval_question"
 GIT_ALLOWED = READ_ONLY_GIT | {"add", "commit"}
 
 
@@ -61,6 +66,13 @@ def deny(reason: str) -> None:
     )
 
 
+def may_run_approval_hook(command: str) -> bool:
+    """Return whether a part of the command names the hook and is not a known harmless program."""
+    parts = re.split(r"&&|\|\||[;|\n]", command)
+    programs = [part.split()[0] for part in parts if "record_approva" in part]
+    return any(program not in HARMLESS for program in programs)
+
+
 def shell_reason(command: str) -> str | None:
     """Return why a shell command is denied, or ``None``."""
     if PERSON_COMMAND.search(command):
@@ -68,6 +80,11 @@ def shell_reason(command: str) -> str | None:
             "`step_record.py approve` and `accept` record the decision of a person, so a "
             "person runs them. The record is ready when the user has read it; give the user "
             "the command and end the turn."
+        )
+    if may_run_approval_hook(command) or shell_may_write(command, OPEN_QUESTION):
+        return (
+            "`record_approval.py` records the user's answer to the question prompt, and Claude "
+            "Code starts it. An agent does not run it."
         )
     if GUARDED.as_posix() in command and shell_may_write(command, GUARDED, GIT_ALLOWED):
         return (
@@ -123,6 +140,9 @@ def main() -> None:
         rel = target.resolve().relative_to(root)
     except ValueError:
         return  # outside the project
+    if rel == OPEN_QUESTION:
+        deny(f"{rel} belongs to the hook that records the user's approval of the plan.")
+        return
     if rel == PLAN:
         after_plan = text_after(event.get("tool_name"), tool_input, target)
         if after_plan is None:

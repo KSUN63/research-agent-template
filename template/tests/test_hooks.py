@@ -725,3 +725,183 @@ def test_the_map_hook_never_breaks_a_turn(mapped: Path) -> None:
     shutil.rmtree(mapped / "tools")
     (mapped / "docs" / "plan" / "PLAN.md").write_text("changed")
     assert "decision" not in map_hook(mapped, "Stop")
+
+
+# -- record_approval.py: the user's answer in the question prompt approves the plan --------
+
+
+def question(folder: str) -> str:
+    return f"Do you approve the plan of {folder} and the resources that it uses?"
+
+
+def ask(project: Path, text: str, **changes: object) -> dict[str, object]:
+    """Send the question prompt through the hook, as Claude Code does before it is shown."""
+    options = [{"label": "Approve the plan"}, {"label": "Change something"}, {"label": "Not yet"}]
+    asked = {"question": text, "options": options, "multiSelect": False}
+    event: dict[str, object] = {"hook_event_name": "PreToolUse", "tool_use_id": "p1"}
+    event |= {key: changes.pop(key) for key in ("cwd", "tool_use_id") if key in changes}
+    more = changes.pop("more", [])
+    tool_input = {key: changes.pop(key) for key in ("answers",) if key in changes}
+    tool_input["questions"] = [{**asked, **changes}, *more]  # type: ignore[misc]
+    done = run_hook("record_approval.py", project, json.dumps({**event, "tool_input": tool_input}))
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout) if done.stdout else {}
+
+
+def answer(project: Path, text: str, chosen: object, prompt: str = "p1", **more: object) -> str:
+    """Send the user's answer through the hook, and return what the agent is told."""
+    response = {"answers": {text: chosen}, **more}
+    event = {"hook_event_name": "PostToolUse", "tool_use_id": prompt, "tool_response": response}
+    done = run_hook("record_approval.py", project, json.dumps(event))
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+@pytest.fixture
+def planned(mapped: Path) -> Path:
+    plan = mapped / "docs" / "plan" / "PLAN.md"
+    draft = plan.read_text().replace("Status: approved", "Status: draft\nApproved by: —")
+    plan.write_text(draft)
+    subprocess.run(["git", "config", "user.name", "A. Author"], cwd=mapped, check=True)
+    return mapped
+
+
+def approved(project: Path) -> bool:
+    return "\nStatus: approved\n" in (project / "docs" / "plan" / "PLAN.md").read_text()
+
+
+def test_the_answer_in_the_prompt_approves_the_plan(planned: Path) -> None:
+    text = question(planned.name)
+    for other in ("Not yet", "Change something", "Approve the plan later"):
+        assert ask(planned, text) == {}
+        assert answer(planned, text, other) == ""
+        assert not approved(planned)
+    assert ask(planned, text) == {}
+    assert "The user approved the plan" in answer(planned, text, "Approve the plan")
+    assert approved(planned)
+    assert "Approved by: A. Author, " in (planned / "docs" / "plan" / "PLAN.md").read_text()
+
+
+@pytest.mark.adversarial
+def test_only_a_clear_question_about_this_plan_counts(planned: Path) -> None:
+    text = question(planned.name)
+    data = {"question": "Which data?", "options": [{"label": "A"}, {"label": "B"}]}
+    for denied in (
+        ask(planned, "Shall we go on?"),
+        ask(planned, "Is this plan good?", options=[{"label": "Approve"}, {"label": "No"}]),
+        ask(planned, question("a wrong name")),
+        ask(planned, text, multiSelect=True),
+        ask(planned, text, options=[{"label": "Yes"}, {"label": "No"}]),
+        ask(planned, text, more=[data]),
+        ask(planned, text, answers={text: "Approve the plan"}),
+        ask(planned, "Which data?", options=data["options"], answers={text: "Approve the plan"}),
+    ):
+        out = denied["hookSpecificOutput"]
+        assert out["permissionDecision"] == "deny"  # type: ignore[index]
+        assert text in out["permissionDecisionReason"]  # type: ignore[index]
+    assert ask(planned, "Which data?", options=data["options"]) == {}
+    assert ask(planned, "Which colors?", options=data["options"], multiSelect=True) == {}
+    assert "not to the last prompt" in answer(planned, text, "Approve the plan")
+    assert not approved(planned)
+
+
+@pytest.mark.adversarial
+def test_an_answer_counts_only_for_its_own_prompt_and_without_a_condition(planned: Path) -> None:
+    text = question(planned.name)
+    for condition in (
+        {"annotations": {text: {"notes": "only after you remove step 2"}}},
+        {"annotations": {text: {"unanswered": "dismissed"}}},
+        {"response": "wait, drop step 2 first"},
+        {"afkTimeoutMs": 60000},
+    ):
+        ask(planned, text)
+        assert "came with a note" in answer(planned, text, "Approve the plan", **condition)
+    ask(planned, text)
+    ask(planned, text, tool_use_id="p2")
+    assert "not to the last prompt" in answer(planned, text, "Approve the plan", prompt="p1")
+    assert not approved(planned)
+
+
+@pytest.mark.adversarial
+def test_the_approval_is_not_recorded_for_a_plan_that_changed(planned: Path) -> None:
+    text = question(planned.name)
+    plan = planned / "docs" / "plan" / "PLAN.md"
+    for changed in (plan, planned / "docs" / "plan" / "README.md"):
+        ask(planned, text)
+        with changed.open("a") as file:
+            file.write("\nLimit: 10 times more\n")
+        assert "changed while the question" in answer(planned, text, "Approve the plan")
+    plan.write_text(plan.read_text().replace("Status: draft", "Status: outline"))
+    ask(planned, text)
+    assert "it is an outline" in answer(planned, text, "Approve the plan")
+    for stdin in ("", "not json", '{"hook_event_name": "PostToolUse", "tool_response": "x"}'):
+        assert run_hook("record_approval.py", planned, stdin).returncode == 0
+    assert not approved(planned)
+
+
+def test_a_worktree_session_approves_the_plan_of_its_worktree(planned: Path) -> None:
+    user = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "add", "."], cwd=planned, check=True)
+    subprocess.run(["git", *user, "commit", "-qm", "x"], cwd=planned, check=True)
+    other = planned / ".claude" / "worktrees" / "plan-x"
+    subprocess.run(["git", "worktree", "add", "-q", str(other)], cwd=planned, check=True)
+    text = question(planned.name)
+    assert ask(planned, text, cwd=str(other / "docs")) == {}
+    assert "plan-x/docs/plan/PLAN.md" in answer(planned, text, "Approve the plan")
+    assert approved(other) and not approved(planned)
+    for cwd in (planned / "docs", planned.parent, planned / "no such folder"):
+        assert ask(planned, text, cwd=str(cwd)) == {}
+    assert "The user approved" in answer(planned, text, "Approve the plan")
+    assert approved(planned)
+
+
+def test_other_questions_are_not_held_to_the_fixed_words(planned: Path) -> None:
+    yes_no = [{"label": "Approve"}, {"label": "Ask for an explanation"}]
+    for text in ("Start the planar relaxation?", "Download the plant data?", "Run the long job?"):
+        assert ask(planned, text, options=yes_no) == {}, text
+    plain = [{"label": "Yes"}, {"label": "No"}]
+    for text in ("Do you approve the plan?", "Is the plan ready to approve?"):
+        assert ask(planned, text, options=plain) != {}, text
+    plan = planned / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace("Status: draft", "Status: approved"))
+    assert ask(planned, "Do you approve adding this idea to the plan?", options=plain) == {}
+
+
+@pytest.mark.adversarial
+def test_the_question_of_another_project_in_the_outer_folder_is_left_to_it(planned: Path) -> None:
+    listed = planned.parent / ".claude" / "research-projects.json"
+    listed.parent.mkdir()
+    listed.write_text(json.dumps({"projects": {planned.name: {}, "second": {}}}))
+    assert ask(planned, question("second")) == {}
+    assert answer(planned, question("second"), "Approve the plan") == ""
+    assert ask(planned, question("third")) != {}
+    assert ask(planned, question(planned.name)) == {}
+    listed.write_text(json.dumps({"projects": {planned.name: {}, f"more/{planned.name}": {}}}))
+    assert "Two projects" in json.dumps(ask(planned, question(planned.name)))
+    assert not approved(planned)
+
+
+@pytest.mark.adversarial
+def test_an_agent_cannot_run_the_approval_hook(planned: Path) -> None:
+    hook = ".claude/hooks/record_approval.py"
+    for command in (
+        f"echo '{{}}' | python3 {hook}",
+        f"cd .claude/hooks && ./{Path(hook).name}",
+        "python3 -c 'import record_approval'",
+        f"uv run --no-project {hook} < e.json",
+        "python3 - <<'E'\nimport record_approval\nE",
+        "echo x > .claude/.approval_question",
+    ):
+        out = json.loads(record_guard(planned, bash(command)))
+        assert out["hookSpecificOutput"]["permissionDecision"] == "deny", command
+    for command in (
+        f"cat {hook}",
+        f"git add {hook}",
+        f"cat ./{hook}",
+        f"ruff check {hook}",
+        f"sed -n 1,9p {hook}",
+    ):
+        assert record_guard(planned, bash(command)) == "", command
+    marker = {"file_path": ".claude/.approval_question", "content": "{}"}
+    out = json.loads(record_guard(planned, {"tool_name": "Write", "tool_input": marker}))
+    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"

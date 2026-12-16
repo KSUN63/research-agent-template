@@ -25,7 +25,9 @@ folders are those that `pyproject.toml` lists under `[tool.research-agent]` as `
 
 A planning session first agrees with the user on the whole path to the end goal, on the map,
 and works out the steps only after the user confirmed it (`/plan-project`). The user approves
-the plan with `python3 tools/step_record.py approve plan --by "<name>"`.
+the plan by answering the agent's question prompt, and the hook `record_approval.py` records
+that answer. Without the prompt, the user runs
+`python3 tools/step_record.py approve plan --by "<name>"`.
 
 A revision of the plan is a planning session. The user sets `Status: draft`, the plan is
 revised, and the user approves it again.
@@ -155,7 +157,8 @@ five parts, and it writes the hash of that row into the record. From then on
 `step_record.py check` fails whenever that row has changed, so **a registration still cannot
 be reworded after the work**, and the agent still cannot write an expectation that nobody
 approved. The line `Status: approved` is the user's, and `guard_step_record.py` denies an
-agent's edit that writes it.
+agent's edit that writes it. The hook that records the user's answer to the question prompt
+writes it for the user (5.0).
 
 The lock is verified against the text of the row it cites, and not against the status of the
 plan. A planning session that sets `Status: draft` to work on later rows therefore does not
