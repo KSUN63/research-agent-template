@@ -4,7 +4,8 @@ Status: draft
 Approved by: —
 
 <!-- The user approves the plan with `python3 tools/step_record.py approve plan --by "<name>"`,
-     which sets the two lines above. An agent does not run it.
+     which sets the two lines above. An agent does not run it. The status is `outline` while the
+     user and the agent agree on the path, then `draft`, then `approved`.
      Until then the phase gate denies edits under src/. `/plan-project` writes this file. -->
 
 ## At a glance

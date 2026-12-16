@@ -886,6 +886,26 @@ def test_the_plan_is_not_approved_without_a_name_a_header_or_a_file(repo: Path) 
     assert not step_record.plan_approved(repo)
 
 
+def test_an_outline_asks_for_the_path_and_cannot_be_approved(repo: Path) -> None:
+    page = plan_map_repo(repo, OVERVIEW_PLAN.replace("Status: draft", "Status: outline"))
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "Is this your path to the end goal?" in page.read_text()
+    assert "This is worked out after you confirm the path." in page.read_text()
+    assert "Approve the plan" not in page.read_text()
+    refused = tool("step_record.py", repo, "approve", "plan", "--by", "A")
+    assert refused.returncode == 1 and "it is an outline" in refused.stdout
+    assert not step_record.plan_approved(repo)
+
+
+def test_the_plan_page_shows_a_gist_that_runs_over_two_lines(repo: Path) -> None:
+    page = plan_map_repo(
+        repo, OVERVIEW_PLAN.replace("two inputs, and then", "two inputs,\nand then")
+    )
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    gist = "We read one file, rank two inputs, and then test the method against the baseline.<"
+    assert gist in page.read_text()
+
+
 def test_the_research_map_shows_the_budget_beside_the_cost_of_the_runs(repo: Path) -> None:
     (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
     plan_run(repo, "Rank the inputs", step="2")

@@ -60,7 +60,7 @@ from plan_steps import (
     row_numbers,
     section,
 )
-from step_record import StepRecords, plan_approved
+from step_record import OUTLINE, StepRecords, plan_approved
 from unslop import Checker
 
 OUT = Path("docs/notebook/plan.html")
@@ -73,7 +73,11 @@ OPEN_ANSWER = re.compile(
 TEMPLATE_PART = "A broken commit fails CI, and one unit runs from input to ledger row"
 TEMPLATE_GLANCE = "Make the automatic checks catch a broken change"
 GLANCE_COLUMNS = ("row", "in plain words", "why it is needed", "how it helps", "needed or optional")
-TLDR = re.compile(r"^\s*(?:\*\*)?TL;DR[.:]?(?:\*\*)?[ \t]*(.+)$", re.MULTILINE | re.IGNORECASE)
+# The gist runs to the end of its paragraph: a blank line, a table, a heading or a comment.
+TLDR = re.compile(
+    r"^\s*(?:\*\*)?TL;DR[.:]?(?:\*\*)?[ \t]*(.+(?:\n(?![ \t]*(?:\||#|<!--))[ \t]*\S.*)*)",
+    re.MULTILINE | re.IGNORECASE,
+)
 CODE_OR_PATH = re.compile(
     r"`|(?<![\w])[\w.-]+/[\w./-]+|\b[\w-]+\.(?:py|md|json|jsonl|toml|ya?ml|csv|html|sh)\b"
 )
@@ -527,13 +531,16 @@ class MindMap:
 
     def _goal_panel(self) -> dict[str, Any]:
         plan = self.overview
+        goal_test = plan.goal_test or "not-verified"
+        if plan.status.startswith(OUTLINE):
+            goal_test = "This is worked out after you confirm the path."
         return {
             "title": "End goal",
             "tag": f"plan {plan.status}",
             "sections": [
                 ["TL;DR", plan.tldr],
                 ["End goal", plan.goal],
-                ["How the plan tests it", plan.goal_test or "not-verified"],
+                ["How the plan tests it", goal_test],
                 ["Parts", [f"{p.name}: {p.settles}" for p in plan.parts]],
                 [
                     "Decisions taken",
@@ -655,11 +662,11 @@ class MindMapPage:
     def _summary(self) -> str:
         plan = self.map.overview
         counts = ", ".join(f"{n} {status}" for status, n in plan.counts().items() if n)
-        state = (
-            f"The plan is approved by {plan.approved_by}."
-            if plan.approved
-            else f"The plan is not approved: its status line reads '{plan.status}'."
-        )
+        state = f"The plan is not approved: its status line reads '{plan.status}'."
+        if plan.approved:
+            state = f"The plan is approved by {plan.approved_by}."
+        elif plan.status.startswith(OUTLINE):
+            state = "This is an outline of the path, and its steps are not worked out yet."
         return (
             f"{state} It has {len(plan.rows)} steps in {len(plan.parts)} parts "
             f"({counts}), and every step is on the map."
@@ -680,12 +687,18 @@ class MindMapPage:
                 "<code>Proposed steps</code> in <code>docs/plan/PLAN.md</code>; a planning "
                 "session takes them up with you.</li>"
             )
-        if not plan.approved:
+        if plan.status.startswith(OUTLINE):
             items.insert(
                 0,
-                "<li>Approve the plan: change its <code>Status</code> line in "
-                "<code>docs/plan/PLAN.md</code> to <code>approved</code>, with your name and the "
-                "date. A comment here does not approve it.</li>",
+                "<li>Is this your path to the end goal? Tell the agent what to change, or comment "
+                "on a step here. The steps are worked out after you confirm the path, and you "
+                "approve the plan after that.</li>",
+            )
+        elif not plan.approved:
+            items.insert(
+                0,
+                "<li>Approve the plan: run <code>python3 tools/step_record.py approve plan --by "
+                '"&lt;your name&gt;"</code>. A comment here does not approve it.</li>',
             )
         if not items:
             return '<p class="muted">Nothing in the plan is waiting on you.</p>'

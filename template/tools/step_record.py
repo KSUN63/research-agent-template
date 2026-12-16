@@ -151,6 +151,10 @@ def plan_row(root: Path, number: int) -> str | None:
     return found.group(0).strip() if found else None
 
 
+# The status of a plan whose path the user has not confirmed yet (`/plan-project` step 2).
+OUTLINE = "outline"
+
+
 def plan_approved(root: Path) -> bool:
     """Return whether the plan states ``Status: approved`` above its first section."""
     path = root / PLAN_FILE
@@ -627,6 +631,8 @@ def cmd_approve_plan(root: Path, by: str) -> int:
         reason = "it is approved already. Set `Status: draft` before it is revised"
     elif any(len(re.findall(rf"^{name}:", head, flags=re.MULTILINE)) != 1 for name in lines):
         reason = "its top does not hold one line `Status:` and one line `Approved by:`"
+    elif re.search(rf"^Status:[ \t]*{OUTLINE}\b", head, flags=re.MULTILINE):
+        reason = "it is an outline, and its steps are not worked out yet (/plan-project)"
     if reason:
         print(f"FAIL {PLAN_FILE} was not approved: {reason}.")
         return 1

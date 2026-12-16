@@ -37,23 +37,37 @@ details of a step are wasted when the path changes. Ask as `/onboard` does: one 
 time, a choice through the question prompt, an open question in plain text, and nothing that
 the user has already answered.
 
-1. **Draw the path.** Write only `## At a glance`, `## Overview` and the `## Steps` table of
-   `docs/plan/PLAN.md`, as step 5 describes them. Take the steps from the plan and the parts
-   that the user confirmed, in the user's order and words. In this outline a cell that is not
-   known yet is `not-verified`, and **Done when** says in plain words what will show that the
-   step is finished. A step that needs a run (6.12) says so in its plain line, with a rough
-   cost that is labeled as an estimate.
+1. **Draw the path.** Set `Status: outline` in `docs/plan/PLAN.md`, and write only its
+   sections **At a glance**, **Overview** and **Steps**. Step 5 describes the first two. Take
+   the steps from the plan and the parts that the user confirmed, in the user's order and
+   words. In this outline a cell that is not known yet is `not-verified`, and **Done when**
+   says in plain words what will show that the step is finished. A step that needs a run
+   (6.12) says so in its plain line, with a rough cost that is labeled as an estimate.
 2. **Show it.** Build and publish the map as step 7 describes, and give the user the link. Say
    in a few sentences what you added to the user's plan and why, which idea of the user is
-   not on the path, and where the lines of work meet.
-3. **Ask for the user's opinion** on what would change the path, the most important question
-   first. Then ask with the question prompt: this is my path, change something, or I have
-   more to add. The user may also comment on the map; read the comments before each revision.
-4. **Revise and show it again** until the user confirms it. Then add a row to the **Decision
-   log** of `docs/plan/README.md` with the date: the user confirmed the path.
+   not on the path, and where the lines of work meet. Lines of work that could run at the same
+   time take turns for now, because one step is open at a time (5.1); say so.
+3. **Ask for the user's opinion** on what would change the path, in the same message as the
+   map: one question, the most important one first. When no such question is left, ask with
+   the question prompt: this is my path, change something, or I have more to add. The user may
+   also comment on the map; read the comments before each revision.
+4. **Revise and show it again** until the user confirms it. Say what changed on the path each
+   time, and what the change affects further on. Record each decision of the user in the
+   **Decision log** of `docs/plan/README.md` when it is made. While the outline changes, the
+   script check of `/unslop` is enough; its fresh-eyes pass runs once, on the plan of step 7.
+5. **Record the confirmed path.** Set `Status: draft`, add a row to the **Decision log** that the
+   user confirmed the path, and bring **Lines of work** and **Goal and parts** in the same file
+   up to date with it. **The user's own plan** stays as it was written. A new condition that
+   could show the goal wrong is added to **Goal and parts**; when it changes the sentence of
+   the goal, the user decides on the new sentence first (`CLAUDE.md`).
 
-Write no command, test, inventory or registration before the path is confirmed. In a
-revision of an approved plan, show the whole path and say which steps changed.
+A step that the user put on the path stays there. When the goal can be reached without it, it
+is marked `optional`, and it goes to the task queue only when the user agrees. A step that
+runs only if an earlier result allows it says so in its sentence and in its plain line.
+
+Before the path is confirmed, write no command, test, inventory or registration of a step,
+and register no run. The first step of the template keeps the registration that it came with.
+In a revision of an approved plan, show the whole path and say which steps changed.
 
 ## 3. Ask what is still open
 
@@ -86,9 +100,10 @@ other change of the path goes back to step 2.
   instead of the file, and every word on a node comes from `## At a glance`. Write a TL;DR
   of two or three sentences, then one line per row. The line states what the step does, why
   it is needed, how it helps the end goal, and whether it is `needed` or `optional`. It uses
-  plain words, with no file name, command or code. Mark a row optional only when the goal can be reached without
-  it, and prefer moving such a row to the task queue, because the user needs one clear path
-  from start to finish. Run `/unslop` on the section before the map is built. The section is
+  plain words, with no file name, command or code. A node shows about 100 characters of what
+  the step does, and the panel shows the rest. Mark a row optional only when the goal can be reached without
+  it. Move such a row to the task queue unless the user put it on the path, because the user
+  needs one clear path from start to finish. Run `/unslop` on the section before the map is built. The section is
   not part of any registration, so it can be reworded without breaking a lock.
 - **Then the Overview.** The map must not leave anything out. Each row's panel shows the
   plain line first and folds the done-condition, budget and expected outcome of its
@@ -98,7 +113,9 @@ other change of the path goes back to step 2.
   the goal that
   the user confirmed: the part's name as the user knows it, what it settles in one sentence,
   and the rows that serve it, such as `3, 5-7`. Every row of **Steps** is in exactly one
-  part; a row that serves no part is not needed by the goal and goes to the task queue.
+  part. The first two steps serve every part, so they form a part of their own, such as
+  "Shared first steps". Any other row that serves no part is not needed by the goal and goes
+  to the task queue.
 - Fill **End goal and its test** and **Inventory**.
 - Step 1 is tests and CI (5.2), including the proof that CI fails on a broken commit.
 - Step 2 is one unit that runs from input to ledger row, with every other part stubbed.
