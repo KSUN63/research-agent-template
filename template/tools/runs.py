@@ -15,12 +15,12 @@ Standard library only, because the tools run under the system ``python3``.
 
 Usage
 -----
-``python3 tools/runs.py plan "Time the baseline on three sizes" --step 3 --where "this computer" --cost "20-30 minutes"``
+``python3 tools/runs.py plan "Time the baseline" --step 3 --where "here" --cost "30 minutes"``
     Register a run before it starts. A cost is a number or a range with a unit, such as
     ``4 GPU-hours`` or ``12 USD``, or ``not-verified`` when nobody can estimate it.
 ``python3 tools/runs.py start R1 [--by "job 1234"]``
     The run starts now. Commit the record before the run begins.
-``python3 tools/runs.py finish R1 --outcome done --cost "25 minutes" --result "..." --evidence runs/a/log.txt``
+``python3 tools/runs.py finish R1 --outcome done --cost "25 minutes" --result "..." --evidence LOG``
     The run ended: ``done``, ``failed`` or ``stopped``. A second ``finish`` corrects the first.
 ``python3 tools/runs.py drop R1 --reason "..."``
     A planned run will not happen.
@@ -232,8 +232,9 @@ class RunLog:
             return "No run is registered."
         ended = [run for run in runs if run.cost]
         return (
-            f"{len(ended)} of {len(runs)} runs have ended and used {total([r.cost for r in ended])}; "
-            f"the estimate for all {len(runs)} was {total([r.estimate for r in runs])}."
+            f"{len(ended)} of {len(runs)} runs have ended and used "
+            f"{total([run.cost for run in ended])}; the estimate for all {len(runs)} was "
+            f"{total([run.estimate for run in runs])}."
         )
 
     def find(self, run_id: str) -> Run:

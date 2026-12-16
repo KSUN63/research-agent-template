@@ -6,12 +6,13 @@ accepted its step record, by the verdict of that record. The rows and the record
 by ``tools/plan_steps.py``, as the plan page reads them, so the two pages show every row
 alike. A row or a record that the map cannot show gets no node, and the page names it at the
 top in plain words. Each run of ``memory/runs.jsonl`` (``tools/runs.py``) and each entry of
-``memory/attempts.jsonl`` hangs below the step that it belongs to, and the end goal closes the
-map. A box above the map states what is happening now: the runs that are running or planned,
-the steps in work, and the results that wait for the user. Clicking a node shows its question, its conclusion and
-the facts behind it, with a link to every cited file that exists and a mark on every cited
-file that does not. The page is generated from the repository and holds nothing that the
-files do not, so the same files can later become slides or a report.
+``memory/attempts.jsonl`` hangs below the step that it belongs to, and the end goal closes
+the map. A box above the map states what is happening now: the runs that are running or
+planned, the steps in work, and the results that wait for the user. Clicking a node shows
+its question, its conclusion and the facts behind it, with a link to every cited file that
+exists and a mark on every cited file that does not. The page is generated from the
+repository and holds nothing that the files do not, so the same files can later become
+slides or a report.
 
 Standard library only. The page is one self-contained HTML file with no external script.
 
@@ -507,7 +508,8 @@ class MapPage:
         as_of = f"<p>{html.escape(self.map.effort)}" if self.map.effort else "<p>"
         if self.map.as_of:
             as_of += f" The last entry about a run is from {html.escape(_when(self.map.as_of))}."
-        return f'<section class="now"><h2>What is happening now</h2><ul>{rows}</ul>{as_of}</p></section>'
+        title = "<h2>What is happening now</h2>"
+        return f'<section class="now">{title}<ul>{rows}</ul>{as_of}</p></section>'
 
     def _listed(self, nodes: list[Node]) -> str:
         """Return the first few nodes as buttons, and how many more the map shows."""
