@@ -12,7 +12,7 @@ the user's, never run `git reset --hard`, `git clean` or `git checkout .`, and n
 with `git add -A` or `git add .`.
 
 This file covers a folder that already holds code, documents or results. For a new, empty
-project, read [SETUP.md](https://raw.githubusercontent.com/KSUN63/research-agent-template/dev/SETUP.md)
+project, read [SETUP.md](https://raw.githubusercontent.com/KSUN63/research-agent-template/main/SETUP.md)
 instead.
 
 ## Paths: one absolute path, used everywhere
