@@ -1,0 +1,18 @@
+== step 3: checks
+repo: yes
+clean: yes
+answers file: absent
+branch: chore/adopt-research-agent-template
+== step 5: copier copy --defaults --overwrite
+exit 0
+== step 6: user files that Copier changed (git diff --name-only)
+.gitignore
+CLAUDE.md
+README.md
+pyproject.toml
+== untracked files that Copier added: 15
+== myanalysis/core.py unchanged: yes
+== restore README.md with checkout HEAD
+# My analysis
+== old CLAUDE.md text is readable from HEAD
+# Old agent notes

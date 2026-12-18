@@ -13,7 +13,7 @@ after it.
 | | Route 1: an empty project | Route 2: an existing code folder |
 | --- | --- | --- |
 | Choose it when | You start a new project in a new, empty folder | The folder already holds your code, documents or results, under git |
-| What you do first | Paste one line into a new Claude Code session | Run Copier in the folder yourself, then type `/onboard` |
+| What you do first | Paste one line into a new Claude Code session | Paste one line into a new Claude Code session in the folder, then type `/onboard` in a new session |
 | Then | The first conversation, below | The same conversation; after it, `/adopt` reads the folder and fills in your path with what it already holds |
 | How well it works today | The conversation worked well in the trials so far. Drawing the map during it was added on 2026-12-17 and has not yet run in a live session | The conversation and the map were added to this route on 2026-12-17 and have not yet run in a live session |
 
@@ -99,8 +99,11 @@ license can stay `undecided`. To record it later, commit your work and run
 
 This route keeps your work and adds the template around it.
 
-**First commands.** The one-line setup does not cover this route, so run Copier yourself.
-Commit your work first; for a first trial, use a copy of the folder.
+**First line.** Open a new Claude Code session in the folder and paste the line from the
+[README](../README.md). The agent follows [SETUP-EXISTING.md](../SETUP-EXISTING.md): it asks
+which folder to use, whether to work on a branch or a copy, and how to keep your own files,
+adds the template, puts your files back as agreed, and commits. To do it by hand instead,
+commit your work first; for a first trial, use a copy of the folder.
 
 ```bash
 cd my-existing-folder
@@ -110,12 +113,12 @@ uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template .
 ```
 
 Copier asks the same questions as in route 1, and a rough end goal is enough here, because
-`/onboard` asks you to restate it. Copier writes over `CLAUDE.md`, `README.md`, `.gitignore`
-and sometimes `tests/conftest.py`. Keep your own `README.md`. Keep the template's
-`CLAUDE.md`, and paste your earlier one under a heading "Notes from before the template" at
-its end. For `.gitignore` and `conftest.py`, keep yours and append the template's lines. Then
-commit by explicit path, not with `git add -A`. [ONBOARDING.md](../ONBOARDING.md) walks through
-these steps in detail.
+`/onboard` asks you to restate it. Copier writes over `CLAUDE.md`, `README.md`, `.gitignore`,
+`pyproject.toml` and sometimes `tests/conftest.py`. Keep your own `README.md`. Keep the
+template's `CLAUDE.md`, and paste your earlier one under a heading "Notes from before the
+template" at its end. For `.gitignore` and `conftest.py`, keep yours and append the
+template's lines, and merge `pyproject.toml`. Then commit by explicit path, not with
+`git add -A`. [ONBOARDING.md](../ONBOARDING.md) walks through these steps in detail.
 
 **Then start a new session in the folder and type `/onboard`.** It holds the first
 conversation above and draws your path on the map. Then it hands over to `/adopt`, which

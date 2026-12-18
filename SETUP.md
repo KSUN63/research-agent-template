@@ -11,11 +11,10 @@ folder now holds, and that running this file again needs an empty folder. Do not
 edit anything to recover. Whether to remove the folder or fix the cause is the user's choice.
 
 This file covers a **new** project. If the user wants to add the template to a folder that
-already holds their code or documents, stop and point them to Case 1 of
-[ONBOARDING.md](https://github.com/KSUN63/research-agent-template/blob/main/ONBOARDING.md),
-because that path needs the user's own decisions. Tell them that `/onboard` then starts with
-the same conversation as a new project: the end goal, what they already have in mind, and the
-path drawn on a map until they are happy with it, before the folder is read.
+already holds their code or documents, stop, and follow
+[SETUP-EXISTING.md](https://raw.githubusercontent.com/KSUN63/research-agent-template/dev/SETUP-EXISTING.md)
+instead. It asks which folder to use and how to keep the user's own files before it adds the
+template.
 
 ## Paths: one absolute path, used everywhere
 
