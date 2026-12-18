@@ -52,14 +52,7 @@ machine and the resources that the agent may use.
 ### Route 1: an empty project
 
 **First line.** Open a new Claude Code session in the folder where you keep your projects,
-and paste the line for the version that you want. The newest version, from the `dev` branch,
-holds the changes that are not released yet:
-
-```text
-Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/dev/SETUP.md and follow it step by step.
-```
-
-The latest release, from the `main` branch:
+and paste this line. It installs the latest release:
 
 ```text
 Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/main/SETUP.md and follow it step by step.
@@ -78,11 +71,11 @@ from those files rather than from the earlier conversation.
 The plan approval locks the expectation of each step that the plan states, so those steps
 start without a second approval.
 
-**Running the setup commands yourself.** These install the newest version. For the latest
-release, leave out `--vcs-ref dev`.
+**Running the setup commands yourself.** These install the latest release. For the changes
+that are not released yet, add `--vcs-ref dev` after `copier copy`.
 
 ```bash
-uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template my-project
+uvx copier copy gh:KSUN63/research-agent-template my-project
 cd my-project
 git init
 uv sync --all-extras
@@ -109,7 +102,7 @@ commit your work first; for a first trial, use a copy of the folder.
 cd my-existing-folder
 git status            # commit anything open first
 git switch -c chore/adopt-research-agent-template
-uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template .
+uvx copier copy gh:KSUN63/research-agent-template .
 ```
 
 Copier asks the same questions as in route 1, and a rough end goal is enough here, because
