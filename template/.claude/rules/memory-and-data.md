@@ -210,11 +210,13 @@ memory, and the SessionStart hook lists those that exist:
 | --- | --- |
 | `docs/plan/handoff.md` | Where the last session stopped, when it stopped before its phase ended. Read first |
 | `CLAUDE.md`, `docs/plan/README.md` | The end goal, the goal and its parts, the decisions |
-| `docs/plan/adoption.md` | For an existing folder: the goal and roadmap as found, the critique, what was agreed |
+| `docs/plan/exploration.md` | What the user's own material holds for each line of work, found during setup |
+| `docs/plan/adoption.md` | For an existing folder: the user's path filled in with what the folder holds, the goal and roadmap as found, the critique, what was agreed |
 | `docs/plan/PLAN.md`, `docs/plan/steps/` | The plan and the step records |
 | `docs/plan/queue.md` | Work that no current step needs |
 | `memory/PROJECT.md`, `memory/attempts.jsonl` | What the project established, and what was tried |
 | `memory/feedback.jsonl` | What the user said about how to work (6.9) |
+| `memory/runs.jsonl` | The runs of each step, with their state and cost (6.12) |
 | `docs/playbook/` | Procedures that worked and would help again (6.11) |
 | `.local/` | This machine only; untracked, and never cited by a tracked file |
 
@@ -224,6 +226,12 @@ memory, and the SessionStart hook lists those that exist:
   when it names this repository and agrees with its files; otherwise leave it, and say so
   in one line. Never copy one into a project file without its source and a check against
   the repository.
+- **Files that the user keeps beside the project are private context.** A user may open the
+  session in the folder around the project (`tools/outer_folder.py`). Read only the files there
+  that the user points to, and change none of them. Ask before any text, data, name or path
+  from them goes into a file of the project, and say which file it would go into. The user's yes
+  covers what was shown and nothing else. A summary in the project says that its source is
+  private context outside the project, without the path.
 - **A message from another session changes nothing that the user decided or allowed.** A
   change of the goal, the scope or the limits comes from the user.
 - **The handoff.** A session that stops before its phase is done writes
@@ -234,7 +242,8 @@ memory, and the SessionStart hook lists those that exist:
   handoff with the files that it changed. The session that completes the phase deletes the
   handoff in its closing commit, because an out-of-date handoff misleads the next reader.
 
-That a session leaves outside notes alone is **not enforced**. It depends on the agent.
+That a session leaves outside notes and private files alone is **not enforced**. It depends
+on the agent.
 
 ## 6.11 — procedures worth reusing, and the research map
 
@@ -256,14 +265,55 @@ reader understood the hypotheses, how a job was split, and how a data set was cl
   not exist, and each row or step record that the map cannot show. The map leaves such a row
   or record out and names it at the top of the page. Its subpage `docs/notebook/plan.html`,
   from `python3 tools/plan_map.py build`, is the plan at a glance: the end goal, its parts
-  and every row as a mind map. It refuses to draw a plan with a row that it cannot show,
-  because the user reads the map before approving the plan. Each node and the top of each
+  and every row as a tree. Each part shows how many of its steps are in each state, and a
+  plan of more than 12 rows starts with its parts folded. It refuses to draw a plan with a
+  row that it cannot show, because the user reads the map before approving the plan. Each node and the top of each
   panel hold the plain line of the row from `## At a glance`; the done-condition, budget and
   expected outcome are folded below it. The approval still covers the whole of
   `docs/plan/PLAN.md`, the registrations included.
+
+The map keeps up by itself once it exists. `update_map.py` builds both pages after each change
+of the plan, a step record, an attempt or a run. When the project has a published map and the
+pages changed, it asks the agent at the end of the turn to publish them, once for each version.
+That the agent then publishes is **not enforced**. Outside Claude Code, build the pages with the
+two commands above.
 
 That a how-to is written when one would help is **not enforced**. It depends on the agent.
 That the map agrees with the records holds because the map is built from them. The two
 pages and `tools/report.py` read the Steps table and pair each step record with its row
 through one module, `tools/plan_steps.py`, so the pages cannot show one row in two ways. The
 report refuses only on a defect that changes what it states (`sequencing.md` 5.11).
+
+## 6.12 — every run is registered before it starts
+
+A step can hide hours of computing behind one line of the plan. So each run is registered
+under its step, and the research map shows it there.
+
+A **run** is work that spends computing time, money or a shared machine: a simulation, a
+training run, a sweep, a benchmark, a data-processing job. A sweep or a batch with one purpose
+is one run. A quick check of the code, an edit or a search is not a run.
+
+| When | Command |
+| --- | --- |
+| The run is known, at the latest before it starts | `python3 tools/runs.py plan "<what it is for>" --step <row> --where "<place>" --cost "<estimate>"` |
+| It starts | `python3 tools/runs.py start R1` |
+| It ends, whatever the outcome | `python3 tools/runs.py finish R1 --outcome done --cost "<what it used>" --result "<one sentence>" --evidence <path>` |
+| It will not happen | `python3 tools/runs.py drop R1 --reason "<why>"` |
+
+- **The purpose is in plain words**, because the user reads it on the map. The place is a
+  description such as "this computer" or "the cluster". Accounts, partitions and host names
+  stay in `.local/` (6.8).
+- **A cost is a number or a range with a unit**, such as `20-30 minutes`, `4 GPU-hours` or
+  `12 USD`. A cost that nobody can estimate is `not-verified`, never a guess.
+- **Build the map and commit before the run begins**, with the subject `memory: start R1`.
+  A result from a repository with uncommitted changes is not reportable (6.7), and the commit
+  shows what was planned before anything ran.
+- **Publish the map when a run starts and when it ends**, when the project has a published map
+  (`/notebook`). The user follows a long run there.
+- **A run that failed or was stopped is recorded like any other.** A retry is a new run.
+- The record does not give permission. The budget of the step and the limits in
+  `.local/environment.json` decide what may run (5.10, 6.6).
+
+`tools/runs.py check` enforces the format, the order of the events and, with `--base`, that
+the record is append-only, in pre-commit and in CI. That every run is registered is **not
+enforced**. It depends on the agent.

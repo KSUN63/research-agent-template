@@ -87,6 +87,12 @@ one until it is committed with its analysis, and also after that while its verdi
 waits for the user's acceptance at the end of the run. Work in parallel only inside
 a step, and only where the parts have disjoint files and independent verification (5.6).
 
+**Register every run before it starts** (6.12). A run is work that spends computing time,
+money or a shared machine. Run `python3 tools/runs.py plan` when the plan did not list it yet,
+then `start`, build the map, and commit. Run `finish` when it ends, also when it failed, and
+build the map again. Tell the user in one line when a run starts, with its estimated cost, and
+when it ends, with its result.
+
 When an approach is abandoned for another inside the step, run `/record-attempt` before the
 next approach starts, and add the approach to the Result section of the step record.
 

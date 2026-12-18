@@ -7,6 +7,7 @@ Requires ``copier``, ``uv`` and ``git`` on PATH, and network access for ``uv syn
 """
 
 import ast
+import shutil
 import subprocess
 import tomllib
 from pathlib import Path
@@ -96,6 +97,28 @@ def test_generated_project_passes_its_own_checks(
     assert run(project, "git", "status", "--porcelain").stdout == "", "the checks changed files"
 
 
+def test_a_project_without_a_remote_sees_its_checks_pass_and_then_fail(tmp_path: Path) -> None:
+    """Step 1 of the plan can be done on one machine, with the steps of the shipped workflow."""
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    project = tmp_path / "project"
+    assert copier(project, package_name="verify_me").returncode == 0
+    for command in (["git", "init", "-q"], ["uv", "lock"], [*git, "add", "."]):
+        assert run(project, *command).returncode == 0
+    assert run(project, *git, "commit", "-qm", "init").returncode == 0
+    assert run(project, "git", "remote").stdout == ""
+
+    done = run(project, "python3", "tools/local_ci.py")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "== Adversarial battery" in done.stdout and ": passed" in done.stdout
+
+    registry = project / "contracts" / "capabilities.json"
+    registry.write_text(registry.read_text() + "\n")
+    assert run(project, *git, "commit", "-qam", "break one thing").returncode == 0
+    done = run(project, "python3", "tools/local_ci.py")
+    assert done.returncode == 1
+    assert "FAILED at 'Contract registry is current'" in done.stdout
+
+
 def test_quotes_and_backslashes_in_free_text_answers_reach_the_project_intact(
     tmp_path: Path,
 ) -> None:
@@ -111,6 +134,31 @@ def test_quotes_and_backslashes_in_free_text_answers_reach_the_project_intact(
     assert meta["authors"] == [{"name": author, "email": ANSWERS["author_email"]}]
     module = ast.parse((project / "src" / "crystal" / "__init__.py").read_text())
     assert ast.get_docstring(module) == f"{title}."
+
+
+def test_the_license_stays_undecided_until_it_is_recorded(tmp_path: Path) -> None:
+    """A skipped license question records no license, and the choice can be made later."""
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    source = tmp_path / "template-repo"
+    shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns(".git", "worktrees"))
+    for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "v1"], ["tag", "v1.0.0"]):
+        assert run(source, *git, *command).returncode == 0
+
+    project = tmp_path / "project"
+    answers = [part for item in ANSWERS.items() for part in ("-d", "=".join(item))]
+    done = run(tmp_path, "copier", "copy", "--defaults", *answers, str(source), str(project))
+    assert done.returncode == 0, done.stderr
+    pyproject = project / "pyproject.toml"
+    assert "license" not in tomllib.loads(pyproject.read_text())["project"]
+
+    for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "init"]):
+        assert run(project, *git, *command).returncode == 0
+    update = ["copier", "update", "--vcs-ref=:current:", "--defaults"]
+    done = run(project, *update, "--data", "license=Apache-2.0")
+    assert done.returncode == 0, done.stderr
+    assert tomllib.loads(pyproject.read_text())["project"]["license"] == {"text": "Apache-2.0"}
+    changed = run(project, "git", "status", "--porcelain").stdout.split()
+    assert changed == ["M", ".copier-answers.yml", "M", "pyproject.toml"]
 
 
 @pytest.mark.parametrize(

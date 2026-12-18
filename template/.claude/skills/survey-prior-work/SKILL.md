@@ -9,7 +9,8 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task, Agent, WebSearch, WebF
 
 `.claude/rules/sequencing.md` 5.9 is the authority.
 
-This skill runs in the planning session, before `docs/plan/PLAN.md` is written. A method that
+This skill runs in the planning session, before `docs/plan/PLAN.md` is written. `/onboard` may
+already have written a first set of entries; do not repeat its searches. A method that
 is implemented again because nobody searched costs a step. A comparison against a baseline
 whose published number nobody looked up produces a result that cannot be placed.
 

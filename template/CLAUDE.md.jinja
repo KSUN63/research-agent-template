@@ -23,7 +23,7 @@ The rules live in `.claude/rules/` and load alongside this file.
 | --- | --- |
 | `endpoint-contracts.md` | **Rules 1–2.** The six-part contract that every endpoint carries, generated and checked. One endpoint, one home. |
 | `change-scope.md` | **Rule 3.** What to implement, the three tiers, how a task is cut into steps, what one pull request contains, what is tested. |
-| `working-method.md` | **Rule 4.** Uniform input and output shape, worked instances, the adversarial battery, independent review, gap analysis, and "a check that cannot fail is not a check". |
+| `working-method.md` | **Rule 4.** Uniform input and output shape, worked instances, the adversarial battery, independent review, gap analysis, "a check that cannot fail is not a check", and how to run an agent whose type is not loaded. |
 | `sequencing.md` | **Rule 5.** It covers three phases in three sessions, one step at a time, CI first, how a step is closed, two plans and the handoff. It also covers the step record (the expectation before the work, the analysis after it) and the search of prior work during planning. Section 5.10 covers what the agent decides alone and where it stops, and 5.11 covers the report that a run hands to the user. |
 | `memory-and-data.md` | **Rule 6.** The record of past attempts, honest entries, data outside git, the machine record, what a reproducible result records, and the two memories: the project summary and the machine notes. |
 | `writing-style.md` | Everything that a user or a developer reads. Not code. Section 7: a shared report is in plain English and follows `docs/templates/report.md` (summary, assumptions, findings, next steps). |
@@ -61,7 +61,7 @@ never ASCII art.
 
 | Phase | Skill | Ends when |
 | --- | --- | --- |
-| Setup | `/onboard`, with `/adopt` for an existing folder | The user confirmed the goal and its parts, recorded in `docs/plan/README.md`, and `.local/environment.json` records the machine, the scheduler and the resources that the user allowed |
+| Setup | `/onboard`, with `/adopt` for an existing folder | The user confirmed the goal and its parts, recorded in `docs/plan/README.md`, and the path on the plan map (`docs/plan/PLAN.md` at `Status: outline`), and `.local/environment.json` records the machine, the scheduler and the resources that the user allowed |
 | Planning | `/plan-project`, with `/survey-prior-work` | `docs/plan/prior-work.md` holds what is published, and `docs/plan/PLAN.md` has `Status: approved`, set by the user |
 | Implementation | `/work` | One step per session is the normal size |
 
@@ -109,7 +109,7 @@ as a comment, a docstring or formatting, needs lint only.
 | Result, analysis, proposals for the plan, then wait for the acceptance | `/reevaluate` | 5.8 |
 | Close the step, one pull request | `/ship-slice` | 5.3, 3.4 |
 | Rebuild the research map, a clickable view of the plan, records and attempts | `/notebook` | 6.11 |
-| Make a page plain before anyone reads it: check, fresh-eyes rewrite, facts kept | `/unslop` | writing-style 8 |
+| Check how a page reads, as a guideline: script check, optional fresh-eyes rewrite, facts kept | `/unslop` | writing-style 8 |
 
 ### What is enforced, and where (3.6)
 
@@ -126,6 +126,8 @@ hooks (the gates and the review record) run only in a Claude Code session.
 | Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, a change to the four lines that a person sets, and the commands `step_record.py approve` and `accept`. Blocks on input that it cannot read. |
 | Claude Code | `PostToolUse` → `lint_after_edit.py` | Lints and format-checks an edited file; reports when no ruff was found. |
 | Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files in the code folders have no review record that holds the hash of that state. |
+| Claude Code | `PreToolUse` and `PostToolUse` → `record_approval.py` | Records the approval of the plan when the user chooses it in the question prompt. **Denies** a question about the approval in other words, because its answer would not count. |
+| Claude Code | `PostToolUse` and `Stop` → `update_map.py` | Builds the research map again when a file that it shows has changed. At `Stop`, **blocks** once per version while a published map is behind, so that the agent publishes it. |
 | Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Shows the user the command when a record waits for a person. |
 | Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
 | pre-commit | `.pre-commit-config.yaml` | Lint and format against `.baseline.json`, large files and data files, frozen diff, attempts record, feedback record, step records, run report, task queue, contract registry. |
@@ -154,6 +156,7 @@ uv run python contracts/route.py --have <inputs that you hold>
 python3 tools/memory.py search <terms>          # prior attempts
 python3 tools/memory.py record --help           # record one attempt
 python3 tools/feedback.py summary               # the user's preferences and notes
+python3 tools/runs.py list                      # the runs of each step and their cost
 python3 tools/data_manifest.py add <path> --source "<origin and date>"
 python3 tools/data_manifest.py verify
 python3 tools/environment.py check [--compute]  # the machine record
@@ -162,10 +165,12 @@ python3 tools/report.py write                   # the report of the run, from th
 python3 tools/step_record.py check              # their format and their locks
 uv run python tools/baseline.py check           # lint, format, types against .baseline.json
 python3 tools/archive.py check                  # the archive of superseded documents
+python3 tools/outer_folder.py check             # the folder around this project, when it is set up
 ```
 
 `data/`, `tests/data_local/`, `runs/` and `.local/` are not in git. `data/manifest.jsonl`,
-`memory/attempts.jsonl`, `memory/feedback.jsonl` and `memory/PROJECT.md` are.
+`memory/attempts.jsonl`, `memory/feedback.jsonl`, `memory/runs.jsonl` and
+`memory/PROJECT.md` are.
 
 `memory/PROJECT.md` is the summary of what the project has established, and it is a
 deliverable. It holds only what is true on every machine. What was learned about one
@@ -183,7 +188,7 @@ it first.
 weights, no private dependency, no shared filesystem and no data file. Everything else
 carries `@pytest.mark.compute` or `@pytest.mark.local_data`. **The workflow is
 `not-verified` until it has gone red on a deliberately broken commit** — see
-`docs/plan/ci.md`.
+`docs/plan/ci.md`. Without a remote, `python3 tools/local_ci.py` runs the same steps here.
 
 ---
 

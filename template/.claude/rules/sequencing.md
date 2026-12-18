@@ -12,7 +12,7 @@ conversation of an earlier one, because that conversation cannot be reproduced.
 
 | Phase | Session | Skill | Ends when |
 | --- | --- | --- | --- |
-| Setup | 1 | `/onboard` | `.local/environment.json` passes `tools/environment.py check` |
+| Setup | 1 | `/onboard` | The user has confirmed the goal, its parts and the path on the plan map (`docs/plan/PLAN.md` at `Status: outline`), and `.local/environment.json` passes `tools/environment.py check` |
 | Planning | 2 | `/plan-project` | `docs/plan/PLAN.md` has `Status: approved`, set by the user |
 | Implementation | 3 and later | `/work` | One step per session is the normal size |
 
@@ -22,6 +22,18 @@ gate denies an edit in the code folders; exploratory code goes in `.scratchpad/`
 folders are those that `pyproject.toml` lists under `[tool.research-agent]` as `source`, and
 `src/` when it lists none. An adopted project whose package is elsewhere lists that folder
 (`/adopt`), because a gate does not watch a folder that is not listed.
+
+Setup starts with a conversation, on a new project and on an existing folder alike. The
+agent asks for the end goal and for how the user would approach it, draws the path on the
+plan map as they talk, and starts no agent until the user is happy with the map. In an
+existing folder, what the folder holds then fills in that path; it does not set it
+(`/onboard`, `/adopt`). The map is drawn again with what the reading found, and a step that
+the user was unsure of is marked "To revisit" until a finding or a result settles it. A
+planning session starts from that map, agrees with the user on the whole path, and works out
+the steps only after the user confirmed it (`/plan-project`). The user approves
+the plan by answering the agent's question prompt, and the hook `record_approval.py` records
+that answer. Without the prompt, the user runs
+`python3 tools/step_record.py approve plan --by "<name>"`.
 
 A revision of the plan is a planning session. The user sets `Status: draft`, the plan is
 revised, and the user approves it again.
@@ -48,7 +60,8 @@ CI" and record where its result lives.
 
 A repository with no CI is `not-verified`, never "passing", and the plan states the
 denominator ("1 of 5 repositories has CI"). Rule 4.6 applies to CI itself: **a workflow is
-not trusted until it has been seen to go red on a deliberately broken commit.** CI
+not trusted until it has been seen to go red on a deliberately broken commit.** Without a
+remote, `python3 tools/local_ci.py` runs the same steps on this machine. CI
 credentials are the user's to create and grant; never commit a token, and never work around
 a missing one.
 
@@ -150,7 +163,8 @@ five parts, and it writes the hash of that row into the record. From then on
 `step_record.py check` fails whenever that row has changed, so **a registration still cannot
 be reworded after the work**, and the agent still cannot write an expectation that nobody
 approved. The line `Status: approved` is the user's, and `guard_step_record.py` denies an
-agent's edit that writes it.
+agent's edit that writes it. The hook that records the user's answer to the question prompt
+writes it for the user (5.0).
 
 The lock is verified against the text of the row it cites, and not against the status of the
 plan. A planning session that sets `Status: draft` to work on later rows therefore does not
@@ -198,6 +212,21 @@ Three properties hold:
   of a record that has already run, and the record then fails `check` until an Amendments
   entry states what happened.
 
+### Dead ends and restarts
+
+The analysis of every step also states whether the step still reaches the end goal, on the
+line `Reaches the end goal:` (`docs/plan/steps/README.md`). A step that failed in a way that
+no later row can route around is a **dead end**, and both maps show it in its own color
+once a person accepts the record. The consequence for the plan then covers every row that
+waits for the dead end, and a later result that changes the answer for a closed record is
+added under that record's **Amendments**. When the scope changes, a planning session may
+restart a finished or dead-end step by adding a row that opens with `Restarts row <n>:`;
+the old row and its record are not reopened.
+
+`tools/step_record.py accept` notes a record that lacks the line, and the plan map lists
+such steps as not re-evaluated. Neither refuses the record, because records analyzed before
+the line existed lack it too. That the line is written is therefore **not enforced**.
+
 The trivial tier (3.2) needs no record. The lines `Status`, `Approved by`, `Registered` and
 `Plan reviewed by` of a record are set by a person through the tool, or by the plan's own
 approval on the first route; an agent sets none of them by editing the file.
@@ -207,7 +236,9 @@ approval on the first route; an agent sets none of them by editing the file.
 A plan that implements a method, compares methods, or reports a number against a baseline
 starts with a search of the literature and of public code. The search runs **in the planning
 session**, through subagents (`/survey-prior-work`), also when the user supplied background
-papers, because the background may not hold the one source that matters.
+papers, because the background may not hold the one source that matters. When `/onboard` has already
+searched, the planning session reads its entries in `docs/plan/prior-work.md` and searches only
+for the methods and comparisons that they do not cover.
 
 The result is `docs/plan/prior-work.md`, and it has three uses:
 

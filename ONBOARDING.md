@@ -22,15 +22,17 @@ conversation of an earlier one.
 
 | Session | You type | It ends when | What you do in it |
 | --- | --- | --- | --- |
-| Setup | `/onboard` | The goal and its parts are agreed and committed, and the machine record passes its check | Answer one question at a time: the goal, what would show it wrong, which parts make sense, the machine and the resources the agent may use |
-| Planning | `/plan-project` | You set `Status: approved` in `docs/plan/PLAN.md` | Read the literature summary, the proposed steps and the critic's comments, settle the open decisions, approve the plan |
+| Setup | `/onboard` | The goal, its parts and the path on the plan map are agreed and committed, and the machine record passes its check | Talk it through, one question at a time: the goal, what would show it wrong, what you already have in mind, and the budget. Adjust the map of your path until you are happy with it; only then do agents read and search. Then confirm the map with what they found, and answer the machine questions |
+| Planning | `/plan-project` | You approve the plan by choosing "Approve the plan" when the agent asks | Check that the path on the plan map still holds, then read the literature summary, the steps and the critic's comments, settle the open decisions, and approve the plan |
 | Implementation | `/work` | One step is closed: tested, reviewed, recorded and committed | Approve what the step expects before it runs, and accept its analysis after it |
 
 ## Case 1: an existing folder
 
-The aim of the first session is to learn where the project stands before anything changes.
-The agent reads, rebuilds the goal and the roadmap that already exist, and has an independent
-critic check them. It writes plans only and changes no code.
+The aim of the first session is a clear map of your path to the end goal, and then of where
+the project stands on that path. The agent first asks for the goal and for how you would
+approach it, and draws your path before it reads the folder. It then reads the folder, fills
+in each step of your path with what the folder already holds, rebuilds the old roadmap, and
+has an independent critic check both. It writes plans only and changes no code.
 
 1. **Commit your work and make a branch.** For a first trial, work on a copy of the folder.
 
@@ -42,7 +44,8 @@ critic check them. It writes plans only and changes no code.
 
 2. **Add the template.** Copier asks for the title, the project slug, the package name, the
    end goal, the domain, the author's name and email, the Python version and the license.
-   Copier takes the latest release of the template. A rough end goal is fine at this
+   Copier takes the latest release of the template. For the newest version, add
+   `--vcs-ref dev` after `copier copy`. A rough end goal is fine at this
    stage, because setup asks you to restate it.
 
    ```bash
@@ -59,6 +62,14 @@ critic check them. It writes plans only and changes no code.
    folder's size, the end goal as Copier recorded it, and one question about what the
    project should show. Nothing is written yet.
 
+   **Talk through your path first.** The agent asks what you already have in mind; rough
+   notes in any order are fine, and you may start from where the project stands today. It
+   writes them back as a short plan, draws it on the plan map, and redraws it until you are
+   happy with it. A step you are unsure of is marked "To revisit" and comes back with what
+   the reading finds. Then it asks for the budget. Nothing in the folder is read before
+   this, so the path follows your goal and not the old work. Take as long as you need; the
+   conversation may be a session of its own.
+
 5. **Choose what to read.** When the folder is large, `tools/survey_folder.py` says so, and
    the agent asks which parts to read. "Documents first" is a good default: it reads the
    plans and handover notes, then only the code they point to.
@@ -68,16 +79,18 @@ critic check them. It writes plans only and changes no code.
    | Section | Tells you |
    | --- | --- |
    | Read and not read | What the picture rests on, and what it does not cover |
+   | The confirmed path, filled in | For each step of your path: what the folder already has, with evidence: done, partly there, broken or missing |
    | The goal as found | What the documents say the project is for |
    | The roadmap as found | Each item marked done (with evidence), open, abandoned or `not-verified` |
    | What looks broken | Failing or unreachable parts, each with a file and line |
    | What looks superseded | Documents that a later one replaces, and files that nothing reads |
    | Critique | The independent critic's comments, ranked, each with an answer |
-   | Agreed with the user | Your goal, the fixes in the order you chose, and the next parts |
+   | Agreed with the user | Your goal, the fixes in the order you chose, and the parts |
 
 7. **Answer the five discussions.** The agent asks about the goal, then which fixes come
-   before new work, then what the cleanup covers, then the next parts, then
-   whether to search the literature. With the next parts, you give each open item of the
+   before new work, then what the cleanup covers, then the parts, then whether to search the
+   literature. The parts follow your path, and the agent lists each change that the folder
+   or the critic forced, with its evidence. With the parts, you give each open item of the
    old roadmap a destination: a part, the task queue, or out of scope. Planned features are
    yours to keep or drop; findings and finished work go to the queue. The cleanup is always
    row 0 of the plan, before any research row. It archives superseded plans, handoffs and
@@ -87,12 +100,17 @@ critic check them. It writes plans only and changes no code.
    Record your goal in your own words; it replaces the provisional sentence in `CLAUDE.md`
    after the agent asks you.
 
-8. **Answer the machine questions.** The agent looks for submission scripts you already use,
+8. **Confirm the map again.** The agent draws your path again. Each step's line says what the
+   folder already has for it. The cleanup comes first as row 0, and the fixes you chose come
+   right after the tests and CI of row 1. Adjust it until it shows
+   your path.
+
+9. **Answer the machine questions.** The agent looks for submission scripts you already use,
    then asks about the machine, the scheduler, the resources and the paths. Nothing there
    is guessed. The answers go to `.local/environment.json`, which is not committed.
 
-9. **Check the closing commit.** Setup ends with one commit of the planning files. Start a
-   new session for `/plan-project`.
+10. **Check the closing commit.** Setup ends with one commit of the planning files and the map.
+    Start a new session for `/plan-project`, which works out the steps of that map.
 
 **To see where a project stands at any later time**, run these and open the map:
 
@@ -109,6 +127,9 @@ python3 tools/notebook.py build                # the research map, docs/notebook
 1. **Generate the project.** The end goal is one sentence that a result could show false,
    for example "Method M reaches state S on system A at less than cost C".
 
+   These commands install the latest release. For the newest version, add `--vcs-ref dev` after
+   `copier copy`.
+
    ```bash
    uvx copier copy gh:KSUN63/research-agent-template my-project
    cd my-project
@@ -118,18 +139,29 @@ python3 tools/notebook.py build                # the research map, docs/notebook
    git add . && git commit -m "chore: generate from template"
    ```
 
-2. **Run `/onboard` in a new session.** It asks what the project should show and what
-   result would show it wrong. It then asks what you already have, records which literature
-   tools to use, and sends three literature searches in parallel: what is established, the
-   data sets and baselines, and the known failures. It brings back at most ten points for
-   you to correct, and proposes three to six parts until you confirm them.
+2. **Run `/onboard` in a new session.** Open it in the project folder. To open your sessions in
+   the folder around it, where you may keep private files, run
+   `python3 tools/outer_folder.py install` in the project first. `/onboard` asks what the project should show and what
+   result would show it wrong. It then asks what you already have in mind; rough notes in
+   any order are fine. It writes them back as a short plan, with separate lines of work
+   where parts do not need each other, draws it on the plan map, and asks for your opinion on
+   what would change it. It redraws the map until you are happy with it. A step you are unsure
+   of is marked "To revisit" and comes back with what the first checks find. Nothing is
+   investigated until you confirm that plan and give a budget. Subagents then
+   explore your material and search the literature: what is established, the data sets and
+   baselines, and the known failures. A short list shows what is finished and roughly how
+   long is left. The agent brings back at most ten points for you to correct, changes your
+   plan only where a finding forces it, and proposes three to six parts until you confirm
+   them. It then draws the map again with what was found, for you to confirm.
 
-3. **Run `/plan-project` in a new session.** It searches the published work in more depth,
-   writes `docs/plan/prior-work.md` and proposes steps, each with a done-condition that is a
-   command. An independent critic, the `plan-critic` agent, reviews the steps before you see
+3. **Run `/plan-project` in a new session.** It starts from the map of your path and checks
+   with you that it still holds. It then searches the published work in more
+   depth, writes `docs/plan/prior-work.md` and works out the steps, each with a done-condition
+   that is a command. An independent critic, the `plan-critic` agent, reviews the steps before you see
    them: their size, their order, their registrations, and for an adopted folder whether
-   every old roadmap item has a home. You read its comments with the plan, settle the open
-   decisions and approve the plan.
+   every old roadmap item has a home. You read its comments with the plan and the
+   estimated cost beside your budget, settle the open decisions, and approve the plan by
+   choosing "Approve the plan" when the agent asks.
 
 4. **Run `/work` once per step, each in a new session.** A plan row that states its
    registration (the expectation of the step) is locked when you approve the plan, and its

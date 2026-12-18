@@ -3,8 +3,10 @@
 Status: draft
 Approved by: —
 
-<!-- The user changes the two lines above to `Status: approved` and their name and date.
-     Until then the phase gate denies edits under src/. `/plan-project` writes this file. -->
+<!-- The user approves the plan in the question prompt of `/plan-project`, and a hook sets the two
+     lines above. An agent does not set them. The status is `outline` while the
+     user and the agent agree on the path, then `draft`, then `approved`.
+     Until then the phase gate denies edits under src/. `/onboard` draws its outline with the user, and `/plan-project` works out the steps. -->
 
 ## At a glance
 
@@ -13,7 +15,8 @@ The plan in plain words, for a reader who will not read the rest of this file.
 refuses a row that has no line here. Each line says what the step does, why it is needed and
 how it helps the end goal, with no file names, commands or code: those stay in **Steps**. A
 step that the goal does not need is marked `optional`, and its node title starts with
-"Optional:". Run `python3 tools/unslop.py check` on this section before it is shown.
+"Optional:". Running `python3 tools/unslop.py check` on this section before it is shown is
+recommended; clear lines matter more than a clean check.
 
 TL;DR: First we make the automatic checks catch a broken change. Then we build the smallest
 working version of the method, from one input to one recorded result.
@@ -66,7 +69,9 @@ this plan. Row 2 states none, because its expectation depends on what the projec
 unit is, which this plan does not yet know; `/register-step` writes its record when its work
 is about to start, and a person approves that one (`.claude/rules/sequencing.md` 5.8).
 
-Status is one of: open, in progress, closed, dropped. The `Resource` column carries the
+Status is one of: open, in progress, closed, dropped. When the scope changes and a closed or
+dropped step must run again, a planning session adds a new row whose Step cell opens with
+`Restarts row <n>:`; the old row and its record stay as they were. The `Resource` column carries the
 budget of the step: the unit and the amount that it may spend (`change-scope.md` 3.3). It
 reads `none` where the step spends nothing that can be measured, and the Discretion part of
 the step record then states that the done-condition bounds the step (`sequencing.md` 5.10).
@@ -122,15 +127,16 @@ Add the workflow that runs the CI-safe selection, `pytest -m "not compute and no
 local_data"`, with the lint, format, type and import checks. Commit a deliberate break,
 record that run, fix it, and record the passing run. `docs/plan/ci.md` holds both, each with
 its command and its exit code, and with the run's URL where the repository has a remote.
+Without a remote, `python3 tools/local_ci.py` runs the same steps on this machine.
 
 This step does not show that the suite covers the project's own code, because the project
 has none yet. It shows that a failure reaches the author.
 
 #### Assumptions
 
-A1. The repository has a remote whose CI runs the workflow, or the project records the
-local script instead. Source: `docs/plan/ci.md`. False when neither exists, and the step
-then records CI as `not-verified: no remote`.
+A1. The repository has a remote whose CI runs the workflow, or `python3 tools/local_ci.py`
+runs its steps on this machine. Source: `git remote`, and the output of the tool. False when
+neither runs, and the step then records CI as `not-verified`, with the reason.
 
 A2. The CI-safe selection is not empty, so a red run is possible at all. Source: `tests/`.
 False when `pytest -m "not compute and not local_data"` collects no test.
@@ -147,7 +153,7 @@ selects at least one test that the break affects.
 | --- | --- | --- |
 | As expected | A failure reaches the author before a merge | Row 2 starts |
 | Contrary to the expectation | The red run passed, so the check cannot fail and is decoration (4.6) | Row 1 stays open until the selection includes a test that the break affects |
-| Undecided | No run could be made, because there is no remote and no local script | The step closes with CI `not-verified: no remote`, and the gap is stated in the handoff |
+| Undecided | No run could be made, on a remote or with `tools/local_ci.py` | The step closes with CI `not-verified` and the reason, and the gap is stated in the handoff |
 
 #### Discretion
 

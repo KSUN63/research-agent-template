@@ -33,6 +33,8 @@ tests/data_local/*
 # Per-machine Claude Code state.
 .claude/.stop_gate_state
 .claude/.reevaluate_gate_state
+.claude/.map_state
+.claude/.approval_question
 .claude/settings.local.json
 
 # The record of this machine's scheduler, resources and paths. Written by /onboard.

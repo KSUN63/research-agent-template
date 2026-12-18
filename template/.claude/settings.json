@@ -40,6 +40,17 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/record_approval.py"],
+            "timeout": 20
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit|NotebookEdit|Bash",
         "hooks": [
           {
@@ -78,6 +89,17 @@
     ],
     "PostToolUse": [
       {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/record_approval.py"],
+            "timeout": 20
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit",
         "hooks": [
           {
@@ -86,6 +108,18 @@
             "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/lint_after_edit.py"],
             "statusMessage": "Linting…",
             "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/update_map.py"],
+            "statusMessage": "Updating the research map…",
+            "timeout": 30
           }
         ]
       }
@@ -106,6 +140,13 @@
             "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/reevaluate_gate.py"],
             "statusMessage": "Checking the step record…",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/update_map.py"],
+            "statusMessage": "Updating the research map…",
+            "timeout": 30
           }
         ]
       }

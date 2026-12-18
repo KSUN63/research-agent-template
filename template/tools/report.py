@@ -384,7 +384,9 @@ def main(argv: list[str] | None = None) -> int:
     """Run the command line."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("command", choices=("write", "check"))
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="the repository")
+    parser.add_argument(
+        "--root", type=Path, default=Path(__file__).resolve().parent.parent, help="the repository"
+    )
     args = parser.parse_args(argv)
 
     report = RunReport(args.root.resolve())

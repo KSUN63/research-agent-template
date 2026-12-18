@@ -1,6 +1,6 @@
 ---
 name: notebook
-description: Build the research map - the plan, the step records and the attempts as one clickable HTML page in which each node shows its question, its conclusion and the facts behind it - with its subpage, the plan at a glance (the end goal, its parts and every row as a mind map), and publish both as one private Artifact where that tool exists. Use after /plan-project and /reevaluate, when the user asks where the project stands, and before a report or slides are written from the records.
+description: Build the research map - the plan, the runs of each step, the step records and the attempts as one clickable HTML page in which each node shows its question, its conclusion and the facts behind it - with its subpage, the plan at a glance (the end goal, its parts and every row as a mind map), and publish both as one private Artifact where that tool exists. Use when /onboard draws the path, after /plan-project and /reevaluate, when the user asks where the project stands, and before a report or slides are written from the records.
 allowed-tools: Read, Bash
 ---
 
@@ -9,7 +9,11 @@ allowed-tools: Read, Bash
 The map is a view of the repository. Each row of `docs/plan/PLAN.md` is a node, colored by
 its status, and by the verdict of its step record once a person has accepted that record. A
 row that the plan marks closed while its record is still in work is shown in work, and the
-label under each row says what the plan and the record each state. Each entry of
+label under each row says what the plan and the record each state. Each run of
+`memory/runs.jsonl` hangs below the step that it serves, colored by its state (6.12), and a
+box at the top states what is happening now: what is running, in work, planned and waiting
+for the user. The page shows the state at the last build. The hook `update_map.py` builds both
+pages again after each change of a file that they show, once the map exists. Each entry of
 `memory/attempts.jsonl` hangs below the step that it belongs to, and the end goal closes the
 map. Clicking a node shows what was expected, the conclusion, the facts and the
 files and commits that hold the evidence. The page holds nothing that the files do not, so a
@@ -54,10 +58,13 @@ gets a new entry with `supersedes` (6.2).
 
 ## 2. Publish
 
-Run `/unslop` on both pages before each publish: `python3 tools/unslop.py check
-docs/notebook/index.html docs/notebook/plan.html`, then the fresh-eyes pass on the text that
-changed since the last publish. The pages are generated, so fix a finding in the file that
-the text comes from, such as `## At a glance` or a step record's result, and build again.
+Before each publish, running the script check of `/unslop` on both pages is recommended:
+`python3 tools/unslop.py check docs/notebook/index.html docs/notebook/plan.html`. It is a
+guideline and never stops a publish. The fresh-eyes pass is optional; use it when a large
+part of the text changed since the last publish. While `/onboard` is still in its
+conversation, before its step 4 is done, skip that pass, because it starts an agent. The
+pages are generated, so fix a finding that is worth fixing in the file that the text comes
+from, such as `## At a glance` or a step record's result, and build again.
 A finding in a locked registration is not edited; name it to the user instead.
 
 Where a tool that publishes Claude Artifacts is available, publish both pages as the files
@@ -70,6 +77,10 @@ repository files, so they work only in the copy that is opened from the reposito
 - **One Artifact per project and account.** The first publish writes the Artifact's slug to
   the untracked file `.local/notebook.json` as `{"artifact": "<slug>"}`, because the slug
   belongs to one account. A later build republishes that slug instead of creating another.
+- **Keep the published copy current.** The hook cannot publish. At the end of a turn that
+  changed the map, it asks for the new version to be published. Publish it then, and do not wait
+  for the user to ask. During a long turn, also publish when a run starts or ends and when a step
+  changes its state.
 - **Comments.** The user can comment on any node of the published page. A comment does not
   wake a local session, so read the comments with the Artifact tools when the user says
   that they left some, and before each new build. A comment that corrects a fact is
@@ -80,15 +91,16 @@ repository files, so they work only in the copy that is opened from the reposito
 - **Comments on the plan page.** A comment on a row or a part of `plan.html` is about the
   plan. While the plan is a draft, revise it in the planning session and build again. Once
   it is approved, a change of a row goes under **Proposed steps** and waits for a planning
-  session (5.8). A comment never approves the plan: the user approves it by setting
-  `Status: approved` in `docs/plan/PLAN.md`.
+  session (5.8). A comment never approves the plan: the user approves it in the question
+  prompt of `/plan-project`.
 
 Elsewhere, give the user the path `docs/notebook/index.html` to open in a browser.
 
 ## 3. Commit
 
 The pages are committed with the step or the plan revision that changed their sources, by
-explicit path, in the closing commit of `/ship-slice` or with the approved plan. A page
+explicit path, with the record of a run, in the closing commit of `/ship-slice` or with the
+approved plan. A page
 rebuilt without a change of its sources is not committed.
 
 ## Turning the map into a report or slides

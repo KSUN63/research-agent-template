@@ -1,7 +1,7 @@
 ---
 name: adopt
-description: Setup for an existing folder that the template was added to. Decide with the user which parts to read when the folder is large, read the code and the documents to rebuild the goal and the roadmap that already exist, have an independent critic comment on what is weak, then agree with the user on the goal, the fixes that come first and the next parts. Use from /onboard when tools/survey_folder.py reports work from before the template.
-allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearch, WebFetch
+description: Setup for an existing folder that the template was added to. After the user has confirmed their own plan in /onboard, decide with the user which parts to read when the folder is large, read the code and the documents to fill in each step of that plan with what the folder already holds and to rebuild the roadmap that already exists, have an independent critic comment on what is weak, then agree with the user on the goal, the fixes that come first and the parts. Use from /onboard, part 1 step 5, when tools/survey_folder.py reports work from before the template.
+allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearch, WebFetch, AskUserQuestion
 ---
 
 # Adopting an existing folder
@@ -11,11 +11,28 @@ results. A new plan that ignores them repeats work or contradicts it; a plan tha
 them unread inherits whatever in them is broken. This skill rebuilds what exists, has it
 criticized, and agrees with the user on what comes next.
 
+The path comes from the user, and the folder fills it in. Before this skill starts, `/onboard`
+has asked for the goal, for how the user would approach it and for the budget, and the user
+has confirmed their plan under **Lines of work** in `docs/plan/README.md`. This skill reads
+the folder against that plan. It does not take the path from the roadmap as found, because a
+path drawn from whatever the folder holds follows the old work rather than the goal. The old
+roadmap still matters: its open items each get a destination, and its evidence shows what is
+already done.
+
+**Before anything else**, check that **Lines of work** in `docs/plan/README.md` holds the
+plan that the user confirmed, and that **Budget** holds a limit or `not-verified` that the
+user chose. When **Lines of work** still reads `not-verified`, for example when `/adopt` was
+typed directly or the folder was adopted before this order existed, stop. Say so in one line,
+and run steps 1 to 4 of part 1 of `/onboard` first.
+
 This skill writes plans and changes no code. When the reading or the critic finds something
 broken, the fix is agreed here and recorded, and a later step of the plan makes it.
 
-The rules of asking in `/onboard` hold here: plain text, one question per message, no answer
-taken from the files. This skill writes only `docs/plan/adoption.md`, `docs/plan/README.md`,
+The rules of asking and of showing progress in `/onboard` hold here: a question prompt for a
+choice, plain text for an open question, one at a time, and no answer taken from the files.
+So does **When the user is unsure**: a step that the user marked "To revisit" is read for
+first, and what the folder shows about it is brought back when `/onboard` revisits the map.
+This skill writes only `docs/plan/adoption.md`, `docs/plan/README.md`,
 `docs/plan/prior-work.md` and `docs/plan/queue.md`, and the `[tool.research-agent]` table of
 `pyproject.toml` (section 5). It changes no other file of the user's, and it runs no
 training, no job and no command that writes outside `.scratchpad/`.
@@ -35,10 +52,11 @@ python3 tools/survey_folder.py
   only what the user chose, and list every part that was not read under **Not read** in
   `adoption.md`.
 
-## 2. Read, and rebuild the goal and the roadmap
+## 2. Read, fill in the user's plan, and rebuild the roadmap
 
 Read in this order, and stop following a thread once it has answered the question in hand.
-First read the README and the top-level documents, then the plan, roadmap and handover
+First read **The user's own plan** and **Lines of work** in `docs/plan/README.md`, which say
+what to look for. Then read the README and the top-level documents, then the plan, roadmap and handover
 documents, and then the entrypoints and the tests. Last, read result files by name and size,
 without loading data. For each
 claim keep the path and the commit it came from.
@@ -48,6 +66,7 @@ Write the draft of `docs/plan/adoption.md` with these sections:
 | Section | Content |
 | --- | --- |
 | Read and not read | The parts that were read, and the parts that were not, with the user's choice |
+| The confirmed path, filled in | One row for each step of **Lines of work**. The row states what the folder already has for the step, such as code that can be reused (with file and function), a result or a document. It gives the evidence, and the state: done, partly there, broken or missing. A result that a document reports is "reported", not "reproduced" |
 | The goal as found | The goal in the folder's own words, with its path; whether a result could show it false |
 | The roadmap as found | Each item with its source path and its state: done (with the evidence: a commit, a test, a result file), open, abandoned, or `not-verified`. A result that a document reports is "reported", not "reproduced" |
 | What looks broken | Tests that fail, scripts that name missing files, documents that contradict the code, each with its evidence |
@@ -68,7 +87,8 @@ or compute.
 ## 3. An independent critique
 
 Dispatch the `roadmap-critic` agent with the path of the draft, the parts that were read,
-and the goal in the user's own words from `/onboard`. Do not give it your reasoning or your
+the goal in the user's own words from `/onboard`, and the path of `docs/plan/README.md`,
+which holds the plan that the user confirmed. Do not give it your reasoning or your
 conclusions beyond what the draft states.
 
 Write each of its comments under **Critique**, with your answer: accepted, and what changed
@@ -78,8 +98,9 @@ ask for work the goal does not need go into the task queue.
 
 ## 4. Discuss with the user, one topic per message
 
-1. **The goal.** Show the goal as found beside the user's own words and, when they differ or
-   cannot be shown false, one proposed wording. The user decides.
+1. **The goal.** The user confirmed the goal in step 1 of `/onboard`. Show the goal as found
+   beside it. When they agree, say so in one line and do not ask again. When they differ,
+   propose one wording, and the user decides.
 2. **What is broken.** List each broken thing with its evidence, the proposed fix and its
    rough size. Ask which fixes come first; a project that is broken is fixed before new work
    starts. Fixes that the user does not choose go into the queue.
@@ -130,10 +151,14 @@ ask for work the goal does not need go into the task queue.
    The user decides what row 0 covers: which files move, and which findings are fixed first
    instead of being recorded. A part with nothing to do states that with its evidence, for
    example a passing CI run, and the row keeps its done-condition.
-4. **The roadmap and the next parts.** Show what is done and what is open, the critic's main
-   comments, and three to six proposed next parts, each one sentence with what it will show
-   and the observation that will show it. Ask whether the parts make sense, and revise until
-   the user confirms them.
+4. **The parts, from the user's plan.** Start from **Lines of work**, not from the roadmap as
+   found. Show each step of the user's plan with what the folder already has for it, and the
+   critic's main comments. Then propose three to six parts that follow the user's plan, each
+   one sentence with what it will show and the observation that will show it. Change the
+   user's plan only where the folder or the critic forces it, and list each change with its
+   evidence: kept, split, moved, added, questioned, or already finished by the work in the
+   folder. Never drop an idea of the user without saying so. Ask with the question prompt
+   whether the parts make sense, and revise until the user confirms them.
 
    Then give each **open** item of the roadmap as found a destination, so that none is lost
    between the old plans and the new one: a proposed part, the task queue, or out of scope.
@@ -141,20 +166,23 @@ ask for work the goal does not need go into the task queue.
    to the queue. A planned feature is the user's to keep, queue or drop, because it says
    what the project is still trying to become, so ask about each one. An item marked out of
    scope is the user's decision, never the agent's.
-5. **Context.** When the next parts implement or compare a method, ask whether the user
-   wants a literature search first; when yes, run steps 2 to 4 of part 1 of `/onboard`.
+5. **Context.** When the parts implement or compare a method, ask whether the user wants a
+   literature search first; when yes, run the `literature-scout` agents of step 5 of part 1
+   of `/onboard`, with the literature tools that its step 4 recorded, and then its step 6.
 
 ## 5. Record
 
 Complete **Agreed with the user** in `adoption.md`. It holds the goal and the cleanup row 0,
 with the files that it archives, the files that stay and what cites them, the findings that
 it records, its budget and its done-condition. It also holds the fixes in the chosen order
-and the next parts, with the user's name and the date. Copy the goal and the parts under
-**Goal and parts** in `docs/plan/README.md`. Add each item that step 4 sent to the queue
-with `python3 tools/task_queue.py add`, citing its source path. The skill `/plan-project`
-reads these files. The cleanup becomes row 0, the accepted fixes become the first steps
-after step 1, and the next parts follow them. Each item sent to a part is cited by the row
-that does it.
+and the parts, with the user's name and the date. Copy the goal, the result that would show
+it wrong (from the **Decision log**), and the parts under **Goal and parts** in
+`docs/plan/README.md`. Bring **Lines of work** up to date with each change that the user
+accepted in topic 4. **The user's own plan** stays as it was written. Add each item that
+step 4 sent to the queue with `python3 tools/task_queue.py add`, citing its source path.
+Step 9 of `/onboard` draws the path from these files, and `/plan-project` works it out. The
+cleanup becomes row 0, the accepted fixes become the first steps after step 1, and the parts
+follow them. Each item sent to a part is cited by the row that does it.
 
 **The code folders.** The gates review and gate edits only in the folders that
 `pyproject.toml` lists under `[tool.research-agent]` as `source`, and in `src/` when it lists
@@ -182,4 +210,6 @@ then, commit them as the end of `/onboard` states.
 The file `docs/plan/adoption.md` holds its sections and the user's confirmation, and the
 cleanup row 0 is agreed with its done-condition. The file `pyproject.toml` lists the code
 folders that the user named, and every part that was not read is listed. Every open item of
-the old roadmap has a destination, and every comment of the critic has an answer. Return to part 3 of `/onboard`.
+the old roadmap has a destination, and every comment of the critic has an answer. Each step
+of **Lines of work** has a row under **The confirmed path, filled in**. Return to step 9 of
+part 1 of `/onboard`, which draws the path again with what this skill found.

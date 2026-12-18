@@ -18,6 +18,8 @@ Usage
     List every record with its state.
 ``python3 tools/step_record.py approve 3 --by "A. Author"``
     A person approves the registration. This locks it.
+``python3 tools/step_record.py approve plan --by "A. Author"``
+    A person approves the global plan. This locks every registration that the plan states.
 ``python3 tools/step_record.py accept 3 --by "A. Author"``
     A person accepts the analysis and the proposed changes to the plan. This closes it.
 ``python3 tools/step_record.py check [--staged | --base origin/main]``
@@ -49,6 +51,11 @@ PARTS = (
 )
 PERSON_FIELDS = ("Status", "Approved by", "Registered", "Plan reviewed by")
 VERDICTS = ("confirmed", "contradicted", "undecided")
+# Whether the branch of a finished step still leads to the end goal. "no" makes the step a
+# dead end on both maps once a person has accepted the record (sequencing.md 5.8).
+# A later finding may change the answer of a closed record through a dated Amendments entry,
+# so the last answer in the analysis and the amendments counts.
+REACHES_GOAL = re.compile(r"Reaches the end goal:[ \t]*(yes|no)\b[ \t,;:.-]*(.*)", re.IGNORECASE)
 UNSET = "—"
 # A placeholder of the format: a line that is only `TODO`, or a table cell that is only
 # `TODO`. The word inside a sentence is text, because a registration may write about it.
@@ -122,6 +129,10 @@ TODO
 
 Verdict: —
 
+<!-- Does this step's branch still lead to the end goal? "yes", or "no, because ..." when the
+     step failed in a way that no later step can route around. "no" marks a dead end. -->
+Reaches the end goal: —
+
 ## Consequence for the plan
 
 <!-- What changes in the remaining steps of PLAN.md, or "none" with the reason. -->
@@ -147,6 +158,10 @@ def plan_row(root: Path, number: int) -> str | None:
         rf"^### Row {number}\b.*?(?=^### |^## |\Z)", text, flags=re.MULTILINE | re.DOTALL
     )
     return found.group(0).strip() if found else None
+
+
+# The status of a plan whose path the user has not confirmed yet (`/plan-project` step 2).
+OUTLINE = "outline"
 
 
 def plan_approved(root: Path) -> bool:
@@ -270,6 +285,26 @@ class StepRecord:
         match = re.search(r"^Verdict:[ \t]*(\S+)", self.section("Analysis"), flags=re.MULTILINE)
         word = match.group(1).lower() if match else ""
         return word if word in VERDICTS else ""
+
+    @property
+    def reaches_goal(self) -> str:
+        """Return ``"yes"`` or ``"no"``, or ``""`` when neither the analysis nor an amendment says.
+
+        The analysis gives the first answer. A dated entry under Amendments may change it when
+        a later result shows that the branch no longer leads to the end goal, or leads to it
+        again, and the last answer counts.
+        """
+        return self._reaches_goal()[0]
+
+    @property
+    def reaches_goal_reason(self) -> str:
+        """Return the reason written after the answer on the same line, or ``""``."""
+        return self._reaches_goal()[1]
+
+    def _reaches_goal(self) -> tuple[str, str]:
+        text = f"{self.section('Analysis')}\n{self.section('Amendments')}"
+        found = REACHES_GOAL.findall(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL))
+        return (found[-1][0].lower(), found[-1][1].strip()) if found else ("", "")
 
     def person_fields(self) -> tuple[str, ...]:
         """Return the values of the four lines that only a person sets."""
@@ -608,6 +643,37 @@ def cmd_approve(records: StepRecords, number: int, by: str) -> int:
     return 0
 
 
+def cmd_approve_plan(root: Path, by: str) -> int:
+    """Set the two lines at the top of the global plan, in the name of a person."""
+    path = root / PLAN_FILE
+    if not path.is_file():
+        print(f"FAIL {PLAN_FILE} does not exist.")
+        return 1
+    text = path.read_text(encoding="utf-8")
+    found = re.search(r"^## ", text, flags=re.MULTILINE)
+    head, body = (text[: found.start()], text[found.start() :]) if found else (text, "")
+    lines = {"Status": "approved", "Approved by": f"{by.strip()}, {date.today().isoformat()}"}
+    reason = ""
+    if not by.strip():
+        reason = "--by states who approves"
+    elif plan_approved(root):
+        reason = "it is approved already. Set `Status: draft` before it is revised"
+    elif any(len(re.findall(rf"^{name}:", head, flags=re.MULTILINE)) != 1 for name in lines):
+        reason = "its top does not hold one line `Status:` and one line `Approved by:`"
+    elif re.search(rf"^Status:[ \t]*{OUTLINE}\b", head, flags=re.MULTILINE):
+        reason = "it is an outline, and its steps are not worked out yet (/plan-project)"
+    if reason:
+        print(f"FAIL {PLAN_FILE} was not approved: {reason}.")
+        return 1
+    changed = []
+    for line in head.split("\n"):
+        name = line.split(":", 1)[0]
+        changed.append(f"{name}: {lines[name]}" if name in lines else line)
+    path.write_text("\n".join(changed) + body, encoding="utf-8")
+    print(f"{PLAN_FILE} is approved. The steps that it registers may start, one at a time.")
+    return 0
+
+
 def cmd_accept(records: StepRecords, number: int, by: str) -> int:
     """Close one record, in the name of a person who read its analysis."""
     try:
@@ -627,6 +693,12 @@ def cmd_accept(records: StepRecords, number: int, by: str) -> int:
         record.with_field("Plan reviewed by", f"{by.strip()}, {date.today().isoformat()}")
     )
     print(f"{record.name} is closed. The next step may be registered and approved.")
+    if not record.reaches_goal:
+        print(
+            f"NOTE {record.name} does not say whether its step still leads to the end goal. "
+            "/reevaluate writes the line 'Reaches the end goal: yes' or 'no, because ...' in "
+            "an Amendments entry; until then the plan map shows the step as not re-evaluated."
+        )
     return 0
 
 
@@ -655,6 +727,11 @@ def cmd_check(records: StepRecords, staged: bool, base: str | None) -> int:
     return 1 if problems else 0
 
 
+def _row_or_plan(value: str) -> int | str:
+    """Return the row number that *value* states, or the word ``plan``."""
+    return value if value == "plan" else int(value)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="repository root")
@@ -674,7 +751,11 @@ def main() -> int:
 
     for command, text in (("approve", "lock a registration"), ("accept", "close a record")):
         person = sub.add_parser(command, help=f"{text}; a person runs this")
-        person.add_argument("number", type=int)
+        person.add_argument(
+            "number",
+            type=_row_or_plan if command == "approve" else int,
+            help="the plan row; `approve` also takes the word plan",
+        )
         person.add_argument("--by", required=True, help="the name of the person")
 
     check = sub.add_parser("check", help="check the format and the locks")
@@ -688,6 +769,8 @@ def main() -> int:
         return cmd_new(records, args.number, args.name, args.title, args.from_plan)
     if args.command == "status":
         return cmd_status(records)
+    if args.command == "approve" and args.number == "plan":
+        return cmd_approve_plan(records.root, args.by)
     if args.command == "approve":
         return cmd_approve(records, args.number, args.by)
     if args.command == "accept":

@@ -33,6 +33,7 @@ MEMORY_FILES = (
     HANDOFF,
     "CLAUDE.md",
     "docs/plan/README.md",
+    "docs/plan/exploration.md",
     "docs/plan/adoption.md",
     "docs/plan/PLAN.md",
     "docs/plan/steps",
@@ -40,6 +41,7 @@ MEMORY_FILES = (
     "memory/PROJECT.md",
     "memory/attempts.jsonl",
     "memory/feedback.jsonl",
+    "memory/runs.jsonl",
 )
 
 
@@ -51,6 +53,14 @@ def main() -> None:
     root = project_dir(event)
     code = CodeFolders(root)
     lines: list[str] = []
+    opened = event.get("cwd")
+    if isinstance(opened, str) and Path(opened).resolve() in root.parents:
+        lines.append(
+            f"The session was opened outside of the project {root}. Every path and command below "
+            f'is in the project, so start each command with `cd "{root}" &&`. Its instructions '
+            "were not loaded: read its CLAUDE.md and .claude/rules/ before you work in it. "
+            "Other files of the folder around it are the user's and stay out of the project."
+        )
 
     claude_md = root / "CLAUDE.md"
     if claude_md.exists():

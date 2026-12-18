@@ -2,6 +2,7 @@
 
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -851,6 +852,213 @@ def test_notebook_check_reads_the_correction_and_not_the_entry_it_supersedes(
     assert tool("notebook.py", repo, "check").returncode == 0
     log.write_text(json.dumps(wrong) + "\n" + json.dumps(fixed) + "\n")
     assert tool("notebook.py", repo, "check").returncode == 1  # no supersedes, no excuse
+
+
+# -- step_record.py approve plan: the user's approval of the whole plan -------------------
+
+
+def test_a_person_approves_the_plan_with_one_command(repo: Path) -> None:
+    plan = write_plan(repo, status="draft\nApproved by: —")
+    before = plan.read_text()
+    assert not step_record.plan_approved(repo)
+    done = tool("step_record.py", repo, "approve", "plan", "--by", r"A. \\1 Author")
+    assert done.returncode == 0, done.stdout
+    assert step_record.plan_approved(repo)
+    after = plan.read_text()
+    assert r"Approved by: A. \\1 Author, " in after
+    assert before.split("\n## ", 1)[1:] == after.split("\n## ", 1)[1:]
+    again = tool("step_record.py", repo, "approve", "plan", "--by", "B")
+    assert again.returncode == 1 and "approved already" in again.stdout
+    assert plan.read_text() == after
+
+
+@pytest.mark.adversarial
+def test_the_plan_is_not_approved_without_a_name_a_header_or_a_file(repo: Path) -> None:
+    def approve(by: str) -> str:
+        done = tool("step_record.py", repo, "approve", "plan", "--by", by)
+        assert done.returncode == 1
+        return done.stdout
+
+    assert "does not exist" in approve("A")
+    plan = write_plan(repo, status="draft")
+    assert "who approves" in approve(" ")
+    plan.write_text("# Global plan\n\n## Steps\n\nStatus: draft\nApproved by: —\n")
+    assert "its top does not hold" in approve("A")
+    assert not step_record.plan_approved(repo)
+
+
+def test_an_outline_asks_for_the_path_and_cannot_be_approved(repo: Path) -> None:
+    page = plan_map_repo(repo, OVERVIEW_PLAN.replace("Status: draft", "Status: outline"))
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "Is this your path to the end goal?" in page.read_text()
+    assert "This is worked out after you confirm the path." in page.read_text()
+    assert "Approve the plan" not in page.read_text()
+    refused = tool("step_record.py", repo, "approve", "plan", "--by", "A")
+    assert refused.returncode == 1 and "it is an outline" in refused.stdout
+    assert not step_record.plan_approved(repo)
+
+
+def test_the_plan_page_shows_the_marks_of_an_open_decision(repo: Path) -> None:
+    text = OVERVIEW_PLAN.replace("Which baseline is used", "**Baseline:** is `a <b>` used")
+    page = plan_map_repo(repo, text)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    shown = "<li><strong>Baseline:</strong> is <code>a &lt;b&gt;</code> used "
+    assert shown in page.read_text()
+
+
+def test_the_plan_page_shows_a_gist_that_runs_over_two_lines(repo: Path) -> None:
+    page = plan_map_repo(
+        repo, OVERVIEW_PLAN.replace("two inputs, and then", "two inputs,\nand then")
+    )
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    gist = "We read one file, rank two inputs, and then test the method against the baseline.<"
+    assert gist in page.read_text()
+
+
+def test_the_research_map_shows_the_budget_beside_the_cost_of_the_runs(repo: Path) -> None:
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    plan_run(repo, "Rank the inputs", step="2")
+    page = repo / "docs" / "notebook" / "index.html"
+    assert tool("notebook.py", repo, "build").returncode == 0
+    assert "No budget is recorded." in page.read_text()
+    readme = repo / "docs" / "plan" / "README.md"
+    readme.write_text("# Plan\n\n## Budget\n\nIn all.\n\nLimit: here, <3 hours>.\n\n## Next\n")
+    assert tool("notebook.py", repo, "build").returncode == 0
+    assert "The budget is: here, &lt;3 hours&gt;." in page.read_text()
+
+
+# -- tools/runs.py: the runs of each step, and their place on the research map -----------
+
+
+def runs(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return tool("runs.py", repo, *args)
+
+
+def plan_run(repo: Path, purpose: str, step: str = "1", cost: str = "20-30 minutes") -> None:
+    done = runs(repo, "plan", purpose, "--step", step, "--where", "here", "--cost", cost)
+    assert done.returncode == 0, done.stderr
+
+
+def finish_run(repo: Path, run: str, outcome: str, cost: str, result: str = "It ended.") -> None:
+    end = ("--outcome", outcome, "--cost", cost, "--result", result, "--evidence", "not-verified")
+    done = runs(repo, "finish", run, *end)
+    assert done.returncode == 0, done.stderr
+
+
+def test_runs_are_registered_started_and_finished_with_their_cost(repo: Path) -> None:
+    plan_run(repo, "Time the baseline")
+    plan_run(repo, "Time the method", cost="1 hour")
+    plan_run(repo, "Time both again", cost="not-verified")
+    assert "Commit memory/runs.jsonl" in runs(repo, "start", "R1").stdout
+    finish_run(repo, "R1", "failed", "10 min")
+    assert runs(repo, "start", "R2").returncode == 0
+    finish_run(repo, "R2", "done", "45 minutes")
+    listed = runs(repo, "list").stdout
+    assert "R1 (failed) step 1: Time the baseline" in listed
+    assert "2 of 3 runs have ended and used 55 minutes" in listed
+    assert "was 20-30 minutes, 1 hour, 1 of unknown cost" in listed
+    assert runs(repo, "drop", "R3", "--reason", "R1 answers it.").returncode == 0
+    assert "2 of 2 runs have ended" in runs(repo, "list").stdout
+
+
+def test_a_second_finish_corrects_the_first(repo: Path) -> None:
+    plan_run(repo, "Time the baseline")
+    runs(repo, "start", "R1")
+    finish_run(repo, "R1", "done", "10 minutes")
+    finish_run(repo, "R1", "failed", "12 minutes", "The log shows an error.")
+    assert "R1 (failed)" in runs(repo, "list").stdout
+    assert "used 12 minutes" in runs(repo, "list").stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("args", "reason"),
+    [
+        (("start", "R9"), "registers"),
+        (
+            (
+                "finish",
+                "R1",
+                "--outcome",
+                "done",
+                "--cost",
+                "1 h",
+                "--result",
+                "r",
+                "--evidence",
+                "e",
+            ),
+            "planned",
+        ),
+        (("plan", "p", "--step", "one", "--where", "here", "--cost", "1 hour"), "row number"),
+        (("plan", "p", "--step", "1", "--where", "here", "--cost", "a while"), "with a unit"),
+        (("plan", "p", "--step", "1", "--where", "here", "--cost", "30"), "with a unit"),
+        (("plan", " ", "--step", "1", "--where", "here", "--cost", "1 hour"), "non-empty"),
+    ],
+)
+def test_runs_refuses_an_event_that_does_not_fit(
+    repo: Path, args: tuple[str, ...], reason: str
+) -> None:
+    plan_run(repo, "Time the baseline")
+    before = (repo / "memory" / "runs.jsonl").read_text()
+    done = runs(repo, *args)
+    assert done.returncode == 2 and reason in done.stderr
+    assert (repo / "memory" / "runs.jsonl").read_text() == before
+
+
+@pytest.mark.adversarial
+def test_runs_check_fails_on_an_edited_line_and_on_a_repeated_id(repo: Path) -> None:
+    plan_run(repo, "Time the baseline")
+    commit_all(repo, "register R1")
+    path = repo / "memory" / "runs.jsonl"
+    line = path.read_text()
+    assert runs(repo, "check", "--base", "HEAD").returncode == 0
+    path.write_text(line + line)
+    done = runs(repo, "check", "--base", "HEAD")
+    assert done.returncode == 1 and "a second time" in done.stderr
+    path.write_text(line.replace("Time the baseline", "Time the method"))
+    done = runs(repo, "check", "--base", "HEAD")
+    assert done.returncode == 1 and "changed or removed" in done.stderr
+
+
+def test_the_research_map_draws_each_run_under_its_step_and_states_what_is_running(
+    repo: Path,
+) -> None:
+    (repo / "CLAUDE.md").write_text("## The end goal\n\n> The scorer ranks A above B.\n")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page_path = repo / "docs" / "notebook" / "index.html"
+    assert "What is happening now" not in page_path.read_text()
+
+    plan_run(repo, "Rank <all> the inputs", step="2")
+    plan_run(repo, "Rank them again", step="2")
+    runs(repo, "start", "R1", "--by", "job 7")
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = page_path.read_text()
+    assert "<strong>Running:</strong>" in page and 'data-go="run-R1"' in page
+    assert "Rank &lt;all&gt; the inputs" in page and "Rank <all> the inputs" not in page
+    node = page_data(page)["run-R1"]
+    assert node["state"] == "running" and "Started by: job 7" in str(node["facts"])
+    finish_run(repo, "R1", "done", "25 minutes", "A ranks first.")
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = page_path.read_text()
+    assert "<strong>Running:</strong>" not in page
+    assert page_data(page)["run-R1"]["conclusion"] == "A ranks first."
+
+
+@pytest.mark.adversarial
+def test_the_research_map_names_a_run_that_it_cannot_place(repo: Path) -> None:
+    """A run of a step that the plan does not hold is drawn and named, never left out."""
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    plan_run(repo, "Rank the inputs", step="7")
+    done = tool("notebook.py", repo, "check")
+    assert done.returncode == 1 and "belongs to step 7" in done.stderr
+    assert tool("notebook.py", repo, "build").returncode == 0
+    page = (repo / "docs" / "notebook" / "index.html").read_text()
+    assert 'data-id="run-R1"' in page and "belongs to step 7" in page
+    (repo / "memory" / "runs.jsonl").write_text("not json\n")
+    done = tool("notebook.py", repo, "check")
+    assert done.returncode == 1 and "The runs cannot be read" in done.stderr
 
 
 # -- tools/plan_map.py: the plan at a glance, the subpage of the research map -------------
@@ -2059,9 +2267,6 @@ def test_plan_map_titles_an_optional_step_as_optional(repo: Path) -> None:
         ("| It shows the scoring works |", "|  |", "'why it is needed' empty"),
         ("| Read one input file |", "| Run `load.py` on one file |", "code or a file path"),
         ("| Read one input file |", "| Read docs/data/input.csv |", "code or a file path"),
-        ("| Read one input file |", "| Leverage one input file |", "a gesture instead of a claim"),
-        ("TL;DR: We read", "TL;DR: In today's fast-paced world we read",
-         "padding that delays the point"),
     ],
 )  # fmt: skip
 def test_plan_map_refuses_plain_lines_that_the_reader_cannot_use(
@@ -2074,6 +2279,30 @@ def test_plan_map_refuses_plain_lines_that_the_reader_cannot_use(
     assert not page.exists()
 
 
+@pytest.mark.parametrize(
+    ("old", "new", "rule", "shown"),
+    [
+        ("| Read one input file |", "| Leverage one input file |", "a gesture instead of a claim",
+         "Leverage one input file"),
+        ("TL;DR: We read", "TL;DR: In today's fast-paced world we read",
+         "padding that delays the point", "fast-paced world we read"),
+    ],
+)  # fmt: skip
+def test_plan_map_builds_with_an_unslop_error_and_prints_it_as_a_note(
+    repo: Path, old: str, new: str, rule: str, shown: str
+) -> None:
+    """The unslop check is a writing guideline, so its finding never stops the map."""
+    assert old in OVERVIEW_PLAN
+    page = plan_map_repo(repo, OVERVIEW_PLAN.replace(old, new, 1))
+    checked = tool("plan_map.py", repo, "check")
+    assert checked.returncode == 0, checked.stderr
+    assert "NOTE docs/plan/PLAN.md" in checked.stdout and rule in checked.stdout
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+    assert rule in built.stdout and "every row is on the map" in built.stdout
+    assert shown in page.read_text()
+
+
 def test_plan_map_refuses_a_row_with_no_plain_line(repo: Path) -> None:
     plan = OVERVIEW_PLAN.replace("| 3 | Test the method against the baseline |", "| x |", 1)
     plan = re.sub(r"\| x \|[^\n]*\n", "", plan)
@@ -2081,3 +2310,555 @@ def test_plan_map_refuses_a_row_with_no_plain_line(repo: Path) -> None:
     checked = tool("plan_map.py", repo, "check")
     assert checked.returncode == 1
     assert "row 3 has no line in '## At a glance'" in checked.stderr
+
+
+# -- tools/local_ci.py: the CI steps on this machine, for a project without a remote ------
+
+LOCAL_WORKFLOW = """\
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A comment: with a colon.
+      - name: The value is right
+        run: grep -q "a: 1" docs/plan/frozen/x.yaml
+      - name: Only for a pull request
+        if: github.event_name == 'pull_request'
+        run: exit 9 # ${{ github.base_ref }}
+      - name: Two lines
+        if: github.event_name != 'pull_request'
+        run: |
+          test ! -e untracked.txt
+          echo "seen: $CI"
+"""
+
+
+def local_workflow(repo: Path, text: str = LOCAL_WORKFLOW) -> None:
+    path = repo / ".github" / "workflows" / "ci.yml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    git(repo, "add", ".github")
+    git(repo, "commit", "-qm", "ci")
+
+
+def test_local_ci_passes_and_then_fails_on_a_broken_commit(repo: Path) -> None:
+    local_workflow(repo)
+    (repo / "untracked.txt").write_text("not part of the commit\n")
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "seen: true" in done.stdout and ": passed" in done.stdout
+    assert "1 change(s) are not committed" in done.stdout
+    assert "Only for a pull request" not in done.stdout
+
+    (repo / "docs" / "plan" / "frozen" / "x.yaml").write_text("a: 2\n")
+    assert tool("local_ci.py", repo).returncode == 0  # the break is not committed yet
+    git(repo, "commit", "-qam", "break one thing")
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 1
+    assert "FAILED at 'The value is right', exit code 1" in done.stdout
+    assert "Two lines" not in done.stdout
+
+
+def test_local_ci_lists_what_it_does_not_run(repo: Path) -> None:
+    local_workflow(repo)
+    done = tool("local_ci.py", repo, "--list")
+    assert done.returncode == 0
+    assert "not run  actions/checkout@v4 (it sets up the CI machine)" in done.stdout
+    assert "not run  Only for a pull request (only a pull request has it)" in done.stdout
+    assert "run      Two lines" in done.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        ("!= 'pull_request'", "== 'schedule'", "is not known"),
+        ("grep -q", "echo ${{ secrets.X }}; grep -q", "a value that only CI has"),
+        (
+            "        run: grep",
+            "        continue-on-error: true\n        run: grep",
+            "is not applied",
+        ),
+        ("    runs-on:", "    env:\n      A: b\n    runs-on:", "'env' is not applied"),
+        ("        run: |\n", "        run: >\n", "a folded command is not read"),
+        ("    steps:", "    stages:", "no step to run"),
+    ],
+)
+def test_local_ci_refuses_a_workflow_that_it_cannot_run_as_ci_would(
+    repo: Path, old: str, new: str, reason: str
+) -> None:
+    assert old in LOCAL_WORKFLOW
+    local_workflow(repo, LOCAL_WORKFLOW.replace(old, new))
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 2 and reason in done.stderr, done.stdout + done.stderr
+
+
+@pytest.mark.adversarial
+def test_local_ci_refuses_a_missing_or_empty_workflow(repo: Path) -> None:
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 2 and "it cannot be read" in done.stderr
+    local_workflow(repo, "name: CI\n")
+    done = tool("local_ci.py", repo)
+    assert done.returncode == 2 and "no step to run" in done.stderr
+
+
+# -- tools/outer_folder.py: a session that is opened in the folder around the project -----
+
+
+def outer_project(outer: Path, name: str = "project") -> Path:
+    """Make a project with the skills, the hooks and the tools of this repository."""
+    project = outer / name
+    for folder in (".claude", "tools"):
+        shutil.copytree(ROOT / folder, project / folder, ignore=shutil.ignore_patterns("*cache*"))
+    (project / "docs" / "plan").mkdir(parents=True)
+    (project / "docs" / "plan" / "PLAN.md").write_text("# Global plan\n\nStatus: draft\n")
+    (project / "src" / "pkg").mkdir(parents=True)
+    git(project, "init", "-q")
+    return project
+
+
+def outer_tool(project: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(project / "tools" / "outer_folder.py"), *args],
+        cwd=project.parent,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def outer_denies(outer: Path, tool_name: str, **tool_input: str) -> bool:
+    """Run the PreToolUse hooks of the outer settings as Claude Code runs them."""
+    settings = json.loads((outer / ".claude" / "settings.json").read_text())
+    event = {"tool_name": tool_name, "tool_input": tool_input, "cwd": str(outer)}
+    denied = False
+    for group in settings["hooks"]["PreToolUse"]:
+        if tool_name not in group["matcher"].split("|"):
+            continue
+        for hook in group["hooks"]:
+            assert "args" not in hook
+            done = subprocess.run(
+                ["sh", "-c", hook["command"]],
+                input=json.dumps(event),
+                cwd=outer,
+                env={**os.environ, "CLAUDE_PROJECT_DIR": str(outer)},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            denied |= done.returncode == 2 or '"permissionDecision": "deny"' in done.stdout
+    return denied
+
+
+def test_the_outer_folder_gets_guards_that_protect_only_the_project(tmp_path: Path) -> None:
+    project = outer_project(tmp_path, "my project")
+    assert outer_tool(project, "check").returncode == 1
+    done = outer_tool(project, "install")
+    assert done.returncode == 0, done.stdout
+    assert outer_tool(project, "check").returncode == 0
+    assert "wrote" not in outer_tool(project, "install").stdout
+
+    code = {"file_path": "my project/src/pkg/a.py", "content": "X = 1\n"}
+    assert outer_denies(tmp_path, "Write", **code)
+    assert outer_denies(tmp_path, "Write", file_path=str(project / "src/pkg/a.py"), content="X")
+    approve = 'cd "my project" && python3 tools/step_record.py approve 1 --by A'
+    assert outer_denies(tmp_path, "Bash", command=approve)
+    assert not outer_denies(tmp_path, "Write", file_path="private/src/a.py", content="X = 1\n")
+    assert not outer_denies(tmp_path, "Write", file_path="my project/docs/a.md", content="a\n")
+    shutil.rmtree(project)
+    assert not outer_denies(tmp_path, "Write", file_path="private/a.py", content="X = 1\n")
+
+
+def test_a_starter_names_the_skill_of_the_project_and_copies_nothing(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+    assert outer_tool(project, "install").returncode == 0
+    skills = tmp_path / ".claude" / "skills"
+    assert {p.name for p in skills.iterdir()} == {"onboard", "plan-project", "work", "notebook"}
+    for folder in skills.iterdir():
+        text = (folder / "SKILL.md").read_text()
+        assert text.startswith(f"---\nname: {folder.name}\ndescription: ")
+        assert f"PROJECT/.claude/skills/{folder.name}/SKILL.md" in text
+        assert len(text.splitlines()) < 50
+    listed = json.loads((tmp_path / ".claude" / "research-projects.json").read_text())
+    assert list(listed["projects"]) == ["project"]
+
+
+def test_the_settings_of_the_user_are_kept_and_come_back(tmp_path: Path) -> None:
+    own = {
+        "model": "x",
+        "permissions": {"allow": ["Read"], "deny": ["Bash(git add -A*)", "Bash(rm *)"]},
+        "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]},
+    }
+    path = tmp_path / ".claude" / "settings.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps(own))
+    first, second = outer_project(tmp_path, "a"), outer_project(tmp_path, "b")
+    for project in (first, second, first):
+        assert outer_tool(project, "install").returncode == 0
+    for project in (first, second):
+        assert outer_tool(project, "check").returncode == 0, outer_tool(project, "check").stdout
+    both = json.loads(path.read_text())
+    assert both["model"] == "x" and both["permissions"]["allow"] == ["Read"]
+    assert both["permissions"]["deny"].count("Bash(git add -A*)") == 1
+    assert {"Read(./a/.env)", "Read(./b/.env)"} <= set(both["permissions"]["deny"])
+    assert both["hooks"]["Stop"][0] == own["hooks"]["Stop"][0]  # type: ignore[index]
+
+    assert outer_tool(first, "remove").returncode == 0
+    assert outer_tool(second, "check").returncode == 0
+    assert "/a/" not in path.read_text() and "./a/" not in path.read_text()
+    assert outer_tool(second, "remove").returncode == 0
+    assert json.loads(path.read_text()) == own
+    assert not (tmp_path / ".claude" / "research-projects.json").exists()
+    assert not list((tmp_path / ".claude" / "skills").iterdir())
+
+
+@pytest.mark.adversarial
+def test_the_outer_folder_is_left_alone_when_it_cannot_be_set_up(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+
+    def refused(reason: str, *args: str, **env: str) -> None:
+        before = {p: p.read_bytes() for p in (tmp_path / ".claude").rglob("*") if p.is_file()}
+        done = outer_tool(project, "install", *args, **env)
+        assert done.returncode == 1 and reason in done.stdout, done.stdout
+        after = {p: p.read_bytes() for p in (tmp_path / ".claude").rglob("*") if p.is_file()}
+        assert before == after
+
+    refused("your home folder", HOME=str(tmp_path))
+    refused("does not hold the project", "--outer", str(project / "docs"))
+    mine = tmp_path / ".claude" / "skills" / "work" / "SKILL.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("my own skill\n")
+    refused("a skill of your own")
+    mine.unlink()
+    settings = tmp_path / ".claude" / "settings.json"
+    for text, reason in (
+        ("{ // a comment\n}", "cannot be read"),
+        ("[]", "does not hold a JSON object"),
+        ('{"hooks": []}', "is not an object"),
+    ):
+        settings.write_text(text)
+        refused(reason)
+    settings.unlink()
+    odd = outer_project(tmp_path, "it$(x)")
+    done = outer_tool(odd, "install")
+    assert done.returncode == 1 and "a character that a command cannot carry" in done.stdout
+    shutil.rmtree(project / ".git")
+    (project / ".git").write_text("gitdir: elsewhere\n")
+    refused("a linked worktree")
+
+
+def test_each_agent_of_the_project_is_a_subagent_type_in_the_outer_folder(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+    assert outer_tool(project, "install").returncode == 0
+    agents = tmp_path / ".claude" / "agents"
+    own = sorted(p.stem for p in (project / ".claude" / "agents").glob("*.md"))
+    assert sorted(p.stem for p in agents.glob("*.md")) == own
+    for name in own:
+        source = (project / ".claude" / "agents" / f"{name}.md").read_text()
+        pointer = (agents / f"{name}.md").read_text()
+        assert pointer.startswith(f"---\nname: {name}\ndescription: ")
+        for key in ("description", "tools"):
+            line = re.search(rf"^{key}: .+$", source, flags=re.MULTILINE)
+            assert line is not None and line.group(0) in pointer
+        assert f"PROJECT/.claude/agents/{name}.md" in pointer
+        assert len(pointer.splitlines()) < 30
+    assert outer_tool(project, "check").returncode == 0
+
+    (agents / "roadmap-critic.md").write_text("changed\n")
+    assert outer_tool(project, "check").returncode == 1
+    assert outer_tool(project, "install").returncode == 1
+    (agents / "roadmap-critic.md").unlink()
+    assert outer_tool(project, "install").returncode == 0
+    assert outer_tool(project, "remove").returncode == 0
+    assert not list(agents.glob("*.md"))
+
+
+@pytest.mark.adversarial
+def test_an_agent_of_the_user_in_the_outer_folder_is_left_alone(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+    mine = tmp_path / ".claude" / "agents" / "plan-critic.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("---\nname: plan-critic\ndescription: mine\ntools: Read\n---\nMine.\n")
+    done = outer_tool(project, "install")
+    assert done.returncode == 1 and "an agent of your own" in done.stdout, done.stdout
+    assert not (tmp_path / ".claude" / "settings.json").exists()
+    assert mine.read_text().endswith("Mine.\n")
+    other = tmp_path / ".claude" / "agents" / "my-helper.md"
+    other.write_text("---\nname: my-helper\ndescription: mine\ntools: Read\n---\n")
+    mine.unlink()
+    assert outer_tool(project, "install").returncode == 0
+    assert outer_tool(project, "remove").returncode == 0
+    assert other.is_file()
+
+
+def test_a_tool_finds_its_project_from_any_folder(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+    (project / "memory").mkdir()
+    for name, args, written in (
+        (
+            "runs.py",
+            ["plan", "Rank", "--step", "1", "--where", "here", "--cost", "1 minute"],
+            "memory/runs.jsonl",
+        ),
+        (
+            "feedback.py",
+            ["add", "Short", "--topic", "length", "--quote", "short"],
+            "memory/feedback.jsonl",
+        ),
+    ):
+        done = subprocess.run(
+            [sys.executable, str(project / "tools" / name), *args],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert (project / written).is_file()
+    assert {p.name for p in tmp_path.iterdir()} == {"project"}
+
+
+# -- the plan map as a tree: folding, counts by state, dead ends and restarts ----------------
+
+
+def sized_plan(rows: int) -> str:
+    """Return a plan of *rows* open rows in two parts, each with a plain line."""
+    glance = "".join(
+        f"| {n} | Do part {n} of the work | It is on the path | It helps | needed |\n"
+        for n in range(1, rows + 1)
+    )
+    steps = "".join(
+        f"| {n} | Step {n} runs | `pytest` passes | standard | unit | none | open | — | — |\n"
+        for n in range(1, rows + 1)
+    )
+    half = rows // 2
+    return (
+        "# Global plan\n\nStatus: draft\nApproved by: —\n\n## At a glance\n\n"
+        "TL;DR: We do the work in two parts.\n\n"
+        "| Row | In plain words | Why it is needed | How it helps | Needed or optional |\n"
+        f"| --- | --- | --- | --- | --- |\n{glance}\n## Overview\n\n"
+        "| Part | What it settles | Rows |\n| --- | --- | --- |\n"
+        f"| First | The first half | 1-{half} |\n| Second | The second half | {half + 1}-{rows} |\n"
+        "\n## Steps\n\n"
+        "| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |\n"
+        f"| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n{steps}"
+    )
+
+
+def part_node(page: str, part: int) -> str:
+    """Return the SVG of one part node of the plan page."""
+    found = re.search(rf'<g class="node part s-part" data-id="part-{part}".*?</g></g>', page)
+    assert found, f"part {part} has no node"
+    return found.group(0)
+
+
+@pytest.mark.parametrize(("rows", "folded"), [(plan_map.FOLD_ABOVE, "0"), (13, "1"), (40, "1")])
+def test_plan_map_folds_a_large_plan_and_keeps_every_row(
+    repo: Path, rows: int, folded: str
+) -> None:
+    """Above the threshold the parts start folded, and every row is still on the page."""
+    assert plan_map.FOLD_ABOVE == 12
+    page = plan_map_repo(repo, sized_plan(rows))
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+    text = page.read_text()
+    assert f'data-fold="{folded}"' in text
+    assert len(set(re.findall(r'data-id="row-(\d+)"', text))) == rows
+    assert set(_panels(page)) >= {f"row-{n}" for n in range(1, rows + 1)}
+    for n in range(1, rows + 1):
+        part = 1 if n <= rows // 2 else 2
+        assert re.search(rf'data-id="row-{n}" data-part="part-{part}"', text)
+    note = "so each part starts folded" if folded == "1" else "Click a part to fold"
+    assert note in text
+    assert 'id="unfold"' in text and 'id="fold"' in text
+
+
+def test_plan_map_counts_the_steps_of_each_part_by_state(repo: Path) -> None:
+    plan = OVERVIEW_PLAN.replace("| none | open | — | 1 |", "| none | dropped | — | 1 |")
+    page = plan_map_repo(repo, plan)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    first, second = part_node(text, 1), part_node(text, 2)
+    assert "2 steps: 1 finished, 1 dropped" in first
+    assert "<title>1 finished</title>" in first and "<title>1 dropped</title>" in first
+    assert 'class="n">2</tspan>' in first
+    assert "1 steps: 1 open" in second and "<title>1 open</title>" in second
+    assert dict(_panels(page)["part-1"]["sections"])["Steps by state"] == "1 finished, 1 dropped"
+
+
+@pytest.mark.adversarial
+def test_plan_map_refuses_a_count_that_leaves_out_a_row(repo: Path) -> None:
+    """The counts of a part are checked: a state that no group holds stops the page."""
+    plan_map_repo(repo)
+    overview = plan_map.PlanOverview(repo)
+    mind_map = plan_map.MindMap(overview)
+    overview.rows[1].status = "finished somehow"
+    with pytest.raises(plan_map.PlanMapError, match="which no count holds"):
+        mind_map.tally(overview.parts[0])
+
+
+@pytest.mark.parametrize(
+    ("analysis", "amendment", "state", "said"),
+    [
+        ("Reaches the end goal: no, because it cannot read the format", "", "deadend", "No."),
+        ("Reaches the end goal: yes", "", "contradicted", "Yes"),
+        ("", "", "contradicted", "Not re-evaluated"),
+        (
+            "Reaches the end goal: yes",
+            "- 2026-12-05: Reaches the end goal: no, row 3 failed",
+            "deadend",
+            "No.",
+        ),
+        (
+            "Reaches the end goal: no",
+            "- 2026-12-06: Reaches the end goal: yes, row 4 routes round it",
+            "contradicted",
+            "Yes",
+        ),
+        ("<!-- Reaches the end goal: no -->", "", "contradicted", "Not re-evaluated"),
+    ],
+)
+def test_plan_map_colors_a_dead_end_from_the_accepted_record(
+    repo: Path, analysis: str, amendment: str, state: str, said: str
+) -> None:
+    page = plan_map_repo(repo)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    record = LOCKED_RECORD.replace("Verdict: confirmed", f"Verdict: contradicted\n\n{analysis}")
+    path = repo / "docs" / "plan" / "steps" / "01-loader.md"
+    path.write_text(record)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    # Until a person accepts the record, the row waits on the user, dead end or not.
+    assert node_state(page.read_text(), 1) == "awaiting"
+
+    accepted = record.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    path.write_text(accepted + amendment + "\n")
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    assert node_state(text, 1) == state
+    assert ('class="stop"' in text) is (state == "deadend")
+    assert ("· dead end" in text) is (state == "deadend")
+    assert dict(_panels(page)["row-1"]["sections"])["Reaches the end goal"].startswith(said)
+    assert "dead end: finished, and cannot reach the end goal" in text
+
+    assert tool("notebook.py", repo, "build").returncode == 0
+    research = (repo / "docs" / "notebook" / "index.html").read_text()
+    found = re.search(r'<g class="node step s-([a-z]+)" data-id="step-1"', research)
+    assert found and found.group(1) == state
+
+
+def test_plan_map_names_a_step_that_waits_for_a_dead_end(repo: Path) -> None:
+    page = plan_map_repo(repo)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    dead = LOCKED_RECORD.replace(
+        "Verdict: confirmed", "Verdict: contradicted\n\nReaches the end goal: no"
+    ).replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(dead)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    assert "Step 2 waits for step 1, which is a dead end." in text
+    assert "Step 3 waits for step 1, which is a dead end." in text
+    assert 'class="edge ends" data-from="part-1" data-to="row-1"' in text
+
+
+def test_plan_map_says_which_finished_steps_are_not_re_evaluated(repo: Path) -> None:
+    page = plan_map_repo(repo)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "1 finished step(s) (1) do not yet say whether they still lead" in page.read_text()
+
+    said = accepted.replace("Verdict: confirmed", "Verdict: confirmed\n\nReaches the end goal: yes")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(said)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "do not yet say whether" not in page.read_text()
+
+
+RESTART_ROW = (
+    "| 4 | Restarts row 1: the loader reads the new format | `pytest` passes | standard | unit "
+    "| none | open | — | — |"
+)
+RESTART_GLANCE = (
+    "| 4 | Read the input in its new format | The scope changed | Later steps use it | needed |"
+)
+
+
+def restart_plan(row: str = RESTART_ROW) -> str:
+    """Return the overview plan with a fourth row that restarts another."""
+    return (
+        OVERVIEW_PLAN.replace("| 3 | Test the method", f"{RESTART_GLANCE}\n| 3 | Test the method")
+        .replace("ledger row | 1, 2 |", "ledger row | 1, 2, 4 |")
+        .replace("| 1, 2 |\n\n## Open", f"| 1, 2 |\n{row}\n\n## Open")
+    )
+
+
+def test_plan_map_links_a_restart_row_to_the_step_it_restarts(repo: Path) -> None:
+    page = plan_map_repo(repo, restart_plan())
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+    panels = _panels(page)
+    assert dict(panels["row-4"]["sections"])["Restarts"] == ["Step 1: Read one input file (closed)"]
+    assert dict(panels["row-1"]["sections"])["Restarted as"] == [
+        "Step 4: Read the input in its new format (open)"
+    ]
+    assert page.read_text().count('class="mark"') == 2
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        ("Restarts row 1:", "Restarts row 2:", "restarts row 2, which is open"),
+        ("Restarts row 1:", "Restarts row 9:", "restarts row 9, which Steps does not have"),
+        ("Restarts row 1:", "Restarts row 4:", "restarts itself"),
+    ],
+)
+def test_plan_map_refuses_a_restart_it_cannot_place(
+    repo: Path, old: str, new: str, reason: str
+) -> None:
+    page = plan_map_repo(repo, restart_plan(RESTART_ROW.replace(old, new)))
+    checked = tool("plan_map.py", repo, "check")
+    assert checked.returncode == 1 and reason in checked.stderr
+    assert tool("plan_map.py", repo, "build").returncode == 1
+    assert not page.exists()
+
+
+def test_step_record_format_asks_whether_the_step_reaches_the_end_goal(repo: Path) -> None:
+    record = register(repo)
+    assert "Reaches the end goal: —" in record.read_text()
+    assert read_record(record).reaches_goal == ""
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(record, "Verdict: —", "Verdict: contradicted")
+    replace(record, "## Amendments", "| 4 | change | 9 of 12 |\n\n## Amendments")
+    replace(
+        record, "Reaches the end goal: —", "Reaches the end goal: no, because 9 of 12 is too few"
+    )
+    read = read_record(record)
+    assert (read.reaches_goal, read.reaches_goal_reason) == ("no", "because 9 of 12 is too few")
+    accepted = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")
+    assert accepted.returncode == 0 and "NOTE" not in accepted.stdout
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+def test_step_record_accept_notes_a_record_that_does_not_say(repo: Path) -> None:
+    record = register(repo)
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(record, "Verdict: —", "Verdict: confirmed")
+    replace(record, "## Amendments", "| 4 | keep | 9 of 12 |\n\n## Amendments")
+    accepted = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")
+    assert accepted.returncode == 0
+    assert "does not say whether its step still leads to the end goal" in accepted.stdout

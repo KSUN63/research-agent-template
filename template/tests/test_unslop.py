@@ -1,4 +1,4 @@
-"""Tests of tools/unslop.py, the check that runs before a page is shown to a person."""
+"""Tests of tools/unslop.py, the writing check that is recommended before a page is read."""
 
 from __future__ import annotations
 

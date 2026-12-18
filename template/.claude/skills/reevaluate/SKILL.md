@@ -46,14 +46,22 @@ Read the registration again before writing. Then state:
    | `contradicted` | The observation is the outcome that the registration called contrary |
    | `undecided` | The result does not decide between the two, or it was not obtained |
 
-2. **Each assumption**, by its number: held, did not hold, or not tested, with the
+2. **Whether the step still reaches the end goal**, on the line `Reaches the end goal:`.
+   Write `yes` when the branch of this step still leads to the end goal, alone or through the
+   rows that follow it. Write `no, because <the observation>` when the step failed in a way
+   that no later row can route around: the method cannot do the job, a route was ruled out,
+   or what the step was to produce cannot be produced. A `no` makes the step a **dead end**
+   on both maps once the user accepts the record. The verdict and this line answer different
+   questions: a contradicted result can still lead to the goal, and a confirmed one can show
+   that a route ends.
+3. **Each assumption**, by its number: held, did not hold, or not tested, with the
    observation that shows it. An assumption that nothing tested is `not tested`, never
    `held`.
-3. **The difference** between the expected and the observed outcome, as a number where there
+4. **The difference** between the expected and the observed outcome, as a number where there
    is one.
-4. **The published number**, when `docs/plan/prior-work.md` holds one for this step: the
+5. **The published number**, when `docs/plan/prior-work.md` holds one for this step: the
    observed value beside it, with the difference in conditions.
-5. **What the result does not show.**
+6. **What the result does not show.**
 
 A contradicted expectation is a result, and it is reported with the same detail as a
 confirmed one. The registration itself may now look wrong, for example because an
@@ -72,6 +80,14 @@ section **Consequence for the plan** as a table:
 | 4 | keep | … |
 | 5 | change the done-condition to … | … |
 | new | add before row 5: … | … |
+
+Check the connections as well as the rows. When this step is a dead end, every remaining
+row that waits for it, directly or through other rows, has lost its way to the goal; propose
+for each one whether it is restarted, reached another way, or dropped. Read the closed
+records again too. This result may show that an earlier finished step no longer leads to the
+goal, or leads to it again. Then add a dated entry under that record's **Amendments** with
+the line `Reaches the end goal: no, because ...` or `yes, because ...`, and name it to the
+user. The last such line counts on the map.
 
 Propose a change or a new step only when a remaining step cannot reach its done-condition
 as it is written. Write each such proposal under **Proposed steps** in `PLAN.md`. Do not edit
@@ -119,7 +135,9 @@ line; the user decides later whether it becomes a skill.
 
 Run `python3 tools/step_record.py check`, `python3 tools/task_queue.py check` and
 `/notebook`, which rebuilds the research map from the records. Then give the user the
-verdict in one sentence, the proposals, and the raised queue items with their evidence.
+verdict in one sentence, and one sentence on whether the step still reaches the end goal;
+say "dead end" when it does not. Add the rows that wait for a dead end, the proposals, and
+the raised queue items with their evidence.
 Also give the line that `python3 tools/task_queue.py summary` prints, the link or path of
 the map, and this command:
 
@@ -135,6 +153,7 @@ planning session (5.0).
 
 ## Done when
 
-The record holds the result, the verdict and the consequence for the plan, and
+The record holds the result, the verdict, the line `Reaches the end goal:` and the
+consequence for the plan, and
 `python3 tools/step_record.py status` reports it as `awaiting acceptance` or `closed`. The
 next step may start before the acceptance only when the verdict is `confirmed` (5.8).

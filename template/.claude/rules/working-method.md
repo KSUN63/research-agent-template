@@ -114,3 +114,23 @@ none, the check is decoration, and worse than decoration, because it is read as 
 Prefer a check that can fail and is narrow over one that is broad and cannot. Treat a
 `try`/`except` around an assertion, a skip that renders like a pass, and a comparison that
 normalizes both sides as defects until shown otherwise.
+
+## 4.7 — an agent whose type is not loaded
+
+A skill names an agent, such as `roadmap-critic` or `independent-reviewer`, and the agent is a
+file in `.claude/agents/`. Claude Code offers it as a subagent type only to a session that was
+opened in the project folder after the file existed. A session in another folder, in another
+harness, or one started before the template was added does not have the type. Run the agent
+from its file in that case, the same way each time:
+
+1. Start a general-purpose subagent. Its instructions are the text of
+   `.claude/agents/<name>.md` below the front matter, unchanged.
+2. Give it the inputs that the skill lists for that agent, and nothing else. In particular,
+   do not give it your own reasoning or your conclusion (4.4).
+3. Tell it to use only the tools that the file's `tools` line names. An agent whose file says
+   that it reads only writes no file.
+4. Say in one line to the user that the agent ran this way. Where the skill records the
+   review, as `/adopt` does in `docs/plan/adoption.md`, record it there too.
+
+An agent run this way counts as that agent. Do not skip the agent because its type is
+missing, and do not replace it with a review of your own.

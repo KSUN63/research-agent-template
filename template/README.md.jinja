@@ -33,23 +33,40 @@ uv run pre-commit install     # the checks then run on every commit
 git add . && git commit -m "chore: generate from template"   # the one commit that uses `git add .`
 ```
 
+To open your sessions in the folder around this project, where you may keep private files, run
+`python3 tools/outer_folder.py install` once. It adds a `.claude` folder there with short
+starter skills and with settings that point this project's safety checks at this project. It
+keeps the settings that are already there. Without it, the checks do not protect the project in a
+session that starts there. Run it again after an update of the template; `check` says when that
+is needed, and `remove` undoes it.
+
 Commit `uv.lock`. CI fails without it, because the lock file is part of what makes a result
 reproducible. `pre-commit install` holds for one clone only, so run it again in every new
 clone or worktree.
 
 ### 1. Setup session — `/onboard`
 
-The agent first asks you, one question at a time, what the project should show and what
-result would show that it is wrong. It then searches the literature through several
-subagents in parallel, brings back what bears on the goal, and asks what is missing. It
-proposes three to six parts that together decide the goal and revises them until you
-confirm them; they are recorded in `docs/plan/README.md`.
+The first aim of setup is a clear map of your path to the end goal,
+`docs/notebook/plan.html`, which every later session works from. The agent first asks you,
+one question at a time, what the project should show, what result would show that it is
+wrong, and what you already have in mind for the work. Rough notes are fine. It writes your
+ideas back as a short plan, with separate lines of work where parts do not need each other,
+draws that plan on the map, and redraws it until you are happy with it. When you are unsure
+about a step, it settles on a first version with you and marks the step "To revisit". It then
+asks for the budget: where the work may run and how much it may use. You set the pace, and
+the conversation may be a session of its own. Only then do several subagents explore your
+material and the literature in parallel, while the agent shows what is running and roughly
+how long is left. It changes your plan only where a finding forces it, proposes three to six
+parts until you confirm them, and draws the map again with what was found. The answers are
+recorded in `docs/plan/README.md`.
 
-When the folder held work before the template was added, `/adopt` runs instead of the
-literature step. When the folder is large, the agent asks which parts to read. It rebuilds
-the goal and the roadmap that the folder already has, has an independent agent criticize
-them, and asks you which broken things to fix first and which parts come next. The result
-is `docs/plan/adoption.md`.
+When the folder held work before the template was added, the same conversation comes first,
+and nothing in the folder is read before it. Then `/adopt` runs instead of the exploring
+step. When the folder is large, the agent asks which parts to read. It fills in each step of
+your path with what the folder already holds, and rebuilds the roadmap that the folder
+already has. An independent agent criticizes both. The agent then asks you which broken
+things to fix first and whether the parts make sense. The result is `docs/plan/adoption.md`, and the map shows
+for each step what the folder already has.
 
 Last, the agent looks for the job submission scripts that you already use, and asks which
 machine, scheduler, partitions, GPU types and paths it may use, and whether it may submit
@@ -58,12 +75,18 @@ and is not in git. The agent never asks for a password or a token.
 
 ### 2. Planning session — `/plan-project`
 
-The agent reads the end goal, the code that exists and the earlier attempts, asks what is
-still open, and writes `docs/plan/PLAN.md`: ordered steps, each with a done-condition, the
-tests it needs and the resource it uses. The `plan-critic` agent, which did not write the
-plan, reviews its steps before you see it. Read the plan and the critic's comments. When you
-agree, change its header to
-`Status: approved`. Until then the agent cannot edit `src/`.
+The agent starts from the map of your path that setup drew, and checks with you that it
+still holds. Only then does it work out the steps in
+`docs/plan/PLAN.md`: the done-condition, the tests and the resources of each one. The
+`plan-critic` agent, which did not write the plan, reviews it before you see it. The agent
+then shows you the estimated cost beside your budget and asks for your approval. Choose
+"Approve the plan" when you agree. Your answer is recorded under the name in your git settings,
+and the agent cannot record it for you. Until then it cannot edit `src/`. Without the question
+prompt, you can approve with a command:
+
+```bash
+python3 tools/step_record.py approve plan --by "<your name>"
+```
 
 ### 3. Implementation sessions — `/work`
 
@@ -102,6 +125,7 @@ item to a plan row or drop it.
 | `tests/` | yes | Tests and small fixtures. |
 | `tools/` | yes | Standalone tools and checks: attempts record, step records, run report, research map, task queue, feedback notes, folder survey, data manifest, large files, frozen values, machine record, the baseline of findings and the archive of an adopted folder. |
 | `memory/attempts.jsonl` | yes | What was tried, what was observed, what was learned. |
+| `memory/runs.jsonl` | yes | The runs of each step: what for, where, the estimated and the actual cost. |
 | `data/manifest.jsonl` | yes | The list of data files, with hashes. |
 | `data/`, `tests/data_local/` | **no** | Data files and large test inputs. |
 | `runs/` | **no** | Run outputs and the ledger. |

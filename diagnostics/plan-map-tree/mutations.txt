@@ -1,0 +1,10 @@
+a large plan is not folded: 2 failed, 101 passed, 141 deselected in 17.90s
+a folded part drops its rows from the page: 2 failed, 101 passed, 141 deselected in 18.00s
+the counts of a part miss a state: 3 failed, 100 passed, 141 deselected in 19.06s
+an accepted 'no' does not make a dead end: 3 failed, 100 passed, 141 deselected in 18.40s
+a dead end is shown before the user accepts it: 2 failed, 101 passed, 141 deselected in 18.24s
+a later amendment does not change the answer: 2 failed, 101 passed, 141 deselected in 18.44s
+a restart of an open row is drawn: 1 failed, 102 passed, 141 deselected in 18.68s
+a step that waits for a dead end is not named: 1 failed, 102 passed, 141 deselected in 18.46s
+accept does not note a record without the end-goal line: 1 failed, 102 passed, 141 deselected in 18.47s
+9 of 9 mutations caught

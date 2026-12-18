@@ -1,24 +1,25 @@
 ---
 name: unslop
-description: Make a page plain before a person reads it - run tools/unslop.py, have the plain-reader agent read it with fresh eyes and rewrite it, check that the rewrite kept every fact, and show the before and after when asked. Use before any Artifact, HTML page, report, slide text, plan summary or At a glance section is shown or published, and whenever the user says a text is hard to follow.
+description: A writing guideline for a page that a person will read - run tools/unslop.py and fix the findings whose fix makes the text clearer, optionally have the plain-reader agent read a long or important page with fresh eyes, check that a rewrite kept every fact, and show the before and after when asked. Recommended before an Artifact, HTML page, report, slide text, plan summary or At a glance section is shown or published, and whenever the user says a text is hard to follow. It never blocks work.
 allowed-tools: Read, Write, Edit, Bash, Agent
 ---
 
 # Unslop
 
-`.claude/rules/writing-style.md` states how text for a reader is written. This skill is the
-check that runs before that text reaches the reader, because an agent cannot see its own
-habits in a text that it has just written.
+`.claude/rules/writing-style.md` states how text for a reader is written. This skill helps
+an agent check that text before it reaches the reader, because an agent does not easily see
+its own habits in a text that it has just written. It is a guideline: clear text matters
+more than a clean check, and no tool or step waits for this skill to pass.
 
 ## When
 
-Before any of these is shown to a person or published:
+It is recommended before any of these is shown to a person or published:
 
 - an Artifact, an HTML page or a page of the research map;
 - a report, a result write-up, slide text or a status summary;
 - the `## At a glance` section of `docs/plan/PLAN.md`, which the plan map draws from.
 
-A reply in the conversation does not need the fresh-eyes pass, but it follows the same rule.
+A reply in the conversation follows the same writing rule without this skill.
 
 ## 1. Run the check
 
@@ -30,15 +31,21 @@ It reads Markdown, plain text and the visible text of HTML. It reports candidate
 changes nothing.
 
 - **An error** is a gesture in place of a claim, padding that delays the point, a denial set
-  up to be answered, or a sentence over 40 words. Fix each one, or keep it when it is a term
-  of the field, and state that in one line.
+  up to be answered, or a sentence over 40 words. Fix it when the fix makes the text
+  clearer. Keep it when the text is already clear, for example when the word is a term of
+  the field.
 - **A warning** is a word that weakens or inflates, two dashes in one sentence, or several
   padding words close together. Read each one and decide.
 
-The check exits 1 while an error is left. Its lists are short on purpose, and a passing
-check is not proof of a clear text.
+The script exits 1 while an error is left, so that a person can see a finding at a glance.
+That exit code is advice and stops nothing. Its lists are short on purpose: a passing check
+is not proof of a clear text, and a clear text may keep a finding.
 
-## 2. Fresh eyes
+## 2. Fresh eyes, for a long or important page
+
+This step is optional. Use it for a long or important page, such as a report, a plan that
+the user will approve or a page that others will read, and skip it for a short or routine
+one.
 
 Dispatch the `plain-reader` agent. Give it the path of the text, who will read it, what that
 reader must decide or learn, and a path for the rewrite. Do not give it your reasoning or
@@ -54,7 +61,8 @@ It returns the places where it got lost, a rewrite, and the result of
 - **Each place where the reader got lost is answered**, by the rewrite or by a change that
   you make.
 
-Use the rewrite, or your own correction of it. Run step 1 again on the result.
+Use the rewrite, your own correction of it, or the original when it was already clear. When
+you use a rewrite, `tools/unslop.py compare <original> <rewrite>` must report no lost fact.
 
 ## 3. Show the before and after when asked
 
