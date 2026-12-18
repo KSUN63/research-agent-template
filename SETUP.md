@@ -12,7 +12,7 @@ edit anything to recover. Whether to remove the folder or fix the cause is the u
 
 This file covers a **new** project. If the user wants to add the template to a folder that
 already holds their code or documents, stop, and follow
-[SETUP-EXISTING.md](https://raw.githubusercontent.com/KSUN63/research-agent-template/dev/SETUP-EXISTING.md)
+[SETUP-EXISTING.md](https://raw.githubusercontent.com/KSUN63/research-agent-template/main/SETUP-EXISTING.md)
 instead. It asks which folder to use and how to keep the user's own files before it adds the
 template.
 

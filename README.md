@@ -36,7 +36,7 @@ Add the research template to my existing project: read https://raw.githubusercon
 
 | Feature | Where | What it does |
 | --- | --- | --- |
-| Plan map | `docs/notebook/plan.html` | Draws the path to the end goal as a mind map that you can comment on |
+| Plan map | `docs/notebook/plan.html` | Draws the path to the end goal as a tree whose parts fold open, with a count and color for each state |
 | Research map | `docs/notebook/index.html` | Shows each step with its runs, verdict and evidence, and updates itself |
 | Step records | `docs/plan/steps/` | Hold each step's expected result, approved before the work, then the result and the verdict |
 | Memory | `memory/` | Keeps what was tried, what each run cost, and what you said about how to work |
@@ -63,11 +63,8 @@ uvx copier copy gh:KSUN63/research-agent-template .
 
 ## More
 
-- [docs/GUIDE.md](docs/GUIDE.md): what each route asks and produces, what a project
-  contains, how to update a project, the known limits, and what has been tested.
-- [ONBOARDING.md](ONBOARDING.md): a worked example of adapting an existing project.
-- [SETUP.md](SETUP.md) and [SETUP-EXISTING.md](SETUP-EXISTING.md): the steps that the two
-  lines follow.
+[docs/GUIDE.md](docs/GUIDE.md) explains each route, what a project contains, how to update
+it and what has been tested. [ONBOARDING.md](ONBOARDING.md) walks through an existing project.
 
 You need Linux or macOS, with `git` and [uv](https://docs.astral.sh/uv/) installed.
 
