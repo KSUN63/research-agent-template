@@ -81,10 +81,38 @@ TLDR = re.compile(
 CODE_OR_PATH = re.compile(
     r"`|(?<![\w])[\w.-]+/[\w./-]+|\b[\w-]+\.(?:py|md|json|jsonl|toml|ya?ml|csv|html|sh)\b"
 )
-PLACEHOLDER = re.compile(r"@@(GOAL|TLDR|SUMMARY|WAITING|SVG|DATA)@@")
-GOAL_W, PART_W, ROW_W, GAP, PAD = 220, 200, 340, 48, 20
-ROW_H, ROW_GAP, PART_GAP, PART_H = 62, 8, 22, 58
+PLACEHOLDER = re.compile(r"@@(GOAL|TLDR|SUMMARY|WAITING|FOLDNOTE|SVG|DATA)@@")
+GOAL_W, PART_W, ROW_W, GAP, PAD, CORNER = 220, 250, 340, 56, 20, 8
+ROW_H, ROW_GAP, PART_GAP, PART_H, BAR_Y = 62, 10, 18, 88, 60
+# A plan of more rows than this starts with the rows of every part folded.
+FOLD_ABOVE = 12
+# The page lays the tree out again with these numbers when a part is folded or unfolded.
+GEOMETRY = {
+    "pad": PAD,
+    "gap": GAP,
+    "goalW": GOAL_W,
+    "partW": PART_W,
+    "partH": PART_H,
+    "partGap": PART_GAP,
+    "rowW": ROW_W,
+    "rowH": ROW_H,
+    "rowGap": ROW_GAP,
+    "corner": CORNER,
+}
+# The groups that the bar of a part counts, in the order of the bar, with their color.
+# Every state of ``StepRow.state`` is in exactly one group.
+GROUPS = (
+    ("finished", ("closed", "confirmed"), "ok"),
+    ("dead end", ("dead end",), "dead"),
+    ("contradicted", ("contradicted",), "bad"),
+    ("undecided", ("undecided",), "mid"),
+    ("waiting for you", ("awaiting",), "await"),
+    ("in progress", ("in progress",), "work"),
+    ("open", ("open",), "open"),
+    ("dropped", ("dropped",), "drop"),
+)
 SUB = ' class="sub"'
+BOLD = ' class="b"'
 
 
 class PlanMapError(Exception):
@@ -94,6 +122,15 @@ class PlanMapError(Exception):
 def _is_open(answer: str) -> bool:
     """Return whether an Answer cell still waits for the user: empty, a dash or a placeholder."""
     return bool(OPEN_ANSWER.match(answer.strip().strip("`*_~ .()[]").lower()))
+
+
+def _goal_note(reaches: str) -> str:
+    """Return what the analysis says about the end goal, for the list of what waits."""
+    if reaches == "no":
+        return " Its analysis says the step no longer leads to the end goal: a dead end."
+    if reaches == "yes":
+        return ""
+    return " Its analysis does not yet say whether the step still leads to the end goal."
 
 
 def _plain(text: str) -> str:
@@ -159,6 +196,7 @@ class PlanOverview:
         self.part_of: dict[int, str] = {}
         self.steps = StepsTable(self.text)
         self.rows = self._rows()
+        self.restarted_as = self._restarts()
         self.tldr = ""
         self.glance = self._glance()
         self.parts = self._parts()
@@ -218,6 +256,33 @@ class PlanOverview:
     def _rows(self) -> dict[int, StepRow]:
         self.problems.extend(self.steps.problems)
         return self.steps.rows
+
+    def _restarts(self) -> dict[int, list[int]]:
+        """Return, for each restarted row, the rows that restart it, and refuse a bad link.
+
+        A row restarts an earlier one when its step opens with "Restarts row <n>". Only a step
+        that finished or was dropped can be restarted, because an open step is changed by a
+        planning session instead.
+        """
+        restarted: dict[int, list[int]] = {}
+        for number, row in sorted(self.rows.items()):
+            old = row.restarts
+            if old is None:
+                continue
+            where = f"{PLAN} row {number}"
+            if old == number:
+                self.problems.append(f"{where} restarts itself.")
+            elif old not in self.rows:
+                self.problems.append(f"{where} restarts row {old}, which Steps does not have.")
+            elif self.rows[old].status not in ("closed", "dropped"):
+                self.problems.append(
+                    f"{where} restarts row {old}, which is {self.rows[old].status}. A row "
+                    "restarts only a step that finished or was dropped; a planning session "
+                    "changes an unfinished step instead."
+                )
+            else:
+                restarted.setdefault(old, []).append(number)
+        return restarted
 
     def _plain_text(self, where: str, label: str, text: str) -> None:
         """Add a problem when reader text holds code, a file path or an unslop error."""
@@ -393,13 +458,50 @@ class PlanOverview:
                 items.append(
                     f"{name}: its result confirmed the expectation. Read {path}, then "
                     f"accept it with `python3 tools/step_record.py accept {number}`."
+                    + _goal_note(record.reaches_goal)
                 )
             elif record.state == "awaiting acceptance":
                 items.append(
                     f"{name}: its verdict is {record.verdict}, so the next step waits "
-                    f"until you have read {path}."
+                    f"until you have read {path}." + _goal_note(record.reaches_goal)
                 )
         return items
+
+    def cut_off(self) -> list[str]:
+        """Return a sentence for each unfinished row that waits for a dead-end row."""
+        items = []
+        for number in sorted(self.rows):
+            row = self.rows[number]
+            if row.status in ("closed", "dropped"):
+                continue
+            for dead in row.blocked_by:
+                if self.rows[dead].state != "dead end":
+                    continue
+                again = self.restarted_as.get(dead)
+                if again:
+                    items.append(
+                        f"Step {number} waits for step {dead}, a dead end that step {again[-1]} "
+                        f"restarts. A planning session points step {number} at step "
+                        f"{again[-1]}, or drops it."
+                    )
+                else:
+                    items.append(
+                        f"Step {number} waits for step {dead}, which is a dead end. A planning "
+                        f"session decides whether to restart step {dead}, reach step "
+                        f"{number} another way, or drop it."
+                    )
+        return items
+
+    def not_reevaluated(self) -> list[int]:
+        """Return the rows whose closed record does not say whether they reach the end goal."""
+        return [
+            n
+            for n, row in sorted(self.rows.items())
+            if row.status != "dropped"
+            and row.record is not None
+            and row.record.state == "closed"
+            and not row.record.reaches_goal
+        ]
 
     def counts(self) -> dict[str, int]:
         """Return the number of rows in each status, in the order of ``STATUSES``."""
@@ -411,7 +513,7 @@ class PlanOverview:
 
 @dataclass
 class Box:
-    """A node of the mind map, where it is drawn and what its panel shows."""
+    """A node of the tree, where it is drawn when every part is unfolded, and its panel."""
 
     id: str
     kind: str
@@ -441,26 +543,52 @@ def _wrap(text: str, width: int, keep: int) -> list[str]:
     return lines
 
 
+def _elbow(x1: float, y1: float, x2: float, y2: float) -> str:
+    """Return a connector that leaves a parent to the right and turns once to reach a child.
+
+    ``plan_map_page.html`` draws the same path again after a part is folded or unfolded.
+    """
+    turn = x1 + (x2 - x1) / 2
+    if abs(y2 - y1) < 2 * CORNER:
+        return f"M{x1:g},{y1:g} H{turn:g} V{y2:g} H{x2:g}"
+    s = 1 if y2 > y1 else -1
+    return (
+        f"M{x1:g},{y1:g} H{turn - CORNER:g} Q{turn:g},{y1:g} {turn:g},{y1 + s * CORNER:g} "
+        f"V{y2 - s * CORNER:g} Q{turn:g},{y2:g} {turn + CORNER:g},{y2:g} H{x2:g}"
+    )
+
+
 class MindMap:
-    """The layout of a ``PlanOverview``: the goal, then its parts, then the rows of each part."""
+    """The tree of a ``PlanOverview``: the goal, its parts, and the rows of each part.
+
+    Every row has a node, also when its part starts folded, and the count below is the check.
+    A plan of more than ``FOLD_ABOVE`` rows starts with every part folded, so the overview
+    reads at a glance; a click on a part shows its rows.
+    """
 
     def __init__(self, overview: PlanOverview) -> None:
         if overview.problems:
             raise PlanMapError("\n".join(overview.problems))
         self.overview = overview
         self.boxes: list[Box] = []
+        self.folded = len(overview.rows) > FOLD_ABOVE
         self._layout()
         shown = sum(1 for box in self.boxes if box.kind == "row")
         if shown != len(overview.rows):
             raise PlanMapError(f"The map shows {shown} of the plan's {len(overview.rows)} rows.")
+        for part in overview.parts:
+            if sum(self.tally(part).values()) != len(part.rows):
+                raise PlanMapError(f"The counts of the part '{part.name}' leave out a row.")
 
     def _layout(self) -> None:
+        """Place every node as if every part were unfolded; the page folds them."""
         plan = self.overview
         part_x = PAD + GOAL_W + GAP
         row_x = part_x + PART_W + GAP
         y = PAD
         for part in plan.parts:
-            block = max(len(part.rows) * (ROW_H + ROW_GAP) - ROW_GAP, PART_H)
+            stack = len(part.rows) * (ROW_H + ROW_GAP) - ROW_GAP
+            block = max(stack, PART_H)
             part_id = f"part-{part.index}"
             self.boxes.append(
                 Box(
@@ -476,7 +604,7 @@ class MindMap:
                     "goal",
                 )
             )
-            row_y = y + max(0, (block - len(part.rows) * (ROW_H + ROW_GAP) + ROW_GAP) // 2)
+            row_y = y + max(0, (block - stack) // 2)
             for number in sorted(part.rows):
                 row = plan.rows[number]
                 self.boxes.append(
@@ -518,6 +646,25 @@ class MindMap:
         self.width = row_x + ROW_W + PAD
         self.height = max(tallest, self.boxes[0].y + goal_h) + PAD
 
+    def tally(self, part: Part) -> dict[str, int]:
+        """Return how many rows of *part* are in each group of ``GROUPS``, in that order."""
+        found = {name: 0 for name, _, _ in GROUPS}
+        for number in part.rows:
+            state = self.overview.rows[number].state
+            group = next((name for name, states, _ in GROUPS if state in states), None)
+            if group is None:
+                raise PlanMapError(f"Row {number} has the state '{state}', which no count holds.")
+            found[group] += 1
+        return found
+
+    def tally_text(self, part: Part) -> str:
+        """Return the counts of *part* as words, such as "3 finished, 1 dead end, 2 open"."""
+        return ", ".join(
+            f"{n} {name}s" if name == "dead end" and n > 1 else f"{n} {name}"
+            for name, n in self.tally(part).items()
+            if n
+        )
+
     def _progress(self, part: Part) -> str:
         """Return how many rows of *part* are closed; a dropped row is counted apart."""
         statuses = [self.overview.rows[n].status for n in part.rows]
@@ -557,6 +704,7 @@ class MindMap:
             "tag": f"part {part.index} of {len(self.overview.parts)} · {self._progress(part)}",
             "sections": [
                 ["What it settles", part.settles or "not stated"],
+                ["Steps by state", self.tally_text(part)],
                 ["Steps", [f"{self._title(n)} ({rows[n].status})" for n in sorted(part.rows)]],
             ],
             "details": [["Source", f"`{PLAN}`, Overview"]],
@@ -579,9 +727,27 @@ class MindMap:
             return f"Drafted in `docs/plan/steps/{record.name}`, and not yet approved."
         return "None yet; /register-step writes one, and a person approves it, when work starts."
 
+    def _reaches_goal(self, row: StepRow) -> str:
+        """Return whether the row's branch still leads to the end goal, as its record says."""
+        record = row.record
+        finished = ("closed", "awaiting acceptance")
+        if record is None or row.status == "dropped" or record.state not in finished:
+            return ""
+        said = {
+            "yes": "Yes, the analysis says this branch still leads to the end goal.",
+            "no": "No. The analysis says this branch cannot reach the end goal, so it is a "
+            "dead end. A planning session can restart it if the scope changes.",
+        }.get(record.reaches_goal, "Not re-evaluated: the record does not say yet.")
+        if record.reaches_goal and record.reaches_goal_reason:
+            said += f" The record says: {record.reaches_goal_reason}"
+        if record.state == "awaiting acceptance" and record.reaches_goal:
+            said += " You have not accepted the analysis yet."
+        return said
+
     def _row_panel(self, row: StepRow) -> dict[str, Any]:
-        rows = self.overview.rows
-        glance = self.overview.glance[row.number]
+        plan = self.overview
+        rows = plan.rows
+        glance = plan.glance[row.number]
         record = row.record
         locked = joined(record.part("Expected outcome")) if record is not None else ""
         if record is not None and locked:
@@ -605,6 +771,7 @@ class MindMap:
                 ["Step record", f"`docs/plan/steps/{record.name}`: {record.state}{verdict}"]
             )
         details.append(["Source", f"`{PLAN}`, row {row.number}"])
+        restarts = [row.restarts] if row.restarts is not None else []
         return {
             "title": self._title(row.number),
             "tag": row.label,
@@ -612,8 +779,17 @@ class MindMap:
                 ["What it does", glance.plain],
                 ["Why it is needed", glance.why],
                 ["How it helps the goal", glance.helps],
-                ["Part", self.overview.part_of.get(row.number, "")],
+                ["Reaches the end goal", self._reaches_goal(row)],
+                ["Part", plan.part_of.get(row.number, "")],
                 ["Waits for", [f"{self._title(n)} ({rows[n].status})" for n in row.blocked_by]],
+                ["Restarts", [f"{self._title(n)} ({rows[n].state})" for n in restarts]],
+                [
+                    "Restarted as",
+                    [
+                        f"{self._title(n)} ({rows[n].status})"
+                        for n in plan.restarted_as.get(row.number, [])
+                    ],
+                ],
             ],
             "details": details,
         }
@@ -626,25 +802,77 @@ def _code(text: str) -> str:
 
 
 class MindMapPage:
-    """The HTML page of a ``MindMap``: the goal and gist above, the map and a side panel."""
+    """The HTML page of a ``MindMap``: the goal and gist above, the tree and a side panel."""
 
     def __init__(self, mind_map: MindMap) -> None:
         self.map = mind_map
 
-    def _node(self, box: Box) -> str:
-        top = box.y + 20
+    def _text(self, box: Box, bold: int = 0) -> str:
+        """Return the lines of *box* as one text element; the last line is the quiet one."""
         last = len(box.lines) - 1 if box.kind != "goal" else -1
         spans = "".join(
-            f'<tspan x="{box.x + 12}" y="{top + 16 * i}"{SUB if i == last else ""}>'
-            f"{html.escape(line)}</tspan>"
+            f'<tspan x="12" y="{20 + 16 * i}"'
+            f"{SUB if i == last else (BOLD if i < bold else '')}>{html.escape(line)}</tspan>"
             for i, line in enumerate(box.lines)
         )
+        return f"<text>{spans}</text>"
+
+    def _bar(self, part: Part) -> str:
+        """Return the bar of a part: one colored piece for each group, with its count."""
+        width = PART_W - 24
+        total = max(len(part.rows), 1)
+        x = 12.0
+        pieces = [f'<rect class="track" x="12" y="{BAR_Y}" width="{width}" height="16" rx="4"/>']
+        color = {name: css for name, _, css in GROUPS}
+        for name, n in self.map.tally(part).items():
+            css = color[name]
+            if not n:
+                continue
+            w = width * n / total
+            pieces.append(
+                f'<g class="piece"><rect class="c-{css}" x="{x:.1f}" y="{BAR_Y}" '
+                f'width="{w:.1f}" height="16"><title>{n} {name}</title></rect>'
+            )
+            if w >= 16:
+                pieces.append(
+                    f'<text class="count" x="{x + w / 2:.1f}" y="{BAR_Y + 12}">{n}</text>'
+                )
+            pieces.append("</g>")
+            x += w
+        return "".join(pieces)
+
+    def _node(self, box: Box) -> str:
         state = re.sub(r"[^a-z]", "", box.state.lower())
+        label = " ".join(box.lines)
+        extra = ""
+        inner = f'<rect class="box" width="{box.w}" height="{box.h}" rx="9"/>'
+        if box.kind == "part":
+            part = self.map.overview.parts[int(box.id.split("-")[1]) - 1]
+            label = f"{label}. {len(part.rows)} steps: {self.map.tally_text(part)}"
+            extra = f' data-part="{box.id}" aria-expanded="true"'
+            inner += (
+                f'<g class="badge"><rect x="{box.w - 52}" y="9" width="40" height="22" rx="11"/>'
+                f'<text x="{box.w - 32}" y="25"><tspan class="n">{len(part.rows)}</tspan>'
+                f'<tspan class="fold"> ▾</tspan></text><title>{len(part.rows)} steps</title></g>'
+                f"{self._text(box, bold=len(box.lines) - 1)}{self._bar(part)}"
+            )
+        else:
+            if box.kind == "row":
+                extra = f' data-part="{box.parent}"'
+                number = int(box.id.split("-")[1])
+                again = self.map.overview.restarted_as.get(number)
+                if self.map.overview.rows[number].restarts is not None or again:
+                    inner += (
+                        f'<text class="mark" x="{box.w - 12}" y="20">↻<title>restarted: see '
+                        "the panel</title></text>"
+                    )
+            inner += self._text(box, bold=1 if box.kind == "goal" else 0)
+            if state == "deadend":
+                inner += f'<path class="stop" d="M{box.w + 5},8 V{box.h - 8}"/>'
         return (
-            f'<g class="node {box.kind} s-{state}" data-id="{box.id}" tabindex="0" '
-            f'role="button" aria-label="{html.escape(" ".join(box.lines))}">'
-            f'<rect x="{box.x}" y="{box.y}" width="{box.w}" height="{box.h}" rx="9"/>'
-            f"<text>{spans}</text></g>"
+            f'<g class="node {box.kind} s-{state}" data-id="{box.id}"{extra} tabindex="0" '
+            f'role="button" aria-label="{html.escape(label)}" '
+            f'transform="translate({box.x},{box.y})">{inner}</g>'
         )
 
     def _edges(self) -> str:
@@ -654,11 +882,12 @@ class MindMapPage:
             source = where.get(box.parent)
             if source is None:
                 continue
-            x1, y1 = source.x + source.w, source.y + source.h // 2
-            x2, y2 = box.x, box.y + box.h // 2
-            mid = (x1 + x2) // 2
-            paths.append(f'<path class="edge" d="M{x1},{y1} C{mid},{y1} {mid},{y2} {x2},{y2}"/>')
-        return "".join(paths)
+            ends = " ends" if box.state in ("dead end", "dropped") else ""
+            d = _elbow(source.x + source.w, source.y + source.h / 2, box.x, box.y + box.h / 2)
+            paths.append(
+                f'<path class="edge{ends}" data-from="{source.id}" data-to="{box.id}" d="{d}"/>'
+            )
+        return f'<g class="edges">{"".join(paths)}</g>'
 
     def _summary(self) -> str:
         plan = self.map.overview
@@ -668,10 +897,27 @@ class MindMapPage:
             state = f"The plan is approved by {plan.approved_by}."
         elif plan.status.startswith(OUTLINE):
             state = "This is an outline of the path, and its steps are not worked out yet."
-        return (
+        summary = (
             f"{state} It has {len(plan.rows)} steps in {len(plan.parts)} parts "
             f"({counts}), and every step is on the map."
         )
+        unsaid = plan.not_reevaluated()
+        if unsaid:
+            listed = ", ".join(str(n) for n in unsaid)
+            summary += (
+                f" {len(unsaid)} finished step(s) ({listed}) do not yet say whether they still "
+                "lead to the end goal."
+            )
+        return summary
+
+    def _fold_note(self) -> str:
+        rows = len(self.map.overview.rows)
+        if self.map.folded:
+            return (
+                f"The plan has {rows} steps, more than {FOLD_ABOVE}, so each part starts folded "
+                "and shows its counts. Click a part to show its steps."
+            )
+        return "Click a part to fold its steps or show them again."
 
     def _waiting(self) -> str:
         plan = self.map.overview
@@ -682,6 +928,7 @@ class MindMapPage:
             if d.open
         ]
         items[:0] = [f"<li>{_code(item)}</li>" for item in plan.waiting_records()]
+        items.extend(f"<li>{_code(item)}</li>" for item in plan.cut_off())
         if plan.proposed:
             items.append(
                 f"<li>{len(plan.proposed)} proposed change(s) to the plan wait under "
@@ -710,9 +957,11 @@ class MindMapPage:
         """Return the page as one HTML document."""
         panels = {box.id: box.panel for box in self.map.boxes}
         data = json.dumps(panels).replace("<", "\\u003c")
+        geo = html.escape(json.dumps(GEOMETRY))
         svg = (
             f'<svg viewBox="0 0 {self.map.width} {self.map.height}" width="{self.map.width}" '
-            f'height="{self.map.height}" role="img" aria-label="Mind map of the plan">'
+            f'height="{self.map.height}" role="img" aria-label="Tree of the plan" '
+            f'data-fold="{int(self.map.folded)}" data-geo="{geo}">'
             f"{self._edges()}{''.join(self._node(b) for b in self.map.boxes)}</svg>"
         )
         values = {
@@ -720,6 +969,7 @@ class MindMapPage:
             "TLDR": html.escape(self.map.overview.tldr),
             "SUMMARY": html.escape(self._summary()),
             "WAITING": self._waiting(),
+            "FOLDNOTE": html.escape(self._fold_note()),
             "SVG": svg,
             "DATA": data,
         }

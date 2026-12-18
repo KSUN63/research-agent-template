@@ -2,15 +2,17 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The plan at a glance</title>
-<meta name="claude:search" content="The plan at a glance: the end goal of a research project, the parts of the goal and the planned steps of each part, drawn as a clickable mind map. Clicking a node shows its gist, and the page lists what waits on the reader. A subpage of the research map.">
+<meta name="claude:search" content="The plan at a glance: the end goal of a research project, the parts of the goal and the planned steps of each part, drawn as a clickable tree. Each part shows how many steps it holds in each state, and a click shows its steps. The page lists what waits on the reader. A subpage of the research map.">
 <style>
-:root{--bg:#fbfaf7;--fg:#1f2328;--muted:#5b616b;--line:#c9ccd1;--card:#ffffff;
---open:#e6e8eb;--work:#cfe3ff;--ok:#cdebd3;--bad:#f6d0cc;--mid:#fbe7b5;--part:#dfe4f3;--goal:#1f2328;--goalfg:#fff}
+:root{--bg:#fbfaf7;--fg:#1f2328;--muted:#5b616b;--line:#b9bdc4;--card:#ffffff;
+--open:#e6e8eb;--work:#cfe3ff;--ok:#cdebd3;--bad:#f6d0cc;--mid:#fbe7b5;--dead:#ddd3ea;--drop:#c9ccd1;
+--part:#eef1f8;--goal:#1f2328;--goalfg:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8e9eb;
---muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;
---bad:#5a2420;--mid:#5a4515;--part:#262d40;--goal:#e8e9eb;--goalfg:#15171a}}
-:root[data-theme="dark"]{--bg:#15171a;--fg:#e8e9eb;--muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;
---open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;--bad:#5a2420;--mid:#5a4515;--part:#262d40;--goal:#e8e9eb;--goalfg:#15171a}
+--muted:#a3a8b0;--line:#4a5058;--card:#1e2125;--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;
+--bad:#5a2420;--mid:#5a4515;--dead:#3b3150;--drop:#3a3f46;--part:#23293a;--goal:#e8e9eb;--goalfg:#15171a}}
+:root[data-theme="dark"]{--bg:#15171a;--fg:#e8e9eb;--muted:#a3a8b0;--line:#4a5058;--card:#1e2125;
+--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;--bad:#5a2420;--mid:#5a4515;--dead:#3b3150;--drop:#3a3f46;
+--part:#23293a;--goal:#e8e9eb;--goalfg:#15171a}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--fg);
 font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{padding:20px 16px 8px;max-width:1600px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}
@@ -21,21 +23,32 @@ nav{font-size:14px;margin-bottom:8px}.goal{margin:0;font-size:17px}.tldr{margin:
 .legend span:before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;
 margin-right:5px;vertical-align:-1px;background:var(--c)}
 .legend .await:before{background:var(--card);outline:2px dashed var(--fg);outline-offset:-2px}
+.legend .dead:before{box-shadow:3px 0 0 var(--fg);margin-right:9px}.legend .drop{text-decoration:line-through}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:1600px;margin:0 auto;padding:4px 16px 0;font-size:14px}
+.tools button{font:inherit;font-size:13px;color:var(--fg);background:var(--card);border:1px solid var(--line);
+border-radius:8px;padding:4px 10px;cursor:pointer}.tools button:hover{border-color:var(--fg)}
 main{display:flex;gap:16px;padding:8px 16px 24px;max-width:1600px;margin:0 auto}
 .map{flex:1;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 aside{width:320px;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--card);
 padding:14px 16px;max-height:80vh;overflow:auto}
 @media (max-width:1266px){main{flex-direction:column}aside{width:auto;max-height:none}}
-.node{cursor:pointer}.node rect{fill:var(--open);stroke:var(--line)}.node text{fill:var(--fg);font-size:13px}
-.node .sub{fill:var(--muted);font-size:12px}.node:focus{outline:none}
-.node:focus rect,.node.sel rect{stroke:var(--fg);stroke-width:2}
-.part rect{fill:var(--part)}.part text{font-weight:600}.part .sub{font-weight:400}
-.s-confirmed rect,.s-closed rect{fill:var(--ok)}.s-contradicted rect{fill:var(--bad)}
-.s-undecided rect{fill:var(--mid)}.s-inprogress rect{fill:var(--work)}
-.s-awaiting rect{fill:var(--card);stroke:var(--fg);stroke-width:2;stroke-dasharray:6 3}
-.s-dropped rect{fill:var(--open);stroke-dasharray:4 3}.s-dropped text{text-decoration:line-through}
-.goal rect{fill:var(--goal)}.goal text{fill:var(--goalfg)}.goal tspan:first-child{font-weight:700}
-.edge{fill:none;stroke:var(--line);stroke-width:1.6}
+.node{cursor:pointer}.node .box{fill:var(--open);stroke:var(--line)}.node text{fill:var(--fg);font-size:13px}
+.node .sub{fill:var(--muted);font-size:12px}.node .b{font-weight:600}.node:focus{outline:none}
+.node:focus .box,.node.sel .box{stroke:var(--fg);stroke-width:2.5}
+.part .box{fill:var(--part)}
+.badge rect{fill:var(--card);stroke:var(--line)}.badge text{font-size:12.5px;text-anchor:middle;font-weight:600}
+.track{fill:none;stroke:var(--line)}.count{font-size:11px;text-anchor:middle;font-weight:600;pointer-events:none}
+.c-ok{fill:var(--ok)}.c-dead{fill:var(--dead)}.c-bad{fill:var(--bad)}.c-mid{fill:var(--mid)}
+.c-await{fill:var(--card);stroke:var(--fg);stroke-dasharray:3 2}.c-work{fill:var(--work)}
+.c-open{fill:var(--open)}.c-drop{fill:var(--drop)}
+.s-confirmed .box,.s-closed .box{fill:var(--ok)}.s-contradicted .box{fill:var(--bad)}
+.s-deadend .box{fill:var(--dead);stroke:var(--fg)}.stop{stroke:var(--fg);stroke-width:4;stroke-linecap:round}
+.s-undecided .box{fill:var(--mid)}.s-inprogress .box{fill:var(--work)}
+.s-awaiting .box{fill:var(--card);stroke:var(--fg);stroke-width:2;stroke-dasharray:6 3}
+.s-dropped .box{fill:var(--open);stroke-dasharray:4 3}.s-dropped text{text-decoration:line-through}
+.mark{fill:var(--muted);text-anchor:end;font-size:14px}
+.goal .box{fill:var(--goal)}.goal text{fill:var(--goalfg)}
+.edge{fill:none;stroke:var(--line);stroke-width:1.6}.edge.ends{stroke-dasharray:5 4}
 aside h2{font-size:16px;margin:0 0 4px}aside h3{font-size:13px;text-transform:uppercase;
 letter-spacing:.04em;color:var(--muted);margin:14px 0 4px}aside p,aside li{margin:0 0 6px}
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--open)}
@@ -50,30 +63,84 @@ footer{max-width:1600px;margin:0 auto;padding:0 16px 24px;color:var(--muted);fon
 <p class="sum">@@SUMMARY@@ Click a node to see its gist.</p>
 <div class="wait"><h2>Waiting on you</h2>@@WAITING@@</div>
 <div class="legend"><span style="--c:var(--ok)">closed, or a result you accepted</span>
+<span class="dead" style="--c:var(--dead)">dead end: finished, and cannot reach the end goal</span>
 <span class="await">a result waiting for you</span>
-<span style="--c:var(--bad)">contradicted</span><span style="--c:var(--mid)">undecided</span>
-<span style="--c:var(--work)">in progress</span><span style="--c:var(--open)">open</span></div></header>
+<span style="--c:var(--bad)">contradicted what was expected</span><span style="--c:var(--mid)">undecided</span>
+<span style="--c:var(--work)">in progress</span><span style="--c:var(--open)">open</span>
+<span class="drop" style="--c:var(--drop)">dropped</span><span>↻ restarted after the scope changed</span></div></header>
+<div class="tools"><button type="button" id="unfold">Show all steps</button>
+<button type="button" id="fold">Fold all parts</button><span class="muted">@@FOLDNOTE@@</span></div>
 <main><div class="map">@@SVG@@</div><aside id="panel"><p>Select a node.</p></aside></main>
 <footer>This page is generated from <code>docs/plan/PLAN.md</code>, the step records and the end goal in
 <code>CLAUDE.md</code>, and never edited by hand. Comment on a node to ask for a change: the next session
-reads the comment and answers it. A comment does not approve the plan.</footer>
+reads the comment and answers it. A comment does not approve the plan. On the tree, the arrow keys move
+between nodes, Enter opens one, and the left and right arrows fold and unfold a part.</footer>
 <script id="data" type="application/json">@@DATA@@</script>
 <script>
 {
 const data = JSON.parse(document.getElementById("data").textContent);
 const panel = document.getElementById("panel");
+const svg = document.querySelector(".map svg");
+const geo = JSON.parse(svg.dataset.geo);
+const parts = [...svg.querySelectorAll(".node.part")];
+const folded = new Set(svg.dataset.fold === "1" ? parts.map(p => p.dataset.id) : []);
+const node = id => svg.querySelector(`.node[data-id="${CSS.escape(id)}"]`);
+const rowsOf = p => [...svg.querySelectorAll(`.node.row[data-part="${CSS.escape(p.dataset.id)}"]`)];
+const size = g => {const r = g.querySelector(".box"); return [+r.getAttribute("width"), +r.getAttribute("height")];};
+const shown = g => g.style.display !== "none";
+function place(g, x, y){g.dataset.x = x; g.dataset.y = y; g.setAttribute("transform", `translate(${x},${y})`);}
+function elbow(x1, y1, x2, y2){
+  const t = x1 + (x2 - x1) / 2, c = geo.corner;
+  if (Math.abs(y2 - y1) < 2 * c) return `M${x1},${y1} H${t} V${y2} H${x2}`;
+  const s = y2 > y1 ? 1 : -1;
+  return `M${x1},${y1} H${t - c} Q${t},${y1} ${t},${y1 + s * c} V${y2 - s * c} Q${t},${y2} ${t + c},${y2} H${x2}`;
+}
+function layout(){
+  const partX = geo.pad + geo.goalW + geo.gap, rowX = partX + geo.partW + geo.gap;
+  let y = geo.pad, open = false;
+  parts.forEach(p => {
+    const rows = rowsOf(p), unfolded = !folded.has(p.dataset.id);
+    const stack = rows.length * (geo.rowH + geo.rowGap) - geo.rowGap;
+    const block = unfolded ? Math.max(stack, geo.partH) : geo.partH;
+    place(p, partX, y + Math.floor((block - geo.partH) / 2));
+    let rowY = y + Math.max(0, Math.floor((block - stack) / 2));
+    rows.forEach(r => {r.style.display = unfolded ? "" : "none"; place(r, rowX, rowY); rowY += geo.rowH + geo.rowGap;});
+    p.setAttribute("aria-expanded", String(unfolded));
+    p.querySelector(".fold").textContent = unfolded ? " ▾" : " ▸";
+    open = open || (unfolded && rows.length > 0);
+    y += block + geo.partGap;
+  });
+  const tallest = Math.max(y - geo.partGap, geo.pad + geo.partH), goal = node("goal"), goalH = size(goal)[1];
+  const goalY = Math.max(geo.pad, Math.floor((geo.pad + tallest) / 2) - Math.floor(goalH / 2));
+  place(goal, geo.pad, goalY);
+  svg.querySelectorAll(".edge").forEach(e => {
+    const a = node(e.dataset.from), b = node(e.dataset.to);
+    e.style.display = shown(b) ? "" : "none";
+    const [aw, ah] = size(a), [, bh] = size(b);
+    e.setAttribute("d", elbow(+a.dataset.x + aw, +a.dataset.y + ah / 2, +b.dataset.x, +b.dataset.y + bh / 2));
+  });
+  const w = (open ? rowX + geo.rowW : partX + geo.partW) + geo.pad, h = Math.max(tallest, goalY + goalH) + geo.pad;
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("width", w); svg.setAttribute("height", h);
+}
+function setFold(id, fold){if (fold) folded.add(id); else folded.delete(id); layout();}
 function el(tag, text, cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;}
 function inline(text){const e=document.createElement("span");e.textContent=text;
   e.innerHTML=e.innerHTML.replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
+  const step=/^Step (\d+):/.exec(text);
+  if(step&&data["row-"+step[1]]){const a=el("a");a.href="#row-"+step[1];a.append(e);return a;}
   return e;}
 function section(title, body, into){if(!body||(Array.isArray(body)&&!body.length))return;
   into.append(el("h3", title));
   if(Array.isArray(body)){const ul=el("ul");body.forEach(t=>{const li=el("li");li.append(inline(t));ul.append(li);});into.append(ul);}
   else{const p=el("p");p.append(inline(body));into.append(p);}}
+let first=true;
 function show(id){
-  const n=data[id];if(!n)return;panel.replaceChildren();
-  document.querySelectorAll(".node.sel").forEach(x=>x.classList.remove("sel"));
-  document.querySelector(`.node[data-id="${CSS.escape(id)}"]`)?.classList.add("sel");
+  const n=data[id];if(!n)return;
+  const g=node(id);
+  if(g&&g.dataset.part&&!g.classList.contains("part")&&folded.has(g.dataset.part))setFold(g.dataset.part,false);
+  panel.replaceChildren();
+  svg.querySelectorAll(".node.sel").forEach(x=>x.classList.remove("sel"));
+  if(g){g.classList.add("sel");if(!first||id!=="goal")g.scrollIntoView?.({block:"nearest",inline:"nearest"});}
   panel.append(el("h2", n.title));panel.append(el("span", n.tag, "tag"));
   n.sections.forEach(s=>section(s[0], s[1], panel));
   if(n.details&&n.details.length){const d=el("details");d.append(el("summary","Details for the agent"));
@@ -83,10 +150,32 @@ function open(id){if(!data[id])return;
   if(location.hash!=="#"+id)location.hash=id;else show(id);
   const r=panel.getBoundingClientRect();
   if(r.top>innerHeight||r.bottom<0)panel.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});}
-document.querySelectorAll(".node").forEach(g=>{
-  g.addEventListener("click",()=>open(g.dataset.id));
-  g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open(g.dataset.id);}});});
+function activate(g){
+  const unfolding=g.classList.contains("part")&&folded.has(g.dataset.id);
+  if(g.classList.contains("part"))setFold(g.dataset.id,!folded.has(g.dataset.id));
+  open(g.dataset.id);g.focus({preventScroll:true});
+  if(unfolding)rowsOf(g)[0]?.scrollIntoView?.({block:"nearest",inline:"nearest"});}
+function step(g, by){const all=[...svg.querySelectorAll(".node")].filter(shown);const i=all.indexOf(g)+by;if(all[i])all[i].focus();}
+svg.querySelectorAll(".node").forEach(g=>{
+  g.addEventListener("click",()=>activate(g));
+  g.addEventListener("keydown",e=>{
+    const part=g.classList.contains("part"),id=g.dataset.id;
+    if(e.key==="Enter"||e.key===" ")activate(g);
+    else if(e.key==="ArrowDown")step(g,1);
+    else if(e.key==="ArrowUp")step(g,-1);
+    else if(e.key==="ArrowRight"&&part&&folded.has(id))setFold(id,false);
+    else if(e.key==="ArrowRight"&&part)rowsOf(g)[0]?.focus();
+    else if(e.key==="ArrowRight"&&id==="goal")parts[0]?.focus();
+    else if(e.key==="ArrowLeft"&&part&&!folded.has(id))setFold(id,true);
+    else if(e.key==="ArrowLeft"&&part)node("goal").focus();
+    else if(e.key==="ArrowLeft"&&g.dataset.part)node(g.dataset.part).focus();
+    else return;
+    e.preventDefault();});});
+document.getElementById("unfold").addEventListener("click",()=>{folded.clear();layout();});
+document.getElementById("fold").addEventListener("click",()=>{parts.forEach(p=>folded.add(p.dataset.id));layout();});
 window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
+layout();
 show(location.hash.slice(1) || "goal");
+first=false;
 }
 </script></body></html>

@@ -51,6 +51,11 @@ PARTS = (
 )
 PERSON_FIELDS = ("Status", "Approved by", "Registered", "Plan reviewed by")
 VERDICTS = ("confirmed", "contradicted", "undecided")
+# Whether the branch of a finished step still leads to the end goal. "no" makes the step a
+# dead end on both maps once a person has accepted the record (sequencing.md 5.8).
+# A later finding may change the answer of a closed record through a dated Amendments entry,
+# so the last answer in the analysis and the amendments counts.
+REACHES_GOAL = re.compile(r"Reaches the end goal:[ \t]*(yes|no)\b[ \t,;:.-]*(.*)", re.IGNORECASE)
 UNSET = "—"
 # A placeholder of the format: a line that is only `TODO`, or a table cell that is only
 # `TODO`. The word inside a sentence is text, because a registration may write about it.
@@ -123,6 +128,10 @@ TODO
 <!-- The result against the registration above. The registration is not reworded. -->
 
 Verdict: —
+
+<!-- Does this step's branch still lead to the end goal? "yes", or "no, because ..." when the
+     step failed in a way that no later step can route around. "no" marks a dead end. -->
+Reaches the end goal: —
 
 ## Consequence for the plan
 
@@ -276,6 +285,26 @@ class StepRecord:
         match = re.search(r"^Verdict:[ \t]*(\S+)", self.section("Analysis"), flags=re.MULTILINE)
         word = match.group(1).lower() if match else ""
         return word if word in VERDICTS else ""
+
+    @property
+    def reaches_goal(self) -> str:
+        """Return ``"yes"`` or ``"no"``, or ``""`` when neither the analysis nor an amendment says.
+
+        The analysis gives the first answer. A dated entry under Amendments may change it when
+        a later result shows that the branch no longer leads to the end goal, or leads to it
+        again, and the last answer counts.
+        """
+        return self._reaches_goal()[0]
+
+    @property
+    def reaches_goal_reason(self) -> str:
+        """Return the reason written after the answer on the same line, or ``""``."""
+        return self._reaches_goal()[1]
+
+    def _reaches_goal(self) -> tuple[str, str]:
+        text = f"{self.section('Analysis')}\n{self.section('Amendments')}"
+        found = REACHES_GOAL.findall(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL))
+        return (found[-1][0].lower(), found[-1][1].strip()) if found else ("", "")
 
     def person_fields(self) -> tuple[str, ...]:
         """Return the values of the four lines that only a person sets."""
@@ -664,6 +693,12 @@ def cmd_accept(records: StepRecords, number: int, by: str) -> int:
         record.with_field("Plan reviewed by", f"{by.strip()}, {date.today().isoformat()}")
     )
     print(f"{record.name} is closed. The next step may be registered and approved.")
+    if not record.reaches_goal:
+        print(
+            f"NOTE {record.name} does not say whether its step still leads to the end goal. "
+            "/reevaluate writes the line 'Reaches the end goal: yes' or 'no, because ...' in "
+            "an Amendments entry; until then the plan map shows the step as not re-evaluated."
+        )
     return 0
 
 

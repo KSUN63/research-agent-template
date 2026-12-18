@@ -148,6 +148,13 @@ other change of the path goes back to step 2.
 - A value that judges a result, such as a threshold or the set of test cases, is fixed before
   the run that it judges. Only the user writes to `docs/plan/frozen/`, so propose the values
   and say before which step the user puts the file there.
+- **Restart a finished or dead-end step with a new row.** When the scope changes and a
+  step that closed, or that was dropped, has to run again, add a row whose Step cell opens
+  with `Restarts row <n>:` and give it its own plain line, part and registration. The old
+  row, its status and its record stay as they were, so its result is never rewritten. The
+  plan map links the two rows. A row that is still open or in progress is changed instead,
+  and the map refuses a restart of one. Point the rows that waited for the old step at the
+  new one.
 - Write only the steps that the end goal needs. A step that would be useful but that no part
   of the goal needs goes into the task queue (`change-scope.md` 3.7), not into the plan.
 - For an adopted folder, row 0 is the cleanup that `docs/plan/adoption.md` records as

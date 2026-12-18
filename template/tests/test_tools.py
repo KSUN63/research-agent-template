@@ -2560,3 +2560,240 @@ def test_a_tool_finds_its_project_from_any_folder(tmp_path: Path) -> None:
         assert done.returncode == 0, done.stdout + done.stderr
         assert (project / written).is_file()
     assert {p.name for p in tmp_path.iterdir()} == {"project"}
+
+
+# -- the plan map as a tree: folding, counts by state, dead ends and restarts ----------------
+
+
+def sized_plan(rows: int) -> str:
+    """Return a plan of *rows* open rows in two parts, each with a plain line."""
+    glance = "".join(
+        f"| {n} | Do part {n} of the work | It is on the path | It helps | needed |\n"
+        for n in range(1, rows + 1)
+    )
+    steps = "".join(
+        f"| {n} | Step {n} runs | `pytest` passes | standard | unit | none | open | — | — |\n"
+        for n in range(1, rows + 1)
+    )
+    half = rows // 2
+    return (
+        "# Global plan\n\nStatus: draft\nApproved by: —\n\n## At a glance\n\n"
+        "TL;DR: We do the work in two parts.\n\n"
+        "| Row | In plain words | Why it is needed | How it helps | Needed or optional |\n"
+        f"| --- | --- | --- | --- | --- |\n{glance}\n## Overview\n\n"
+        "| Part | What it settles | Rows |\n| --- | --- | --- |\n"
+        f"| First | The first half | 1-{half} |\n| Second | The second half | {half + 1}-{rows} |\n"
+        "\n## Steps\n\n"
+        "| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |\n"
+        f"| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n{steps}"
+    )
+
+
+def part_node(page: str, part: int) -> str:
+    """Return the SVG of one part node of the plan page."""
+    found = re.search(rf'<g class="node part s-part" data-id="part-{part}".*?</g></g>', page)
+    assert found, f"part {part} has no node"
+    return found.group(0)
+
+
+@pytest.mark.parametrize(("rows", "folded"), [(plan_map.FOLD_ABOVE, "0"), (13, "1"), (40, "1")])
+def test_plan_map_folds_a_large_plan_and_keeps_every_row(
+    repo: Path, rows: int, folded: str
+) -> None:
+    """Above the threshold the parts start folded, and every row is still on the page."""
+    assert plan_map.FOLD_ABOVE == 12
+    page = plan_map_repo(repo, sized_plan(rows))
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+    text = page.read_text()
+    assert f'data-fold="{folded}"' in text
+    assert len(set(re.findall(r'data-id="row-(\d+)"', text))) == rows
+    assert set(_panels(page)) >= {f"row-{n}" for n in range(1, rows + 1)}
+    for n in range(1, rows + 1):
+        part = 1 if n <= rows // 2 else 2
+        assert re.search(rf'data-id="row-{n}" data-part="part-{part}"', text)
+    note = "so each part starts folded" if folded == "1" else "Click a part to fold"
+    assert note in text
+    assert 'id="unfold"' in text and 'id="fold"' in text
+
+
+def test_plan_map_counts_the_steps_of_each_part_by_state(repo: Path) -> None:
+    plan = OVERVIEW_PLAN.replace("| none | open | — | 1 |", "| none | dropped | — | 1 |")
+    page = plan_map_repo(repo, plan)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    first, second = part_node(text, 1), part_node(text, 2)
+    assert "2 steps: 1 finished, 1 dropped" in first
+    assert "<title>1 finished</title>" in first and "<title>1 dropped</title>" in first
+    assert 'class="n">2</tspan>' in first
+    assert "1 steps: 1 open" in second and "<title>1 open</title>" in second
+    assert dict(_panels(page)["part-1"]["sections"])["Steps by state"] == "1 finished, 1 dropped"
+
+
+@pytest.mark.adversarial
+def test_plan_map_refuses_a_count_that_leaves_out_a_row(repo: Path) -> None:
+    """The counts of a part are checked: a state that no group holds stops the page."""
+    plan_map_repo(repo)
+    overview = plan_map.PlanOverview(repo)
+    mind_map = plan_map.MindMap(overview)
+    overview.rows[1].status = "finished somehow"
+    with pytest.raises(plan_map.PlanMapError, match="which no count holds"):
+        mind_map.tally(overview.parts[0])
+
+
+@pytest.mark.parametrize(
+    ("analysis", "amendment", "state", "said"),
+    [
+        ("Reaches the end goal: no, because it cannot read the format", "", "deadend", "No."),
+        ("Reaches the end goal: yes", "", "contradicted", "Yes"),
+        ("", "", "contradicted", "Not re-evaluated"),
+        (
+            "Reaches the end goal: yes",
+            "- 2026-12-05: Reaches the end goal: no, row 3 failed",
+            "deadend",
+            "No.",
+        ),
+        (
+            "Reaches the end goal: no",
+            "- 2026-12-06: Reaches the end goal: yes, row 4 routes round it",
+            "contradicted",
+            "Yes",
+        ),
+        ("<!-- Reaches the end goal: no -->", "", "contradicted", "Not re-evaluated"),
+    ],
+)
+def test_plan_map_colors_a_dead_end_from_the_accepted_record(
+    repo: Path, analysis: str, amendment: str, state: str, said: str
+) -> None:
+    page = plan_map_repo(repo)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    record = LOCKED_RECORD.replace("Verdict: confirmed", f"Verdict: contradicted\n\n{analysis}")
+    path = repo / "docs" / "plan" / "steps" / "01-loader.md"
+    path.write_text(record)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    # Until a person accepts the record, the row waits on the user, dead end or not.
+    assert node_state(page.read_text(), 1) == "awaiting"
+
+    accepted = record.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    path.write_text(accepted + amendment + "\n")
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    assert node_state(text, 1) == state
+    assert ('class="stop"' in text) is (state == "deadend")
+    assert ("· dead end" in text) is (state == "deadend")
+    assert dict(_panels(page)["row-1"]["sections"])["Reaches the end goal"].startswith(said)
+    assert "dead end: finished, and cannot reach the end goal" in text
+
+    assert tool("notebook.py", repo, "build").returncode == 0
+    research = (repo / "docs" / "notebook" / "index.html").read_text()
+    found = re.search(r'<g class="node step s-([a-z]+)" data-id="step-1"', research)
+    assert found and found.group(1) == state
+
+
+def test_plan_map_names_a_step_that_waits_for_a_dead_end(repo: Path) -> None:
+    page = plan_map_repo(repo)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    dead = LOCKED_RECORD.replace(
+        "Verdict: confirmed", "Verdict: contradicted\n\nReaches the end goal: no"
+    ).replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(dead)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    text = page.read_text()
+    assert "Step 2 waits for step 1, which is a dead end." in text
+    assert "Step 3 waits for step 1, which is a dead end." in text
+    assert 'class="edge ends" data-from="part-1" data-to="row-1"' in text
+
+
+def test_plan_map_says_which_finished_steps_are_not_re_evaluated(repo: Path) -> None:
+    page = plan_map_repo(repo)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "1 finished step(s) (1) do not yet say whether they still lead" in page.read_text()
+
+    said = accepted.replace("Verdict: confirmed", "Verdict: confirmed\n\nReaches the end goal: yes")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(said)
+    assert tool("plan_map.py", repo, "build").returncode == 0
+    assert "do not yet say whether" not in page.read_text()
+
+
+RESTART_ROW = (
+    "| 4 | Restarts row 1: the loader reads the new format | `pytest` passes | standard | unit "
+    "| none | open | — | — |"
+)
+RESTART_GLANCE = (
+    "| 4 | Read the input in its new format | The scope changed | Later steps use it | needed |"
+)
+
+
+def restart_plan(row: str = RESTART_ROW) -> str:
+    """Return the overview plan with a fourth row that restarts another."""
+    return (
+        OVERVIEW_PLAN.replace("| 3 | Test the method", f"{RESTART_GLANCE}\n| 3 | Test the method")
+        .replace("ledger row | 1, 2 |", "ledger row | 1, 2, 4 |")
+        .replace("| 1, 2 |\n\n## Open", f"| 1, 2 |\n{row}\n\n## Open")
+    )
+
+
+def test_plan_map_links_a_restart_row_to_the_step_it_restarts(repo: Path) -> None:
+    page = plan_map_repo(repo, restart_plan())
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+    panels = _panels(page)
+    assert dict(panels["row-4"]["sections"])["Restarts"] == ["Step 1: Read one input file (closed)"]
+    assert dict(panels["row-1"]["sections"])["Restarted as"] == [
+        "Step 4: Read the input in its new format (open)"
+    ]
+    assert page.read_text().count('class="mark"') == 2
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        ("Restarts row 1:", "Restarts row 2:", "restarts row 2, which is open"),
+        ("Restarts row 1:", "Restarts row 9:", "restarts row 9, which Steps does not have"),
+        ("Restarts row 1:", "Restarts row 4:", "restarts itself"),
+    ],
+)
+def test_plan_map_refuses_a_restart_it_cannot_place(
+    repo: Path, old: str, new: str, reason: str
+) -> None:
+    page = plan_map_repo(repo, restart_plan(RESTART_ROW.replace(old, new)))
+    checked = tool("plan_map.py", repo, "check")
+    assert checked.returncode == 1 and reason in checked.stderr
+    assert tool("plan_map.py", repo, "build").returncode == 1
+    assert not page.exists()
+
+
+def test_step_record_format_asks_whether_the_step_reaches_the_end_goal(repo: Path) -> None:
+    record = register(repo)
+    assert "Reaches the end goal: —" in record.read_text()
+    assert read_record(record).reaches_goal == ""
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(record, "Verdict: —", "Verdict: contradicted")
+    replace(record, "## Amendments", "| 4 | change | 9 of 12 |\n\n## Amendments")
+    replace(
+        record, "Reaches the end goal: —", "Reaches the end goal: no, because 9 of 12 is too few"
+    )
+    read = read_record(record)
+    assert (read.reaches_goal, read.reaches_goal_reason) == ("no", "because 9 of 12 is too few")
+    accepted = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")
+    assert accepted.returncode == 0 and "NOTE" not in accepted.stdout
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+def test_step_record_accept_notes_a_record_that_does_not_say(repo: Path) -> None:
+    record = register(repo)
+    assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
+    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(record, "Verdict: —", "Verdict: confirmed")
+    replace(record, "## Amendments", "| 4 | keep | 9 of 12 |\n\n## Amendments")
+    accepted = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")
+    assert accepted.returncode == 0
+    assert "does not say whether its step still leads to the end goal" in accepted.stdout

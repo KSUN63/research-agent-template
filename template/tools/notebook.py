@@ -476,7 +476,7 @@ class MapPage:
         nodes = self.map.nodes()
         data = json.dumps({n.id: n.panel() for n in nodes}).replace("<", "\\u003c")
         steps = list(self.map.steps.values())
-        accepted = sum(1 for s in steps if s.state in VERDICTS)
+        accepted = sum(1 for s in steps if s.state in (*VERDICTS, "dead end"))
         waiting = sum(1 for s in steps if s.state == "awaiting")
         svg = (
             f'<svg viewBox="0 0 {self.map.width} {self.map.height}" width="{self.map.width}" '

@@ -1,0 +1,10 @@
+== small
+$ plan_map.py check -> exit 0
+The plan map can show all 4 rows in 2 parts.
+$ plan_map.py build -> exit 0
+Wrote docs/notebook/plan.html with 4 rows in 2 parts; every row is on the map.
+== large
+$ plan_map.py check -> exit 0
+The plan map can show all 34 rows in 4 parts.
+$ plan_map.py build -> exit 0
+Wrote docs/notebook/plan.html with 34 rows in 4 parts; every row is on the map.
