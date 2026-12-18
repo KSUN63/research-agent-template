@@ -37,7 +37,11 @@ details of a step are wasted when the path changes. Ask as `/onboard` does: one 
 time, a choice through the question prompt, an open question in plain text, and nothing that
 the user has already answered.
 
-1. **Draw the path.** Set `Status: outline` in `docs/plan/PLAN.md`, and write only its
+1. **Draw the path.** When `/onboard` already drew it, `docs/plan/PLAN.md` holds
+   `Status: outline`, and the user confirmed that map at setup. Start from that map: build
+   it again, say what changed since setup, and show each step marked "To revisit" with what
+   is now known about it. Then go on with sub-step 3. Otherwise set `Status: outline` in
+   `docs/plan/PLAN.md`, and write only its
    sections **At a glance**, **Overview** and **Steps**. Step 5 describes the first two. Take
    the steps from the plan and the parts that the user confirmed, in the user's order and
    words. In this outline a cell that is not known yet is `not-verified`, and **Done when**
@@ -63,7 +67,10 @@ the user has already answered.
 
 A step that the user put on the path stays there. When the goal can be reached without it, it
 is marked `optional`, and it goes to the task queue only when the user agrees. A step that
-runs only if an earlier result allows it says so in its sentence and in its plain line.
+runs only if an earlier result allows it says so in its sentence and in its plain line. A
+step still marked "To revisit" keeps the mark in its plain line and comes after the step whose
+result settles it. Its registration waits for that result (step 5), and `/reevaluate` brings
+the path back to the user when the result is in.
 
 Before the path is confirmed, write no command, test, inventory or registration of a step,
 and register no run. The first step of the template keeps the registration that it came with.

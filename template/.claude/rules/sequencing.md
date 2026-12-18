@@ -12,7 +12,7 @@ conversation of an earlier one, because that conversation cannot be reproduced.
 
 | Phase | Session | Skill | Ends when |
 | --- | --- | --- | --- |
-| Setup | 1 | `/onboard` | The user has confirmed the goal and its parts, and `.local/environment.json` passes `tools/environment.py check` |
+| Setup | 1 | `/onboard` | The user has confirmed the goal, its parts and the path on the plan map (`docs/plan/PLAN.md` at `Status: outline`), and `.local/environment.json` passes `tools/environment.py check` |
 | Planning | 2 | `/plan-project` | `docs/plan/PLAN.md` has `Status: approved`, set by the user |
 | Implementation | 3 and later | `/work` | One step per session is the normal size |
 
@@ -23,8 +23,14 @@ folders are those that `pyproject.toml` lists under `[tool.research-agent]` as `
 `src/` when it lists none. An adopted project whose package is elsewhere lists that folder
 (`/adopt`), because a gate does not watch a folder that is not listed.
 
-A planning session first agrees with the user on the whole path to the end goal, on the map,
-and works out the steps only after the user confirmed it (`/plan-project`). The user approves
+Setup starts with a conversation, on a new project and on an existing folder alike. The
+agent asks for the end goal and for how the user would approach it, draws the path on the
+plan map as they talk, and starts no agent until the user is happy with the map. In an
+existing folder, what the folder holds then fills in that path; it does not set it
+(`/onboard`, `/adopt`). The map is drawn again with what the reading found, and a step that
+the user was unsure of is marked "To revisit" until a finding or a result settles it. A
+planning session starts from that map, agrees with the user on the whole path, and works out
+the steps only after the user confirmed it (`/plan-project`). The user approves
 the plan by answering the agent's question prompt, and the hook `record_approval.py` records
 that answer. Without the prompt, the user runs
 `python3 tools/step_record.py approve plan --by "<name>"`.

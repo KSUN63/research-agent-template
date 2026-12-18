@@ -13,7 +13,9 @@ edit anything to recover. Whether to remove the folder or fix the cause is the u
 This file covers a **new** project. If the user wants to add the template to a folder that
 already holds their code or documents, stop and point them to Case 1 of
 [ONBOARDING.md](https://github.com/KSUN63/research-agent-template/blob/main/ONBOARDING.md),
-because that path needs the user's own decisions.
+because that path needs the user's own decisions. Tell them that `/onboard` then starts with
+the same conversation as a new project: the end goal, what they already have in mind, and the
+path drawn on a map until they are happy with it, before the folder is read.
 
 ## Paths: one absolute path, used everywhere
 
@@ -230,12 +232,15 @@ not run `/onboard`. Send the user one message with all of the following:
 2. Whether GitHub is connected, and if not, the three commands of step 6 for later.
 3. How to continue: open a new Claude Code session in the folder that the user chose in
    step 7, or else in the project folder, and type `/onboard`. In the desktop app, choose the
-   folder when starting the session. In a terminal, run `cd "<folder>"` and then `claude`. `/onboard` asks about the goal one question at a
-   time, searches the literature and records the machine.
-4. That there is nothing to prepare or fill in. `/onboard` asks what the user already has in
-   mind, and rough notes in any order are fine.
-5. What comes after: a second new session runs `/plan-project`, which writes the plan for
-   the user to approve, and then each step is one session that runs `/work`.
+   folder when starting the session. In a terminal, run `cd "<folder>"` and then `claude`.
+4. What `/onboard` does first: a conversation. It asks about the end goal, then what the user
+   already has in mind, and draws the path on the plan map as they talk, until the user is
+   happy with it. Only then do agents read the user's material and search the literature.
+   There is nothing to prepare or fill in, and rough notes in any order are fine. The user
+   sets the pace, and the conversation may take a session of its own. A step that the user
+   is unsure of is marked "To revisit" and comes back with what the first checks find.
+5. What comes after: a second new session runs `/plan-project`, which works out the steps
+   of that map for the user to approve, and then each step is one session that runs `/work`.
 6. How parts that could run side by side are handled. `/onboard` writes them back as separate
    lines of work for the user to confirm, and they stay separate in the plan. The work
    itself still runs one step at a time, and a single step can split its work between
