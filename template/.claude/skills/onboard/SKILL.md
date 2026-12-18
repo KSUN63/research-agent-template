@@ -1,6 +1,6 @@
 ---
 name: onboard
-description: Setup session. Ask the user in a conversation what the project should show and what they already have in mind; explore each independent line of work and the literature through parallel subagents, showing progress; agree with the user on the goal and its parts; for an existing folder, hand over to /adopt; then record the machine, the scheduler and the resources in .local/environment.json. Use in the first session of a repository, whenever .local/environment.json is absent, and before any test or run that needs a scheduler, an accelerator or a data path is planned.
+description: Setup session, for a new project and for an existing folder. Ask the user in a conversation for the end goal and what they already have in mind, draw the path on the plan map as they talk, and revise it until they are happy, before any agent starts; then explore each independent line of work and the literature through parallel subagents, showing progress, or for an existing folder hand over to /adopt to fill in the path with what the folder holds; revisit the map with what was found; then record the machine, the scheduler and the resources in .local/environment.json. Use in the first session of a repository, whenever .local/environment.json is absent, and before any test or run that needs a scheduler, an accelerator or a data path is planned.
 allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearch, WebFetch, AskUserQuestion
 ---
 
@@ -13,6 +13,17 @@ The user knows what the project is for, and the files do not. A plan built on a 
 the agent guessed is cut into the wrong parts, and every later step inherits the error. So
 this session asks first and builds nothing until the user has confirmed the goal and its
 parts.
+
+The first aim of this session is a clear picture of the path to the end goal. The agent and
+the user talk it through, and the agent draws the path as the plan map,
+`docs/notebook/plan.html`, while they talk. The user adjusts the map until it shows the path
+that they have in mind, and only then do the agents start to read and search. Every later
+session keeps using that map. The path comes from the goal and from how the user would
+approach it, on a new project and on an existing folder alike. In an existing folder, what
+the folder already holds fills in the path afterward. It does not set the path, because a
+path drawn from whatever the folder happens to hold follows the old work rather than the
+goal. A user who is given too little time with the agent before the work starts is often
+misunderstood, and every later step inherits the misunderstanding.
 
 ## How to ask, in every part of this session
 
@@ -72,9 +83,68 @@ before anything of step 2.
 When `.local/environment.json` already passes its check and `docs/plan/README.md` already
 holds **Goal and parts**, report both instead and ask whether they are still correct.
 
-## 1. The goal and its parts (a new project)
+**Continuing an earlier setup session.** When `docs/plan/handoff.md` exists, or
+`docs/plan/README.md` already holds **The user's own plan**, setup started in an earlier
+session. Read the handoff first, then **The user's own plan**, **Lines of work**,
+**Budget** and the **Decision log** in `docs/plan/README.md`, and `docs/plan/PLAN.md` when it
+holds `Status: outline`. Tell the user in two or three sentences where the conversation
+stopped, give the link to the map when there is one, and ask the open question that the
+handoff names. Then go on with the first step of part 1 that is still open, and ask nothing
+that these files already answer.
 
-For an existing folder, go to part 2 instead.
+For an existing folder, the survey may say that the folder is too large and suggest asking
+which parts to read. Do not ask that yet: `/adopt` asks it after step 4.
+
+## 1. The goal, the user's plan and its parts
+
+Steps 1 to 4 are a conversation, and they are the same for a new project and for an existing
+folder. The user sets its pace and its length. It may take many turns, and it may be a
+session of its own that does nothing else. When the user wants to stop and think, commit what
+is recorded so far with the map, as **Done when** states for a session that stops early, and
+say that the next session continues from there. Start no agent and read no material before
+step 4 is done. For an existing folder, do not read its documents, its roadmap or its code
+before then either. At step 5, run part 2 (`/adopt`) in place of steps 5 to 8, then continue
+with step 9.
+
+### Drawing the map
+
+Steps 3 and 9 draw the path, and each revision draws it again. Set `Status: outline` in
+`docs/plan/PLAN.md`, and write only its sections **At a glance**, **Overview** and
+**Steps**, as `/plan-project` steps 2 and 5 describe them. Take the steps from the user's
+plan, in the user's order and words, after the shared first rows:
+
+- the template's rows 1 and 2, which keep their lines in **At a glance**;
+- for an existing folder, once `/adopt` has agreed on them, the cleanup row 0 before row 1,
+  and the fixes that the user chose first right after row 1.
+
+The shared first rows form one part of **Overview**, "Shared first steps", which replaces the
+template's example part. Until the parts are confirmed (step 7, or `/adopt` topic 4), each
+line of work is a part of its own. Every row needs a line in **At a glance** and exactly one
+part, or the map is refused. Replace the TL;DR of **At a glance** with two or three sentences
+about the user's path. A cell that is not known yet is `not-verified`. Write no registration
+and register no run; the planning session does that. Then build the pages:
+
+```bash
+python3 tools/plan_map.py build   # docs/notebook/plan.html, the path at a glance
+python3 tools/notebook.py build   # the research map, which links to it
+```
+
+Publish them as `/notebook` step 2 describes, with one exception: until step 4 is done, the
+script check of `/unslop` is enough, because its fresh-eyes pass starts an agent. Run that
+pass once, at step 9. Give the user the link the first time, and say what changed at each
+later build.
+
+### When the user is unsure
+
+Listen for it: "maybe", "I am not sure", two options with no preference, a step with no
+result that would show it done, or an answer that changes from one turn to the next. Do not
+press for a decision that a first check can settle better. Settle on a first version with
+the user instead. Keep the uncertain step on the path, start its plain line with "To
+revisit:", and write under **Lines of work** what the open point is and which check would
+settle it. Aim the reading and the searches of step 5 at those points first. Bring each one
+back in step 9 with what was found. A point that only a run can settle stays marked on the
+map. It becomes an early step of the plan, and the plan is revisited when its result comes
+back (`/reevaluate`). Never record an unsure answer as a decision.
 
 1. **The goal.** Compare the user's answer with the end goal in `CLAUDE.md`. When they
    differ, or when the answer cannot turn out false, propose one wording that can, and ask
@@ -87,6 +157,10 @@ For an existing folder, go to part 2 instead.
    > What do you already have in mind for how this should go? Steps, methods, an order,
    > doubts, files, papers, people to ask: rough notes in any order are fine.
 
+   In an existing folder, ask the same question, and add that the plan may start from where
+   the project stands today. The folder is read after the plan is confirmed, and what it
+   already holds is filled in then.
+
    Record the answer under **The user's own plan** in `docs/plan/README.md`, in the user's
    words. That file is tracked and may be pushed, so put a short description in brackets in
    place of anything the user calls private, such as a path, and ask when you are not sure.
@@ -94,10 +168,11 @@ For an existing folder, go to part 2 instead.
    **When the notes are in a file outside the project**, show the text that you would record,
    with names of people, customers and unpublished items replaced by descriptions in brackets,
    and write it only after the user's yes (`memory-and-data.md` 6.10).
-3. **The user's plan, written back.** Before any investigation, turn the notes into a short
-   concrete plan and show it. The user often has a clear plan in mind, and an investigation
-   that starts before it is understood answers the wrong questions. Read nothing for this
-   beyond what the user wrote. Show:
+3. **The user's plan, written back and drawn.** Before any investigation, turn the notes into
+   a short concrete plan, show it, and draw it on the map as **Drawing the map** states. The
+   user often has a clear plan in mind, and an investigation that starts before it is
+   understood answers the wrong questions. Read nothing for this beyond what the user wrote.
+   Show:
 
    - the **lines of work**. Two parts are separate lines when neither needs the result of the
      other to start. Name each in plain words, and say where they meet, if they do;
@@ -112,13 +187,14 @@ For an existing folder, go to part 2 instead.
    an order, what worries them most. Ask one question at a time, the most important first,
    and stop when the next answer would not change the plan. Do not ask what an investigation
    can find out: list it with the plan as still open, and return to it in step 6. Revise the
-   plan with each answer.
+   plan with each answer, and draw the map again when the path changed.
 
-   When no such question is left, show the whole plan again and ask with the question prompt:
-   this is my plan, change something, or I have more to add. **Start no investigation until
-   the user confirms it.** Record the confirmed plan under **Lines of work** in
-   `docs/plan/README.md`, and each decision that the user made on the way in its **Decision
-   log**.
+   When no such question is left, show the whole plan and the map again and ask with the
+   question prompt: this is my plan, change something, or I have more to add. When the user
+   is unsure, settle on a first version as **When the user is unsure** states. **Start no
+   investigation until the user confirms it.** Record the confirmed plan under **Lines of
+   work** in `docs/plan/README.md`, and each decision that the user made on the way in its
+   **Decision log**.
 4. **The budget.** Ask with one question prompt, before anything is planned in detail. Skip
    what the user has already said:
 
@@ -136,7 +212,9 @@ For an existing folder, go to part 2 instead.
    `docs/plan/README.md`. That file names no account and no partition; those belong to
    `.local/environment.json` (part 3). A budget that is not decided is recorded as
    `not-verified`, and no run starts under it.
-5. **Explore, in parallel.** The confirmed plan says what to look for. Start the subagents
+5. **Explore, in parallel.** For an existing folder, run part 2 (`/adopt`) now, in place of
+   steps 5 to 8. It reads the folder against the confirmed plan. For a new project, the
+   confirmed plan says what to look for. Start the subagents
    now, in one message, without waiting to be asked. Each one serves a named step or an open
    question of the plan, and you tell the user which. Start at most six agents in all. Read
    material of a few short files yourself instead of sending an explorer:
@@ -190,7 +268,23 @@ For an existing folder, go to part 2 instead.
    When the goal that the user confirmed differs from the sentence under **The end goal** in
    `CLAUDE.md`, change that sentence in every copy that exists. Follow what **Changes to the
    end goal** in `docs/plan/README.md` states. The SessionStart hook then gives every later
-   session the confirmed goal. Then go to part 3.
+   session the confirmed goal. Then go to step 9.
+9. **Revisit the map with what was found.** Draw the path again from **Goal and parts** and
+   **Lines of work**, as **Drawing the map** states, with the confirmed parts in **Overview**.
+   For an existing folder, the plain line of each step also says, in a few words, what the
+   folder already has for it: done, partly there, broken or missing. Take this from **The
+   confirmed path, filled in** in `docs/plan/adoption.md`, and write no file name there.
+
+   Say what changed on the map since step 3 and why. Say what happened to each step marked
+   "To revisit" and to each question that step 3 left open: settled by a finding, still open,
+   or left for a run. On an existing folder, ask each question that is still open and that
+   only the user can answer, one at a time, because `/adopt` replaced step 6 where a new
+   project asks them. Ask with the question
+   prompt whether the map shows the path that the user has in mind: this is my path, change
+   something, or I have more to add. Revise and build again until the user says that it does.
+   A change of a part goes into **Goal and parts** and **Lines of work** as well. Record in
+   the **Decision log** that the user confirmed the map at setup. The status stays
+   `outline`, because `/plan-project` works out the steps from this map. Then go to part 3.
 
 ## Show the progress while the user waits
 
@@ -214,11 +308,13 @@ The user can write at any time while the agents run. Answer, and let them contin
 
 ## 2. An existing folder
 
-When `tools/survey_folder.py` reports work from before the template, run `/adopt`. It
-decides with the user which parts of the folder to read, and it rebuilds the goal and the
-roadmap that the folder already has. It has them criticized by an independent agent, and it
-agrees with the user on the goal, the fixes that come first and the next parts. When `/adopt` is done,
-continue with part 3.
+When `tools/survey_folder.py` reports work from before the template, run `/adopt` at step 5
+of part 1, after the user has confirmed the goal, their own plan and the budget. It decides
+with the user which parts of the folder to read. It fills in each step of the confirmed plan
+with what the folder already holds, and it rebuilds the roadmap that the folder already has.
+It has both criticized by an independent agent, and it agrees with the user on the goal, the
+fixes that come first and the parts. When `/adopt` is done, continue with step 9 of part 1,
+which draws the path, and then with part 3.
 
 ## 3. The machine and its resources
 
@@ -274,13 +370,15 @@ that parts 1 and 2 left open. `docs/plan/00-session-zero.md` lists them.
 ## Done when
 
 The user has confirmed the goal and its parts, and they are recorded under **Goal and
-parts**; for an existing folder, `docs/plan/adoption.md` is written and confirmed;
-`python3 tools/environment.py check` passes and the user has confirmed the content of the
+parts**. For an existing folder, `docs/plan/adoption.md` is written and confirmed. The user
+has said that the plan map shows their path, and `docs/plan/PLAN.md` holds it as
+`Status: outline`. The check `python3 tools/environment.py check` passes and the user has confirmed the content of the
 file.
 
 Before the session ends, commit what was agreed on the current branch, by explicit path:
 `docs/plan/README.md`, `docs/plan/adoption.md` and `docs/plan/exploration.md` when they
-exist, `docs/plan/prior-work.md`,
+exist, `docs/plan/PLAN.md`, `docs/notebook/plan.html`, `docs/notebook/index.html`,
+`docs/plan/prior-work.md`,
 `docs/plan/queue.md`, `memory/feedback.jsonl`, `pyproject.toml` when `/adopt` listed the
 code folders, and `CLAUDE.md` and `README.md` when the goal changed, with the subject
 `docs(plan): goal and parts agreed at setup`. `.local/` stays untracked. A later session, in
