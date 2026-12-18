@@ -34,40 +34,66 @@ small group, and who run part of it on a cluster.
 | Item | Assumed |
 | --- | --- |
 | Agent | Claude Code. The rules are plain Markdown; the hooks and the skills need Claude Code. |
-| Language and tools | `uv`, which installs the project's Python (3.11 to 3.13 were verified); a system `python3` of 3.9 or later, which runs the tools and the hooks; `git`; GitHub with GitHub Actions |
+| Language and tools | `uv`, which installs the project's Python (3.11 to 3.13 were verified); a system `python3` of 3.9 or later, which runs the tools and the hooks; `git`; GitHub with GitHub Actions, or `tools/local_ci.py` without a remote |
 | System | Linux or macOS. Windows is untested. |
 | Domain | Computational chemistry (default), machine learning, or general research software |
 
-## Creating a project
+## Setting up: two routes
 
-The quickest way is to let Claude Code do the setup. Open a new Claude Code session in the
-folder where you keep your projects, and paste the line for the version that you want.
+The first aim of setup is a clear picture of the path from where you are to the end goal.
+The agent asks you questions until it can draw that path as a mind map,
+`docs/notebook/plan.html`, and you correct the map until it shows the path that you have in
+mind. That map is the file that you keep using afterward. It updates itself as the plan,
+the steps and the runs change, and the research map, `docs/notebook/index.html`, links to it
+and shows each step's runs and results.
 
-**The newest version, from the `dev` branch.** It holds the changes that are not released yet:
+Choose the route by what the folder holds today.
+
+| | Route 1: an empty project | Route 2: an existing code folder |
+| --- | --- | --- |
+| Choose it when | You start a new project in a new, empty folder | The folder already holds your code, documents or results, under git |
+| How well it works today | Well, in the trials so far | Less well. Setup builds the path from the folder's old roadmap rather than from your goal and your own plan, and it ends with a document, `docs/plan/adoption.md`, with no map until the planning session |
+| What you do first | Paste one line into a new Claude Code session | Run Copier in the folder yourself, then start `/onboard` |
+| What setup asks | The goal, your own plan, your budget, then the parts | The goal, which parts to read, the fixes, the cleanup, the next parts |
+| When the map appears | In the planning session, `/plan-project`, drawn from the plan that you confirmed in `/onboard` | In the planning session too, but setup has not asked for your plan or budget |
+
+### Route 1: an empty project
+
+**First line.** Open a new Claude Code session in the folder where you keep your projects,
+and paste the line for the version that you want. The newest version, from the `dev` branch,
+holds the changes that are not released yet:
 
 ```text
 Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/dev/SETUP.md and follow it step by step.
 ```
 
-**The latest release, from the `main` branch:**
+The latest release, from the `main` branch:
 
 ```text
 Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/main/SETUP.md and follow it step by step.
 ```
 
-The agent asks what the project is about, and offers wordings for the title and the end goal
-that you choose from or replace. It then proposes the folder, the field, the author and the
-Python version in one short list for you to accept or change. After your yes it generates
-the project, installs its tools, makes the first commit, and tells you how to start
-`/onboard` in a new session, in that folder or in the folder around it. Connecting GitHub
-comes last and can wait, and the license stays undecided until you first share the project.
-[SETUP.md](SETUP.md) lists each step that it takes.
+The route then runs in four sessions. Each one commits its files, and the next one starts
+from those files rather than from the earlier conversation.
 
-To run the steps yourself instead, use the commands below. They install the newest version.
-For the latest release, leave out `--vcs-ref dev`.
+| Session | You type | The agent asks | What comes out |
+| --- | --- | --- | --- |
+| Setup | The line above | What the project is about. It then offers wordings for the title and the end goal, and proposes the folder, the field, the author and the Python version in one short list for you to accept or change. Last, whether to connect GitHub now or later, and whether to open later sessions in the project folder or in the folder around it | The project folder with its tools installed and a first commit. The license stays undecided until you first share the project. [SETUP.md](SETUP.md) lists each step |
+| Setup of the plan | `/onboard`, in a new session | Whether the end goal is right and what result would show it wrong. Then what you already have in mind, in rough notes. It writes your notes back as a short plan with separate lines of work, asks what would change it, and waits for your yes. Then the budget: where the work may run, how much it may use, and which literature tools exist. Subagents then read your material and the literature, and the agent proposes three to six parts until you confirm them. Last, the machine and the resources that the agent may use | `docs/plan/README.md` with the goal and its parts, your own plan, the lines of work, the budget and your decisions; `docs/plan/prior-work.md`; `docs/plan/exploration.md`; the untracked `.local/environment.json` |
+| Planning | `/plan-project`, in a new session | Your opinion on the path that it drew, one question at a time, until you confirm the path. Then the open decisions, and your approval of the plan and its resources, which you give by choosing "Approve the plan" | **The plan map, `docs/notebook/plan.html`**, published as a private page that takes comments; `docs/plan/PLAN.md` with each step's done-condition and expected outcome; a deeper `docs/plan/prior-work.md` |
+| Implementation | `/work`, one new session per step | Your acceptance of the step's analysis, and your approval of its expectation when the plan did not lock it | One reviewed branch and pull request per step, its record in `docs/plan/steps/`, entries in `memory/`, and the research map with the step's runs and verdict |
 
-[ONBOARDING.md](ONBOARDING.md) walks through both cases step by step: adding the template to
-a folder that already holds work, and starting a new project.
+The plan approval locks the expectation of each step that the plan states, so those steps
+start without a second approval.
+
+**Known limits.** One step is open at a time, also when two lines of work could run side by
+side. A step can still split its own work between subagents. The approval of a single step
+record and the acceptance of a result are still commands that you run. In the desktop app,
+start project sessions without the worktree option, because the safety hooks then look at the
+main checkout and not at the worktree.
+
+**Running the setup commands yourself.** These install the newest version. For the latest
+release, leave out `--vcs-ref dev`.
 
 ```bash
 uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template my-project
@@ -83,36 +109,89 @@ sentence, the domain, the author's name and email, the Python version and the li
 license can stay `undecided`. To record it later, commit your work and run
 `uvx copier update --vcs-ref=:current: --defaults --data license=MIT` with your choice.
 
-Without `--vcs-ref dev`, Copier takes the latest release, which is the latest tag and the state
-of the `main` branch. Changes for the next release collect on the `dev` branch.
+### Route 2: an existing code folder
 
-The "Use this template" button of GitHub does not work for this repository. It copies the
-files without filling them in. Use `copier copy`.
+This route keeps your work and adds the template around it. It works less well than route 1
+today, and the end of this section says why.
 
-For a folder that already holds work, commit that work first, then add the template on a
-branch, resolve the conflicts with your own `README.md`, `CLAUDE.md` and `.gitignore`, and
-commit. `/onboard` then detects the earlier work and runs `/adopt`.
+**First commands.** The one-line setup does not cover this route, so run Copier yourself.
+Commit your work first; for a first trial, use a copy of the folder.
 
 ```bash
 cd my-existing-folder
+git status            # commit anything open first
 git switch -c chore/adopt-research-agent-template
 uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template .
 ```
+
+Copier asks the same questions as in route 1. A rough end goal is enough here, because
+`/onboard` asks you to restate it. Copier writes over `CLAUDE.md`, `README.md`, `.gitignore`
+and sometimes `tests/conftest.py`. Keep your own `README.md`. Keep the template's
+`CLAUDE.md`, and paste your earlier one under a heading "Notes from before the template" at
+its end. For `.gitignore` and `conftest.py`, keep yours and append the template's lines. Then
+commit by explicit path, not with `git add -A`. [ONBOARDING.md](ONBOARDING.md) walks through
+these steps in detail.
+
+**Then start a new session in the folder and type `/onboard`.** It sees the earlier work and
+hands over to `/adopt`, which asks, one topic at a time:
+
+1. which parts of the folder to read, when the folder is too large to read whole, and
+   whether it may run your tests, with how long they would take;
+2. whether the goal as found in your documents matches the goal in your own words;
+3. which of the broken things it found to fix first;
+4. what the cleanup covers, which is always row 0 of the plan: superseded documents move to
+   `docs/archive/`, CI passes from the first push against a baseline of the findings that
+   already exist, and pre-commit is installed. It changes no behavior of your code;
+5. whether three to six proposed next parts make sense, and where each open item of the old
+   roadmap goes: a part, the task queue, or out of scope;
+6. whether to search the literature first, and which folders hold your code, so that the
+   safety checks watch them.
+
+`/onboard` then asks about the machine and the resources, as in route 1.
+
+**What comes out.** `docs/plan/adoption.md` holds what was read and not read, the goal as
+found, and the roadmap as found, with each item done, open, abandoned or `not-verified`. It
+also lists what looks broken and what looks superseded, an independent critic's comments with
+answers, and what you agreed. The goal and the agreed parts go into `docs/plan/README.md`,
+and the items sent to the queue into `docs/plan/queue.md`. The file `pyproject.toml` lists
+your code folders, and `.local/environment.json` records the machine. The skills
+`/plan-project` and `/work` then run as in route 1, and the plan starts with the cleanup row 0, then the tests and CI, then the fixes
+that you chose first, then the next parts.
+
+**What does not happen yet.**
+
+- `/adopt` builds the path from what the folder already holds. It asks for the end goal, but
+  it skips the questions of route 1 about how you would approach it: your own plan in rough
+  notes, the lines of work and the budget. So it never maps the path to the goal on its own
+  terms and then fills in what the folder has already done; the next parts it proposes
+  follow the old roadmap. The sections of `docs/plan/README.md` for your plan, the lines of
+  work and the budget stay empty, although the planning session reads them when it draws
+  the path.
+- Setup ends with `docs/plan/adoption.md`, a document, and no map. The roadmap that `/adopt`
+  rebuilds from your code is a table in that file, and nothing draws it.
+- The plan map appears only when you run `/plan-project`. It shows the new rows, starting
+  with row 0, and not the work that the folder had finished before the template.
+
+Until this is fixed, give `/adopt` your own plan for reaching the goal before it proposes
+the next parts, and repeat your lines of work and your budget at the start of
+`/plan-project`, so that the path it draws follows them. The limits of route 1 apply here
+too.
 
 ## Contents of a generated project
 
 | Part | Purpose |
 | --- | --- |
-| Six rules in `.claude/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data |
+| Seven rules in `.claude/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data; coding conventions; the writing style |
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
-| Sixteen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it; `/notebook` for the research map |
-| Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, review record and analysis before a turn ends |
-| `tools/` | Attempts record, user feedback, step records, task queue, research map and its plan page, folder survey, data manifest, large-file guard, frozen-value check and machine record. For an existing folder, it also holds the archive of superseded documents and the baseline that lets CI pass on the findings the folder already had; that count may only fall. |
+| Seventeen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it; `/notebook` for the research map; `/unslop` for plain prose |
+| Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, map rebuild, recording the plan approval, review record and analysis before a turn ends |
+| `tools/` | Attempts record, user feedback, step records, task queue, runs record, research map and its plan page, folder survey, data manifest, large-file guard, frozen-value check, local CI and machine record. For an existing folder, it also holds the archive of superseded documents and the baseline that lets CI pass on the findings the folder already had; that count may only fall. |
 | `docs/plan/queue.md` | Work that an agent found or thought of and that no current step needs; the user promotes or drops each item in a planning session, and only an item that blocks is raised at once |
 | `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, approved by the user before the work; then the result, the analysis and the proposed changes to the plan |
 | `memory/attempts.jsonl` | What was tried, what was observed, what was learned; failures included |
 | `memory/feedback.jsonl` | What the user said about how to work; a note given three times becomes a permanent preference that every session reads before it asks a question |
-| `docs/notebook/index.html` | The research map: each planned step and each attempt is a node, and clicking one shows what was expected, the conclusion and the evidence; built from the records by `tools/notebook.py` |
+| `memory/runs.jsonl` | Each run of a step, registered before it starts, with its purpose, place, cost and result |
+| `docs/notebook/index.html` | The research map: each planned step, its runs and each attempt is a node, and clicking one shows what was expected, the conclusion and the evidence; built from the records by `tools/notebook.py` |
 | `docs/notebook/plan.html` | The plan at a glance, as a subpage of the research map. It draws the end goal, its parts and every plan row as a mind map whose nodes open the row's gist and take comments. `tools/plan_map.py` builds it from `PLAN.md` and refuses a plan with a row that it cannot show. |
 | `docs/playbook/` | Short how-tos for procedures that worked and would help again; the user decides which become skills |
 | `memory/PROJECT.md` | The long-run summary of the project, kept apart from notes on one machine (`.local/notes.md`); a deliverable |
@@ -120,14 +199,6 @@ uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template .
 | `data/manifest.jsonl` | Size, SHA-256 and source of each data file; the files themselves stay out of git |
 | `contracts/` | A generated registry of what each endpoint takes, returns and does on failure |
 | CI and pre-commit | Every check also runs outside Claude Code |
-
-## The three sessions
-
-| Session | Skill | Result |
-| --- | --- | --- |
-| Setup | `/onboard`, with `/adopt` for an existing folder | `docs/plan/README.md` holds the goal and three to six parts, which the user confirmed in a conversation. It starts from the user's own plan, which the agent writes back and the user confirms before subagents explore the material and the literature. For an existing folder, `docs/plan/adoption.md` holds the goal and roadmap as found, an independent critique and the fixes that come first. The untracked `.local/environment.json` records the machine, the scheduler and the resources that the user allowed. |
-| Planning | `/plan-project` | The path to the end goal on the map, which the user revises and confirms before any step is worked out. Then `docs/plan/prior-work.md` from a literature search by subagents, and `docs/plan/PLAN.md`, which the user approves |
-| Implementation | `/work` | One step, one reviewed pull request. The expectation of the step is locked before the work, by the approval of the plan or, for a row that the plan does not register, by the user's approval of its record; the user accepts the analysis after it. |
 
 ## Updating a project
 
@@ -139,6 +210,11 @@ Copier updates to the latest release. `copier update --vcs-ref dev` takes the ch
 are not released yet. In a project that was made from `dev`, use that command until the next
 release. The plain one stops there with "Downgrades are not supported", because the latest
 release is older than the project's version.
+
+Without `--vcs-ref dev`, Copier takes the latest release, which is the latest tag and the state
+of the `main` branch. Changes for the next release collect on the `dev` branch. The "Use this
+template" button of GitHub does not work for this repository, because it copies the files
+without filling them in. Use `copier copy`.
 
 ## Developing the template
 
