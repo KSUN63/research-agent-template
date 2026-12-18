@@ -23,7 +23,7 @@ conversation of an earlier one.
 | Session | You type | It ends when | What you do in it |
 | --- | --- | --- | --- |
 | Setup | `/onboard` | The goal and its parts are agreed and committed, and the machine record passes its check | Answer one question at a time: the goal, what would show it wrong, which parts make sense, the machine and the resources the agent may use |
-| Planning | `/plan-project` | You set `Status: approved` in `docs/plan/PLAN.md` | Read the literature summary, the proposed steps and the critic's comments, settle the open decisions, approve the plan |
+| Planning | `/plan-project` | You approve the plan by choosing "Approve the plan" when the agent asks | Correct the path on the plan map until it shows your path, then read the literature summary, the steps and the critic's comments, settle the open decisions, and approve the plan |
 | Implementation | `/work` | One step is closed: tested, reviewed, recorded and committed | Approve what the step expects before it runs, and accept its analysis after it |
 
 ## Case 1: an existing folder
