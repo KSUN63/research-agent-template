@@ -15,7 +15,8 @@ The plan in plain words, for a reader who will not read the rest of this file.
 refuses a row that has no line here. Each line says what the step does, why it is needed and
 how it helps the end goal, with no file names, commands or code: those stay in **Steps**. A
 step that the goal does not need is marked `optional`, and its node title starts with
-"Optional:". Run `python3 tools/unslop.py check` on this section before it is shown.
+"Optional:". Running `python3 tools/unslop.py check` on this section before it is shown is
+recommended; clear lines matter more than a clean check.
 
 TL;DR: First we make the automatic checks catch a broken change. Then we build the smallest
 working version of the method, from one input to one recorded result.

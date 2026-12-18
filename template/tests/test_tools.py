@@ -2267,9 +2267,6 @@ def test_plan_map_titles_an_optional_step_as_optional(repo: Path) -> None:
         ("| It shows the scoring works |", "|  |", "'why it is needed' empty"),
         ("| Read one input file |", "| Run `load.py` on one file |", "code or a file path"),
         ("| Read one input file |", "| Read docs/data/input.csv |", "code or a file path"),
-        ("| Read one input file |", "| Leverage one input file |", "a gesture instead of a claim"),
-        ("TL;DR: We read", "TL;DR: In today's fast-paced world we read",
-         "padding that delays the point"),
     ],
 )  # fmt: skip
 def test_plan_map_refuses_plain_lines_that_the_reader_cannot_use(
@@ -2280,6 +2277,30 @@ def test_plan_map_refuses_plain_lines_that_the_reader_cannot_use(
     built = tool("plan_map.py", repo, "build")
     assert built.returncode == 1 and reason in built.stderr, built.stderr
     assert not page.exists()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "rule", "shown"),
+    [
+        ("| Read one input file |", "| Leverage one input file |", "a gesture instead of a claim",
+         "Leverage one input file"),
+        ("TL;DR: We read", "TL;DR: In today's fast-paced world we read",
+         "padding that delays the point", "fast-paced world we read"),
+    ],
+)  # fmt: skip
+def test_plan_map_builds_with_an_unslop_error_and_prints_it_as_a_note(
+    repo: Path, old: str, new: str, rule: str, shown: str
+) -> None:
+    """The unslop check is a writing guideline, so its finding never stops the map."""
+    assert old in OVERVIEW_PLAN
+    page = plan_map_repo(repo, OVERVIEW_PLAN.replace(old, new, 1))
+    checked = tool("plan_map.py", repo, "check")
+    assert checked.returncode == 0, checked.stderr
+    assert "NOTE docs/plan/PLAN.md" in checked.stdout and rule in checked.stdout
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr
+    assert rule in built.stdout and "every row is on the map" in built.stdout
+    assert shown in page.read_text()
 
 
 def test_plan_map_refuses_a_row_with_no_plain_line(repo: Path) -> None:

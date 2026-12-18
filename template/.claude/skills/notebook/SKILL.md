@@ -58,12 +58,13 @@ gets a new entry with `supersedes` (6.2).
 
 ## 2. Publish
 
-Run `/unslop` on both pages before each publish: `python3 tools/unslop.py check
-docs/notebook/index.html docs/notebook/plan.html`, then the fresh-eyes pass on the text that
-changed since the last publish. While `/onboard` is still in its conversation, before its
-step 4 is done, the script check is enough, because the fresh-eyes pass starts an agent. The
-pages are generated, so fix a finding in the file that the text comes from, such as
-`## At a glance` or a step record's result, and build again.
+Before each publish, running the script check of `/unslop` on both pages is recommended:
+`python3 tools/unslop.py check docs/notebook/index.html docs/notebook/plan.html`. It is a
+guideline and never stops a publish. The fresh-eyes pass is optional; use it when a large
+part of the text changed since the last publish. While `/onboard` is still in its
+conversation, before its step 4 is done, skip that pass, because it starts an agent. The
+pages are generated, so fix a finding that is worth fixing in the file that the text comes
+from, such as `## At a glance` or a step record's result, and build again.
 A finding in a locked registration is not edited; name it to the user instead.
 
 Where a tool that publishes Claude Artifacts is available, publish both pages as the files

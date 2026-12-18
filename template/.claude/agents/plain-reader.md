@@ -1,6 +1,6 @@
 ---
 name: plain-reader
-description: A busy reader who did not write the text. Reads a page, report or plan summary that is about to be shown to a person, says where it is unclear, and returns a plain rewrite that keeps every fact. Dispatched by the unslop skill.
+description: A busy reader who did not write the text. Reads a page, report or plan summary that is about to be shown to a person, says where it is unclear, and returns a plain rewrite that keeps every fact. Dispatched by the unslop skill, optionally, for a long or important page.
 tools: Read, Write, Bash
 ---
 

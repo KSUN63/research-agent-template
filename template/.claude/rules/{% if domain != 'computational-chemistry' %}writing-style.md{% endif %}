@@ -173,14 +173,19 @@ conversation.
 
 ## 8. Before anything is shown
 
-**Run `/unslop` before a page, an Artifact, a report, slide text or a plan summary is shown
-to a person or published.** It runs `tools/unslop.py`, which reports gestures in place of
-claims, padding, a denial set up to be answered and sentences over 40 words. Then the
-`plain-reader` agent, which did not write the text, reads it as its reader would and
-rewrites what is unclear. `tools/unslop.py compare` then checks that the rewrite kept every
-number, code span and link. An agent cannot see its own habits in a text that it has just
-written, so the pass is made by a reader who has none of the author's reasoning.
+**`/unslop` is a writing guideline, and it never blocks work.** Clear text matters more
+than a clean check. Before a page, an Artifact, a report, slide text or a plan summary is
+shown to a person or published, run `python3 tools/unslop.py check` on it. The script
+reports gestures in place of claims, padding, a denial set up to be answered and sentences
+over 40 words. Each finding is a candidate: change it when the change makes the text
+clearer, and keep it when the text is already clear.
 
-The plan map is read instead of the plan, so its nodes hold plain words only:
-`tools/plan_map.py` refuses a plain line of `## At a glance` that holds code, a file path or
-an error of `tools/unslop.py`.
+For a long or important page, such as a report, a plan that the user will approve or a page
+that others will read, the `plain-reader` agent may also read the text. It did not write the
+text, so it notices habits that the author cannot see, and it rewrites what is unclear. When
+a rewrite is used, `tools/unslop.py compare` checks that it kept every number, code span and
+link.
+
+The plan map is read instead of the plan, so its nodes hold plain words: `tools/plan_map.py`
+refuses a plain line of `## At a glance` that holds code or a file path. An error of
+`tools/unslop.py` in such a line is printed as a note, and the map is still drawn.

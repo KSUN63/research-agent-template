@@ -129,10 +129,10 @@ python3 tools/plan_map.py build   # docs/notebook/plan.html, the path at a glanc
 python3 tools/notebook.py build   # the research map, which links to it
 ```
 
-Publish them as `/notebook` step 2 describes, with one exception: until step 4 is done, the
-script check of `/unslop` is enough, because its fresh-eyes pass starts an agent. Run that
-pass once, at step 9. Give the user the link the first time, and say what changed at each
-later build.
+Publish them as `/notebook` step 2 describes. Until step 4 is done, the script check of
+`/unslop` is enough, because its optional fresh-eyes pass starts an agent. If that pass is
+used, run it once, at step 9. Give the user the link the first time, and say what changed
+at each later build.
 
 ### When the user is unsure
 

@@ -59,7 +59,8 @@ the user has already answered.
 4. **Revise and show it again** until the user confirms it. Say what changed on the path each
    time, and what the change affects further on. Record each decision of the user in the
    **Decision log** of `docs/plan/README.md` when it is made. While the outline changes, the
-   script check of `/unslop` is enough; its fresh-eyes pass runs once, on the plan of step 7.
+   script check of `/unslop` is enough. Its optional fresh-eyes pass suits the plan of step 7,
+   which the user reads before approving it.
 5. **Record the confirmed path.** Set `Status: draft`, add a row to the **Decision log** that the
    user confirmed the path, and bring **Lines of work** and **Goal and parts** in the same file
    up to date with it. **The user's own plan** stays as it was written. A new condition that
@@ -116,8 +117,10 @@ other change of the path goes back to step 2.
   plain words, with no file name, command or code. A node shows about 100 characters of what
   the step does, and the panel shows the rest. Mark a row optional only when the goal can be reached without
   it. Move such a row to the task queue unless the user put it on the path, because the user
-  needs one clear path from start to finish. Run `/unslop` on the section before the map is built. The section is
-  not part of any registration, so it can be reworded without breaking a lock.
+  needs one clear path from start to finish. Running the script check of `/unslop` on the
+  section before the map is built is recommended; the map prints its findings as notes and
+  is drawn anyway. The section is not part of any registration, so it can be reworded
+  without breaking a lock.
 - **Then the Overview.** The map must not leave anything out. Each row's panel shows the
   plain line first and folds the done-condition, budget and expected outcome of its
   registration below it, and the approval covers the whole file. When you present the map,
