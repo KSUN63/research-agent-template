@@ -10,7 +10,7 @@ Every record has the same format, so that a reader finds the same thing in the s
 | Header: `Status`, `Approved by`, `Registered`, `Plan reviewed by` | At the lock and at acceptance | The tool: `new --from-plan` records the plan's approval; `approve` and `accept` are run by a person | No |
 | **Registration**: Investigation, Assumptions, Expected outcome, What each outcome will mean, Discretion | Before the work | Copied from the approved plan row by `new --from-plan`, or written by the agent with `/register-step` | No, once locked |
 | **Result** | After the work | The agent, `/reevaluate` | Until the record is closed |
-| **Analysis**, with `Verdict: confirmed`, `contradicted` or `undecided` | After the result | The agent, `/reevaluate` | Until the record is closed |
+| **Analysis**, with `Verdict: confirmed`, `contradicted` or `undecided`, and `Reaches the end goal: yes` or `no, because ...` | After the result | The agent, `/reevaluate` | Until the record is closed |
 | **Consequence for the plan** | After the analysis | The agent, `/reevaluate` | Until the record is closed |
 | **Amendments** | When a correction is needed | Anyone, with a date | Additions only |
 
@@ -29,6 +29,13 @@ record in `awaiting acceptance` whose verdict is `confirmed` does not hold up th
 and the user reads those acceptances together at the end of the run. A verdict of
 `contradicted` or `undecided` does hold it up, because the result may move the rows that
 follow (5.8).
+
+The line `Reaches the end goal:` says whether the branch of the step still leads to the end
+goal. A `no` in a record that a person accepted makes the step a **dead end** on the plan map
+and the research map, whatever its verdict. A later result can change the answer through a
+dated entry under **Amendments** that repeats the line; the last answer counts.
+`tools/step_record.py accept` notes a record that does not say, and the plan map lists such
+steps as not re-evaluated.
 
 The **Discretion** part states what the agent decides alone inside the step, the bound on
 each decision, and what turns it into a stop (`.claude/rules/sequencing.md` 5.10). Its first

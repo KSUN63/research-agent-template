@@ -212,6 +212,21 @@ Three properties hold:
   of a record that has already run, and the record then fails `check` until an Amendments
   entry states what happened.
 
+### Dead ends and restarts
+
+The analysis of every step also states whether the step still reaches the end goal, on the
+line `Reaches the end goal:` (`docs/plan/steps/README.md`). A step that failed in a way that
+no later row can route around is a **dead end**, and both maps show it in its own color
+once a person accepts the record. The consequence for the plan then covers every row that
+waits for the dead end, and a later result that changes the answer for a closed record is
+added under that record's **Amendments**. When the scope changes, a planning session may
+restart a finished or dead-end step by adding a row that opens with `Restarts row <n>:`;
+the old row and its record are not reopened.
+
+`tools/step_record.py accept` notes a record that lacks the line, and the plan map lists
+such steps as not re-evaluated. Neither refuses the record, because records analyzed before
+the line existed lack it too. That the line is written is therefore **not enforced**.
+
 The trivial tier (3.2) needs no record. The lines `Status`, `Approved by`, `Registered` and
 `Plan reviewed by` of a record are set by a person through the tool, or by the plan's own
 approval on the first route; an agent sets none of them by editing the file.

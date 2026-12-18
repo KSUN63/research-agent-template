@@ -68,7 +68,9 @@ this plan. Row 2 states none, because its expectation depends on what the projec
 unit is, which this plan does not yet know; `/register-step` writes its record when its work
 is about to start, and a person approves that one (`.claude/rules/sequencing.md` 5.8).
 
-Status is one of: open, in progress, closed, dropped. The `Resource` column carries the
+Status is one of: open, in progress, closed, dropped. When the scope changes and a closed or
+dropped step must run again, a planning session adds a new row whose Step cell opens with
+`Restarts row <n>:`; the old row and its record stay as they were. The `Resource` column carries the
 budget of the step: the unit and the amount that it may spend (`change-scope.md` 3.3). It
 reads `none` where the step spends nothing that can be measured, and the Discretion part of
 the step record then states that the done-condition bounds the step (`sequencing.md` 5.10).

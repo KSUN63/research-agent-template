@@ -5,12 +5,12 @@
 <title>Research map</title>
 <style>
 :root{--bg:#fbfaf7;--fg:#1f2328;--muted:#5b616b;--line:#c9ccd1;--card:#ffffff;
---open:#e6e8eb;--work:#cfe3ff;--ok:#cdebd3;--bad:#f6d0cc;--mid:#fbe7b5;--goal:#1f2328;--goalfg:#fff}
+--open:#e6e8eb;--work:#cfe3ff;--ok:#cdebd3;--bad:#f6d0cc;--mid:#fbe7b5;--dead:#ddd3ea;--goal:#1f2328;--goalfg:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--fg:#e8e9eb;
 --muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;
---bad:#5a2420;--mid:#5a4515;--goal:#e8e9eb;--goalfg:#15171a}}
+--bad:#5a2420;--mid:#5a4515;--dead:#3b3150;--goal:#e8e9eb;--goalfg:#15171a}}
 :root[data-theme="dark"]{--bg:#15171a;--fg:#e8e9eb;--muted:#a3a8b0;--line:#3a3f46;--card:#1e2125;
---open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;--bad:#5a2420;--mid:#5a4515;--goal:#e8e9eb;--goalfg:#15171a}
+--open:#2b2f35;--work:#1f3a5c;--ok:#1f4a2b;--bad:#5a2420;--mid:#5a4515;--dead:#3b3150;--goal:#e8e9eb;--goalfg:#15171a}
 nav{font-size:14px;margin-bottom:8px}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);
 font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{padding:20px 16px 8px;max-width:1600px;margin:0 auto}h1{font-size:20px;margin:0 0 6px}
@@ -29,6 +29,7 @@ padding:14px 16px;max-height:80vh;overflow:auto}
 .s-undecided rect,.s-partial rect,.s-inconclusive rect{fill:var(--mid)}
 .s-inprogress rect,.s-awaitinganalysis rect,.s-awaitingacceptance rect,.s-draft rect{fill:var(--work)}
 .s-dropped rect,.s-abandoned rect{fill:var(--open);stroke-dasharray:4 3}
+.s-deadend rect{fill:var(--dead);stroke:var(--fg);stroke-width:1.5}
 .legend .await:before{border:1px dashed var(--fg)}
 .s-awaiting rect{fill:var(--card);stroke:var(--fg);stroke-width:2;stroke-dasharray:6 3}
 .now{margin:12px 0 0;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:14px}
@@ -50,6 +51,7 @@ letter-spacing:.04em;color:var(--muted);margin:14px 0 4px}aside p,aside li{margi
 <div class="legend"><span style="--c:var(--ok)">closed, or a result you accepted, or a finished run</span>
 <span style="--c:var(--bad)">failed, or contradicted what was expected</span>
 <span style="--c:var(--mid)">stopped, undecided or partly worked</span>
+<span style="--c:var(--dead)">dead end: finished, and does not lead to the end goal</span>
 <span style="--c:var(--work)">in work or running</span><span style="--c:var(--open)">open or planned</span>
 <span class="await" style="--c:var(--card)">result waiting for you to accept</span></div></header>
 <main><div class="map">@@SVG@@</div><aside id="panel"><p>Select a node.</p></aside></main>

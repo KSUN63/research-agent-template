@@ -265,8 +265,9 @@ reader understood the hypotheses, how a job was split, and how a data set was cl
   not exist, and each row or step record that the map cannot show. The map leaves such a row
   or record out and names it at the top of the page. Its subpage `docs/notebook/plan.html`,
   from `python3 tools/plan_map.py build`, is the plan at a glance: the end goal, its parts
-  and every row as a mind map. It refuses to draw a plan with a row that it cannot show,
-  because the user reads the map before approving the plan. Each node and the top of each
+  and every row as a tree. Each part shows how many of its steps are in each state, and a
+  plan of more than 12 rows starts with its parts folded. It refuses to draw a plan with a
+  row that it cannot show, because the user reads the map before approving the plan. Each node and the top of each
   panel hold the plain line of the row from `## At a glance`; the done-condition, budget and
   expected outcome are folded below it. The approval still covers the whole of
   `docs/plan/PLAN.md`, the registrations included.

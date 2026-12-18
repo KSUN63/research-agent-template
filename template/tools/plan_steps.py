@@ -32,6 +32,8 @@ from step_record import StepRecord
 
 PLAN = Path("docs/plan/PLAN.md")
 STATUSES = ("open", "in progress", "closed", "dropped")
+# A row that restarts an earlier one after the scope changed opens its Step cell this way.
+RESTARTS = re.compile(r"^\s*\**Restarts row (\d+)\b", re.IGNORECASE)
 COLUMNS = ("#", "step", "done when", "tier", "status", "blocked by")
 NO_BLOCKER = ("", "—", "-", "none")
 WIDEST_RANGE = 500
@@ -275,9 +277,14 @@ class StepRow:
 
         A row that the plan marks closed while its record is still in work is shown in work,
         because the plan cannot close a step whose record has not been closed.
+
+        A closed record whose analysis, or a later amendment, says that the step no longer
+        leads to the end goal makes the row a dead end, whatever its verdict.
         """
         if self.status == "dropped" or self.record is None:
             return self.status
+        if self.record.state == "closed" and self.record.reaches_goal == "no":
+            return "dead end"
         if self.record.state == "closed" and self.record.verdict:
             return self.record.verdict
         if self.record.state == "awaiting acceptance":
@@ -285,6 +292,16 @@ class StepRow:
         if self.status == "closed" and self.record.state != "closed":
             return "in progress"
         return self.status
+
+    @property
+    def restarts(self) -> int | None:
+        """Return the row that this row restarts, from a step that opens "Restarts row <n>".
+
+        A planning session restarts a finished or dead-end step after the scope changed by
+        adding a new row, so the old row and its record stay as they were.
+        """
+        found = RESTARTS.match(self.step)
+        return int(found.group(1)) if found else None
 
     @property
     def label(self) -> str:
@@ -298,7 +315,8 @@ class StepRow:
         if record is None:
             return label
         if record.state == "closed":
-            return f"{label} · {record.verdict or 'record closed'}"
+            end = " · dead end" if record.reaches_goal == "no" else ""
+            return f"{label} · {record.verdict or 'record closed'}{end}"
         if record.verdict:
             waiting = "to accept" if record.state == "awaiting acceptance" else "not yet accepted"
             return f"{label} · {record.verdict}, {waiting}"
