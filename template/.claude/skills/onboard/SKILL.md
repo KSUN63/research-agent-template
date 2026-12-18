@@ -83,6 +83,18 @@ before anything of step 2.
 When `.local/environment.json` already passes its check and `docs/plan/README.md` already
 holds **Goal and parts**, report both instead and ask whether they are still correct.
 
+**Continuing an earlier setup session.** When `docs/plan/handoff.md` exists, or
+`docs/plan/README.md` already holds **The user's own plan**, setup started in an earlier
+session. Read the handoff first, then **The user's own plan**, **Lines of work**,
+**Budget** and the **Decision log** in `docs/plan/README.md`, and `docs/plan/PLAN.md` when it
+holds `Status: outline`. Tell the user in two or three sentences where the conversation
+stopped, give the link to the map when there is one, and ask the open question that the
+handoff names. Then go on with the first step of part 1 that is still open, and ask nothing
+that these files already answer.
+
+For an existing folder, the survey may say that the folder is too large and suggest asking
+which parts to read. Do not ask that yet: `/adopt` asks it after step 4.
+
 ## 1. The goal, the user's plan and its parts
 
 Steps 1 to 4 are a conversation, and they are the same for a new project and for an existing
@@ -99,18 +111,28 @@ with step 9.
 Steps 3 and 9 draw the path, and each revision draws it again. Set `Status: outline` in
 `docs/plan/PLAN.md`, and write only its sections **At a glance**, **Overview** and
 **Steps**, as `/plan-project` steps 2 and 5 describe them. Take the steps from the user's
-plan, in the user's order and words. They come after the template's rows 1 and 2, and for an
-existing folder, once `/adopt` has agreed on it, after the cleanup row 0. Until step 7 names the
-parts, each line of work is a part of **Overview**. A cell that is not known yet is
-`not-verified`. Write no registration and register no run; the planning session does that.
-Then build the pages and publish them as `/notebook` step 2 describes:
+plan, in the user's order and words, after the shared first rows:
+
+- the template's rows 1 and 2, which keep their lines in **At a glance**;
+- for an existing folder, once `/adopt` has agreed on them, the cleanup row 0 before row 1,
+  and the fixes that the user chose first right after row 1.
+
+The shared first rows form one part of **Overview**, "Shared first steps", which replaces the
+template's example part. Until the parts are confirmed (step 7, or `/adopt` topic 4), each
+line of work is a part of its own. Every row needs a line in **At a glance** and exactly one
+part, or the map is refused. Replace the TL;DR of **At a glance** with two or three sentences
+about the user's path. A cell that is not known yet is `not-verified`. Write no registration
+and register no run; the planning session does that. Then build the pages:
 
 ```bash
 python3 tools/plan_map.py build   # docs/notebook/plan.html, the path at a glance
 python3 tools/notebook.py build   # the research map, which links to it
 ```
 
-Give the user the link the first time, and say what changed at each later build.
+Publish them as `/notebook` step 2 describes, with one exception: until step 4 is done, the
+script check of `/unslop` is enough, because its fresh-eyes pass starts an agent. Run that
+pass once, at step 9. Give the user the link the first time, and say what changed at each
+later build.
 
 ### When the user is unsure
 
@@ -253,8 +275,11 @@ back (`/reevaluate`). Never record an unsure answer as a decision.
    folder already has for it: done, partly there, broken or missing. Take this from **The
    confirmed path, filled in** in `docs/plan/adoption.md`, and write no file name there.
 
-   Say what changed on the map since step 3 and why, and what happened to each step marked
-   "To revisit": settled by a finding, still open, or left for a run. Ask with the question
+   Say what changed on the map since step 3 and why. Say what happened to each step marked
+   "To revisit" and to each question that step 3 left open: settled by a finding, still open,
+   or left for a run. On an existing folder, ask each question that is still open and that
+   only the user can answer, one at a time, because `/adopt` replaced step 6 where a new
+   project asks them. Ask with the question
    prompt whether the map shows the path that the user has in mind: this is my path, change
    something, or I have more to add. Revise and build again until the user says that it does.
    A change of a part goes into **Goal and parts** and **Lines of work** as well. Record in

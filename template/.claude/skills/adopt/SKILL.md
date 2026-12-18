@@ -19,6 +19,12 @@ path drawn from whatever the folder holds follows the old work rather than the g
 roadmap still matters: its open items each get a destination, and its evidence shows what is
 already done.
 
+**Before anything else**, check that **Lines of work** in `docs/plan/README.md` holds the
+plan that the user confirmed, and that **Budget** holds a limit or `not-verified` that the
+user chose. When **Lines of work** still reads `not-verified`, for example when `/adopt` was
+typed directly or the folder was adopted before this order existed, stop. Say so in one line,
+and run steps 1 to 4 of part 1 of `/onboard` first.
+
 This skill writes plans and changes no code. When the reading or the critic finds something
 broken, the fix is agreed here and recorded, and a later step of the plan makes it.
 
@@ -92,8 +98,9 @@ ask for work the goal does not need go into the task queue.
 
 ## 4. Discuss with the user, one topic per message
 
-1. **The goal.** Show the goal as found beside the user's own words and, when they differ or
-   cannot be shown false, one proposed wording. The user decides.
+1. **The goal.** The user confirmed the goal in step 1 of `/onboard`. Show the goal as found
+   beside it. When they agree, say so in one line and do not ask again. When they differ,
+   propose one wording, and the user decides.
 2. **What is broken.** List each broken thing with its evidence, the proposed fix and its
    rough size. Ask which fixes come first; a project that is broken is fixed before new work
    starts. Fixes that the user does not choose go into the queue.
@@ -168,14 +175,14 @@ ask for work the goal does not need go into the task queue.
 Complete **Agreed with the user** in `adoption.md`. It holds the goal and the cleanup row 0,
 with the files that it archives, the files that stay and what cites them, the findings that
 it records, its budget and its done-condition. It also holds the fixes in the chosen order
-and the parts, with the user's name and the date. Copy the goal and the parts under
-**Goal and parts** in `docs/plan/README.md`, and bring **Lines of work** up to date with
-each change that the user accepted in topic 4; **The user's own plan** stays as it was
-written. Add each item that step 4 sent to the queue
-with `python3 tools/task_queue.py add`, citing its source path. Step 9 of `/onboard` draws
-the path from these files, and `/plan-project` works it out. The cleanup becomes row 0, the
-accepted fixes become the first steps after step 1, and the parts follow them. Each item sent to a part is cited by the row
-that does it.
+and the parts, with the user's name and the date. Copy the goal, the result that would show
+it wrong (from the **Decision log**), and the parts under **Goal and parts** in
+`docs/plan/README.md`. Bring **Lines of work** up to date with each change that the user
+accepted in topic 4. **The user's own plan** stays as it was written. Add each item that
+step 4 sent to the queue with `python3 tools/task_queue.py add`, citing its source path.
+Step 9 of `/onboard` draws the path from these files, and `/plan-project` works it out. The
+cleanup becomes row 0, the accepted fixes become the first steps after step 1, and the parts
+follow them. Each item sent to a part is cited by the row that does it.
 
 **The code folders.** The gates review and gate edits only in the folders that
 `pyproject.toml` lists under `[tool.research-agent]` as `source`, and in `src/` when it lists

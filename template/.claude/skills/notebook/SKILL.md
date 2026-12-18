@@ -1,6 +1,6 @@
 ---
 name: notebook
-description: Build the research map - the plan, the runs of each step, the step records and the attempts as one clickable HTML page in which each node shows its question, its conclusion and the facts behind it - with its subpage, the plan at a glance (the end goal, its parts and every row as a mind map), and publish both as one private Artifact where that tool exists. Use after /plan-project and /reevaluate, when the user asks where the project stands, and before a report or slides are written from the records.
+description: Build the research map - the plan, the runs of each step, the step records and the attempts as one clickable HTML page in which each node shows its question, its conclusion and the facts behind it - with its subpage, the plan at a glance (the end goal, its parts and every row as a mind map), and publish both as one private Artifact where that tool exists. Use when /onboard draws the path, after /plan-project and /reevaluate, when the user asks where the project stands, and before a report or slides are written from the records.
 allowed-tools: Read, Bash
 ---
 
@@ -60,8 +60,10 @@ gets a new entry with `supersedes` (6.2).
 
 Run `/unslop` on both pages before each publish: `python3 tools/unslop.py check
 docs/notebook/index.html docs/notebook/plan.html`, then the fresh-eyes pass on the text that
-changed since the last publish. The pages are generated, so fix a finding in the file that
-the text comes from, such as `## At a glance` or a step record's result, and build again.
+changed since the last publish. While `/onboard` is still in its conversation, before its
+step 4 is done, the script check is enough, because the fresh-eyes pass starts an agent. The
+pages are generated, so fix a finding in the file that the text comes from, such as
+`## At a glance` or a step record's result, and build again.
 A finding in a locked registration is not edited; name it to the user instead.
 
 Where a tool that publishes Claude Artifacts is available, publish both pages as the files

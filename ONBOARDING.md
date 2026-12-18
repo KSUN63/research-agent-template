@@ -101,7 +101,8 @@ has an independent critic check both. It writes plans only and changes no code.
    after the agent asks you.
 
 8. **Confirm the map again.** The agent draws your path again. Each step's line says what the
-   folder already has for it, and the cleanup comes first as row 0. Adjust it until it shows
+   folder already has for it. The cleanup comes first as row 0, and the fixes you chose come
+   right after the tests and CI of row 1. Adjust it until it shows
    your path.
 
 9. **Answer the machine questions.** The agent looks for submission scripts you already use,

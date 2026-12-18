@@ -30,15 +30,15 @@ To revisit: try a graph model
 
 == Moment 2: /onboard step 9, after /adopt filled in the path ==
 $ python3 tools/plan_map.py check
-The plan map can show all 6 rows in 3 parts.
+The plan map can show all 7 rows in 3 parts.
 exit 0
 
 $ python3 tools/plan_map.py build
-Wrote docs/notebook/plan.html with 6 rows in 3 parts; every row is on the map.
+Wrote docs/notebook/plan.html with 7 rows in 3 parts; every row is on the map.
 exit 0
 
 $ python3 tools/notebook.py build
-Wrote docs/notebook/index.html with 7 nodes; 0 rows or records it cannot show, listed at the top of the page; 0 cited paths not found.
+Wrote docs/notebook/index.html with 8 nodes; 0 rows or records it cannot show, listed at the top of the page; 0 cited paths not found.
 exit 0
 
 $ python3 tools/step_record.py check

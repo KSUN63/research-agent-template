@@ -6,7 +6,7 @@ Approved by: —
 <!-- The user approves the plan in the question prompt of `/plan-project`, and a hook sets the two
      lines above. An agent does not set them. The status is `outline` while the
      user and the agent agree on the path, then `draft`, then `approved`.
-     Until then the phase gate denies edits under src/. `/plan-project` writes this file. -->
+     Until then the phase gate denies edits under src/. `/onboard` draws its outline with the user, and `/plan-project` works out the steps. -->
 
 ## At a glance
 

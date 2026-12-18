@@ -148,7 +148,7 @@ Read: everything; the folder is small.
 | Step of the user's path | What the folder already has | Evidence | State |
 | --- | --- | --- | --- |
 | Split by scaffold | Nothing | `git grep -n scaffold` finds no match | missing |
-| Train and compare | Three descriptors that can be reused; a cross-validation result on a random split, which cannot be reused because the split lets similar molecules leak | `solpred/features.py`, `results/cv.csv` | partly there |
+| Train and compare | Three descriptors that can be reused, one of which miscounts fused rings (fix chosen first); a cross-validation result on a random split, which cannot be reused because the split lets similar molecules leak | `solpred/features.py`, `results/cv.csv` | partly there |
 | To revisit: a graph model | Nothing; the reading does not settle it, so the result of step 2 does | — | missing |
 
 ## The goal as found
@@ -182,31 +182,35 @@ Not stated in the folder.
             "Every later step reads these documents and runs these checks | Later steps start "
             "from a clean, checked folder | needed |",
             ROW_1,
-            "| 2 | Build the smallest working version, from one input to one recorded result, "
+            "| 2 | Fix the ring count, which the old code gets wrong for fused rings | Every "
+            "later result uses this number | The model and the baseline then start from a "
+            "correct input | needed |",
+            "| 3 | Build the smallest working version, from one input to one recorded result, "
             "reusing the descriptors that already exist | It shows that the whole path works "
             "before any part is made larger | Each later step adds to a version that already "
             "runs | needed |",
-            "| 3 | Split the data so that no test molecule shares a scaffold with a training "
+            "| 4 | Split the data so that no test molecule shares a scaffold with a training "
             "molecule. Nothing for this exists yet | A random split lets similar molecules leak "
             "into the test | The comparison then measures prediction on new scaffolds | needed |",
-            "| 4 | Train the model and a one-descriptor baseline on that split and compare them. "
+            "| 5 | Train the model and a one-descriptor baseline on that split and compare them. "
             "An earlier result used a random split and is not reused | This is the test of the "
             "end goal | It shows whether the model beats the baseline | needed |",
-            "| 5 | To revisit: try a graph model, only if the model does not clearly beat the "
+            "| 6 | To revisit: try a graph model, only if the model does not clearly beat the "
             "baseline. Nothing for this exists yet | The user is not sure it is worth the time | "
             "It could rescue the goal if the simple model falls short | optional |",
         ],
-        "| Shared first steps | The folder is tidy, a broken commit fails CI, and one unit runs "
-        "end to end | 0, 1, 2 |\n"
-        "| A. A fair test | The test molecules are unlike the training molecules | 3 |\n"
-        "| B. The comparison | Whether the model beats the baseline on held-out scaffolds | 4, 5 |\n",
+        "| Shared first steps | The folder is tidy, a broken commit fails CI, the chosen fix is "
+        "made, and one unit runs end to end | 0, 1, 2, 3 |\n"
+        "| A. A fair test | The test molecules are unlike the training molecules | 4 |\n"
+        "| B. The comparison | Whether the model beats the baseline on held-out scaffolds | 5, 6 |\n",
         [
             step(0, "Archive superseded documents, make CI pass against a baseline, install pre-commit", "—"),
             ROW_1_STEP + " 0 |",
-            ROW_2_STEP,
-            step(3, "Split the data by scaffold", "2"),
-            step(4, "Train the model and the baseline on the split and compare them (a run)", "3", "load-bearing"),
-            step(5, "Only if row 4 shows no clear gain: try a graph model (a run)", "4"),
+            step(2, "Fix the ring count for fused rings", "1"),
+            ROW_2_STEP.replace("| 2 |", "| 3 |", 1).replace("| 1 |", "| 2 |"),
+            step(4, "Split the data by scaffold", "3"),
+            step(5, "Train the model and the baseline on the split and compare them (a run)", "4", "load-bearing"),
+            step(6, "Only if row 5 shows no clear gain: try a graph model (a run)", "5"),
         ],
     )
 

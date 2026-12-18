@@ -38,9 +38,10 @@ time, a choice through the question prompt, an open question in plain text, and 
 the user has already answered.
 
 1. **Draw the path.** When `/onboard` already drew it, `docs/plan/PLAN.md` holds
-   `Status: outline`, and the user confirmed that map at setup. Start from that map: build
-   it again, say what changed since setup, and show each step marked "To revisit" with what
-   is now known about it. Then go on with sub-step 3. Otherwise set `Status: outline` in
+   `Status: outline`. Start from that outline instead of drawing it again. In sub-step 2, also
+   say what changed since setup, and show each step marked "To revisit" with what is now
+   known about it. When the **Decision log** does not record that the user confirmed the map
+   at setup, say that setup stopped before then. Otherwise set `Status: outline` in
    `docs/plan/PLAN.md`, and write only its
    sections **At a glance**, **Overview** and **Steps**. Step 5 describes the first two. Take
    the steps from the plan and the parts that the user confirmed, in the user's order and

@@ -3,7 +3,8 @@
 
 After each tool call that may have changed a file, the hook compares a hash of the plan, the
 step records, the attempts and the runs with the hash at the last build, and builds both pages
-again when they differ. The map must exist: the first build belongs to ``/plan-project``.
+again when they differ. The map must exist: the first build belongs to ``/onboard``, or to
+``/plan-project`` in a project set up before ``/onboard`` drew the path.
 
 A hook cannot publish. When the project has a published map (``.local/notebook.json``) and the
 pages differ from those of the last request, the Stop event blocks once and asks the agent to

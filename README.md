@@ -133,8 +133,9 @@ asks, one topic at a time:
 6. whether to search the literature first, and which folders hold your code, so that the
    safety checks watch them.
 
-`/onboard` then draws the map again. Each step's line says what the folder already has for it:
-done, partly there, broken or missing. It asks you to confirm the path, and then asks about
+`/onboard` then draws the map again, with the cleanup as row 0 and the fixes that you chose
+right after row 1. Each step's line says what the folder already has for it: done, partly
+there, broken or missing. It asks you to confirm the path, and then asks about
 the machine and the resources. `/plan-project` and `/work` run as in route 1. The plan starts
 with the cleanup row 0, then the tests and CI, then the fixes that you chose first, then the
 rest of your path.
