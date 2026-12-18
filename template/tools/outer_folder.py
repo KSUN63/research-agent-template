@@ -5,10 +5,12 @@ Some users keep private context in an outer folder, with the project as a folder
 open their sessions there. Claude Code then loads the skills and the settings of the outer folder
 and not those of the project, so the guards of the project would allow what they should deny.
 
-``install`` writes three things below ``.claude/`` of the outer folder, and nothing else there:
+``install`` writes four things below ``.claude/`` of the outer folder, and nothing else there:
 
 - a starter skill for each of ``/onboard``, ``/plan-project``, ``/work`` and ``/notebook``. It
   holds no copy of the skill. It sends the agent to the skill of the project;
+- a pointer agent for each agent of the project, so that the skills find it as a subagent type.
+  It holds no copy of the instructions. It reads the agent file of the project and follows it;
 - the hooks and the denied commands of the project in ``settings.json``, pointed at the
   project. What the file already holds is kept;
 - ``research-projects.json``, the list of the projects that were installed there.
@@ -37,6 +39,7 @@ from typing import Any
 
 PROJECT = Path(__file__).resolve().parent.parent
 STARTERS = ("onboard", "plan-project", "work", "notebook")
+AGENTS = ("independent-reviewer", "literature-scout", "plain-reader", "plan-critic", "roadmap-critic")
 MARK = "<!-- Written by tools/outer_folder.py of a research project. Do not edit it here. -->"
 SAFE_NAME = re.compile(r"[\w.-][\w. -]*(/[\w.-][\w. -]*)*")
 OWNER = re.compile(r'd="\$CLAUDE_PROJECT_DIR/([^"]+)"; ')
@@ -65,12 +68,32 @@ starts the skill of the same name in one of them.
    - Start each command with `cd "PROJECT" &&`. Each path in it is a path in the project.
    - Another skill that it names, such as `/unslop`, is the file
      `PROJECT/.claude/skills/unslop/SKILL.md`. Read that file and follow it.
-   - An agent that it names is the file `PROJECT/.claude/agents/<name>.md`. Start a general
-     subagent and give it that file as its instructions.
+   - An agent that it names is a subagent type in this folder too. Name `PROJECT` in the message
+     that starts it. When the type is missing, follow 4.7 of
+     `PROJECT/.claude/rules/working-method.md` with the file `PROJECT/.claude/agents/<name>.md`.
 
 Everything else in this folder belongs to the user and is not part of the project. Read only
 what the user points to, and change none of it. Ask before any text, data, name or path from it
 goes into the project (`PROJECT/.claude/rules/memory-and-data.md` 6.10).
+"""
+
+AGENT = """---
+name: {name}
+description: {description}
+tools: {tools}
+---
+
+{mark}
+
+You are the `{name}` agent of a research project that is a folder inside this one. Your
+instructions are in that project, not here.
+
+1. **Find the project.** The message that started you names the project folder, called `PROJECT`
+   here. When it does not, read `.claude/research-projects.json` in this folder. When it lists one
+   project, that folder is `PROJECT`. Otherwise, reply that you need the project folder, and stop.
+2. **Read** `PROJECT/.claude/agents/{name}.md` and follow the text below its front matter as your
+   instructions. Each path in it is a path in the project.
+3. Use only the tools of its `tools` line, and write no file that it does not allow.
 """
 
 
@@ -147,6 +170,18 @@ class OuterFolder:
         if found is None:
             raise OuterFolderError(f"the project has no skill /{name} with a description")
         return STARTER.format(name=name, description=found.group(1), mark=MARK)
+
+    def _agent(self, name: str) -> str:
+        source = self.project / ".claude" / "agents" / f"{name}.md"
+        text = source.read_text(encoding="utf-8") if source.is_file() else ""
+        fields = {
+            key: re.search(rf"^{key}: (.+)$", text, flags=re.MULTILINE)
+            for key in ("description", "tools")
+        }
+        if any(found is None for found in fields.values()):
+            raise OuterFolderError(f"the project has no agent {name} with a description and tools")
+        values = {key: found.group(1) for key, found in fields.items() if found is not None}
+        return AGENT.format(name=name, mark=MARK, **values)
 
     # -- what the outer folder holds ------------------------------------------------------
 
@@ -238,20 +273,30 @@ class OuterFolder:
         }
         for name in STARTERS:
             files[self._skill(name)] = self._starter(name)
+        for name in AGENTS:
+            files[self._agent_file(name)] = self._agent(name)
         return files
 
     def _skill(self, name: str) -> Path:
         return self.claude / "skills" / name / "SKILL.md"
+
+    def _agent_file(self, name: str) -> Path:
+        return self.claude / "agents" / f"{name}.md"
+
+    def _marked(self) -> list[tuple[Path, str]]:
+        """Return each starter and pointer agent that ``install`` writes, with what it is."""
+        return [(self._skill(n), "a skill") for n in STARTERS] + [
+            (self._agent_file(n), "an agent") for n in AGENTS
+        ]
 
     # -- the three commands ---------------------------------------------------------------
 
     def install(self) -> list[Path]:
         """Write the files, and return those that changed. Nothing is written on a refusal."""
         files = self._files()
-        for name in STARTERS:
-            path = self._skill(name)
+        for path, kind in self._marked():
             if path.is_file() and MARK not in path.read_text(encoding="utf-8"):
-                raise OuterFolderError(f"{path} is a skill of your own, so nothing was changed")
+                raise OuterFolderError(f"{path} is {kind} of your own, so nothing was changed")
         changed = [path for path, text in files.items() if not _holds(path, text)]
         for path in changed:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -273,11 +318,10 @@ class OuterFolder:
         if projects:
             self.list_file.write_text(_json({"projects": projects}), encoding="utf-8")
             return
-        for name in STARTERS:
-            path = self._skill(name)
+        for path, _ in self._marked():
             if path.is_file() and MARK in path.read_text(encoding="utf-8"):
                 path.unlink()
-                if not any(path.parent.iterdir()):
+                if path.parent.name != "agents" and not any(path.parent.iterdir()):
                     path.parent.rmdir()
 
 

@@ -2535,6 +2535,50 @@ def test_the_outer_folder_is_left_alone_when_it_cannot_be_set_up(tmp_path: Path)
     refused("a linked worktree")
 
 
+def test_each_agent_of_the_project_is_a_subagent_type_in_the_outer_folder(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+    assert outer_tool(project, "install").returncode == 0
+    agents = tmp_path / ".claude" / "agents"
+    own = sorted(p.stem for p in (project / ".claude" / "agents").glob("*.md"))
+    assert sorted(p.stem for p in agents.glob("*.md")) == own
+    for name in own:
+        source = (project / ".claude" / "agents" / f"{name}.md").read_text()
+        pointer = (agents / f"{name}.md").read_text()
+        assert pointer.startswith(f"---\nname: {name}\ndescription: ")
+        for key in ("description", "tools"):
+            line = re.search(rf"^{key}: .+$", source, flags=re.MULTILINE)
+            assert line is not None and line.group(0) in pointer
+        assert f"PROJECT/.claude/agents/{name}.md" in pointer
+        assert len(pointer.splitlines()) < 30
+    assert outer_tool(project, "check").returncode == 0
+
+    (agents / "roadmap-critic.md").write_text("changed\n")
+    assert outer_tool(project, "check").returncode == 1
+    assert outer_tool(project, "install").returncode == 1
+    (agents / "roadmap-critic.md").unlink()
+    assert outer_tool(project, "install").returncode == 0
+    assert outer_tool(project, "remove").returncode == 0
+    assert not list(agents.glob("*.md"))
+
+
+@pytest.mark.adversarial
+def test_an_agent_of_the_user_in_the_outer_folder_is_left_alone(tmp_path: Path) -> None:
+    project = outer_project(tmp_path)
+    mine = tmp_path / ".claude" / "agents" / "plan-critic.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("---\nname: plan-critic\ndescription: mine\ntools: Read\n---\nMine.\n")
+    done = outer_tool(project, "install")
+    assert done.returncode == 1 and "an agent of your own" in done.stdout, done.stdout
+    assert not (tmp_path / ".claude" / "settings.json").exists()
+    assert mine.read_text().endswith("Mine.\n")
+    other = tmp_path / ".claude" / "agents" / "my-helper.md"
+    other.write_text("---\nname: my-helper\ndescription: mine\ntools: Read\n---\n")
+    mine.unlink()
+    assert outer_tool(project, "install").returncode == 0
+    assert outer_tool(project, "remove").returncode == 0
+    assert other.is_file()
+
+
 def test_a_tool_finds_its_project_from_any_folder(tmp_path: Path) -> None:
     project = outer_project(tmp_path)
     (project / "memory").mkdir()
