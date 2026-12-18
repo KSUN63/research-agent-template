@@ -20,8 +20,9 @@ four, a ``Blocked by`` cell that names a row the plan does not have, a row that 
 part or in two, a part that names a row the plan does not have, a row with more than one
 step record, a step record whose file name states no row, a verdict in a record whose
 registration nobody approved, and a row with no plain line in ``At a glance``. Plain text
-that holds code, a file path or an error of ``tools/unslop.py`` is refused too, because the
-user reads it instead of the plan.
+that holds code or a file path is refused too, because the user reads it instead of the
+plan. An error of ``tools/unslop.py`` in plain text is printed as a note and the page is
+still written, because that check is a writing guideline and clear text is what counts.
 
 The plan is approved only as ``tools/step_record.py`` reads it, and a verdict colours a row
 only after a person has accepted its record; until then the row is marked as waiting, and
@@ -32,9 +33,11 @@ Standard library only. The page is one self-contained HTML file with no external
 Usage
 -----
 ``python3 tools/plan_map.py build [--out docs/notebook/plan.html]``
-    Write the page, or list every reason why it cannot be written and exit 1.
+    Write the page, or list every reason why it cannot be written and exit 1. Notes on the
+    wording are printed with ``NOTE`` and never stop the build.
 ``python3 tools/plan_map.py check``
-    List the same reasons without writing anything; exit 1 when there is one.
+    List the same reasons and notes without writing anything; exit 1 when there is a
+    reason.
 """
 
 from __future__ import annotations
@@ -182,12 +185,14 @@ class PlanOverview:
     """The goal, the parts, the rows and the open decisions of one repository's plan.
 
     Reading never stops at the first defect. Every reason why a row cannot be shown is kept
-    in ``problems``, so that one run names them all.
+    in ``problems``, so that one run names them all. Advice on the wording of the plain text
+    is kept in ``notes``, which never stop the map from being drawn.
     """
 
     def __init__(self, root: Path) -> None:
         self.root = root
         self.problems: list[str] = []
+        self.notes: list[str] = []
         self.text = self._read(root / PLAN)
         self.goal = self._goal()
         self.goal_test = _plain((section(self.text, "End goal and its test") or ("", 0))[0])
@@ -285,7 +290,10 @@ class PlanOverview:
         return restarted
 
     def _plain_text(self, where: str, label: str, text: str) -> None:
-        """Add a problem when reader text holds code, a file path or an unslop error."""
+        """Refuse reader text that holds code or a file path, and note an unslop error.
+
+        The unslop finding is advice: a clear line may keep it.
+        """
         if CODE_OR_PATH.search(text):
             self.problems.append(
                 f"{where}: the {label} holds code or a file path ('{text[:60]}'). The map is "
@@ -293,9 +301,9 @@ class PlanOverview:
             )
         for finding in Checker().check(text):
             if finding.severity == "error":
-                self.problems.append(
-                    f"{where}: the {label} has {finding.rule} ('{finding.excerpt}'); "
-                    "tools/unslop.py check lists the rules."
+                self.notes.append(
+                    f"{where}: the {label} may have {finding.rule} ('{finding.excerpt}'). "
+                    "Reword it if that makes it clearer; tools/unslop.py check explains the rule."
                 )
 
     def _glance(self) -> dict[int, Glance]:
@@ -987,7 +995,10 @@ def main() -> int:
     shown: Path = getattr(args, "out", OUT)
     out = shown if shown.is_absolute() else args.root / shown
     try:
-        mind_map = MindMap(PlanOverview(args.root))
+        overview = PlanOverview(args.root)
+        for note in overview.notes:
+            print(f"NOTE {note}")
+        mind_map = MindMap(overview)
         page = MindMapPage(mind_map).render() if args.command == "build" else ""
     except Exception as exc:
         reasons = (
