@@ -39,7 +39,13 @@ from typing import Any
 
 PROJECT = Path(__file__).resolve().parent.parent
 STARTERS = ("onboard", "plan-project", "work", "notebook")
-AGENTS = ("independent-reviewer", "literature-scout", "plain-reader", "plan-critic", "roadmap-critic")
+AGENTS = (
+    "independent-reviewer",
+    "literature-scout",
+    "plain-reader",
+    "plan-critic",
+    "roadmap-critic",
+)
 MARK = "<!-- Written by tools/outer_folder.py of a research project. Do not edit it here. -->"
 SAFE_NAME = re.compile(r"[\w.-][\w. -]*(/[\w.-][\w. -]*)*")
 OWNER = re.compile(r'd="\$CLAUDE_PROJECT_DIR/([^"]+)"; ')
