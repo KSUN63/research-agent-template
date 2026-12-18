@@ -1,0 +1,74 @@
+== Moment 1: /onboard step 3, while the user talks; nothing in the folder is read ==
+$ python3 tools/plan_map.py check
+The plan map can show all 5 rows in 2 parts.
+exit 0
+
+$ python3 tools/plan_map.py build
+Wrote docs/notebook/plan.html with 5 rows in 2 parts; every row is on the map.
+exit 0
+
+$ python3 tools/notebook.py build
+Wrote docs/notebook/index.html with 6 nodes; 0 rows or records it cannot show, listed at the top of the page; 0 cited paths not found.
+exit 0
+
+$ python3 tools/step_record.py check
+0 step records; 0 compared with an earlier version
+exit 0
+
+$ python3 tools/report.py check
+0 record(s) with a result; the report would be written
+exit 0
+
+$ python3 tools/unslop.py check docs/plan/PLAN.md
+0 error(s), 0 warning(s), 0 lost fact(s)
+exit 0
+
+$ head -3 docs/plan/PLAN.md | tail -1
+Status: outline
+Plain lines on the map that say what exists or what to revisit:
+To revisit: try a graph model
+
+== Moment 2: /onboard step 9, after /adopt filled in the path ==
+$ python3 tools/plan_map.py check
+The plan map can show all 6 rows in 3 parts.
+exit 0
+
+$ python3 tools/plan_map.py build
+Wrote docs/notebook/plan.html with 6 rows in 3 parts; every row is on the map.
+exit 0
+
+$ python3 tools/notebook.py build
+Wrote docs/notebook/index.html with 7 nodes; 0 rows or records it cannot show, listed at the top of the page; 0 cited paths not found.
+exit 0
+
+$ python3 tools/step_record.py check
+0 step records; 0 compared with an earlier version
+exit 0
+
+$ python3 tools/report.py check
+0 record(s) with a result; the report would be written
+exit 0
+
+$ python3 tools/unslop.py check docs/plan/PLAN.md
+0 error(s), 0 warning(s), 0 lost fact(s)
+exit 0
+
+$ head -3 docs/plan/PLAN.md | tail -1
+Status: outline
+Plain lines on the map that say what exists or what to revisit:
+An earlier result used a random split and is not reused
+Nothing for this exists yet
+To revisit: try a graph model
+reusing the descriptors that already exist
+
+$ python3 tools/environment.py check
+  note not-verified: scheduler.submit_command
+  note not-verified: submission_script.environment_setup
+  note not-verified: submission_script.reference
+.local/environment.json: 0 failures
+exit 0
+
+$ python3 tools/step_record.py approve plan --by T. User
+FAIL docs/plan/PLAN.md was not approved: it is an outline, and its steps are not worked out yet (/plan-project).
+exit 1
+
