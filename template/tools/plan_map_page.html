@@ -150,7 +150,11 @@ function open(id){if(!data[id])return;
   if(location.hash!=="#"+id)location.hash=id;else show(id);
   const r=panel.getBoundingClientRect();
   if(r.top>innerHeight||r.bottom<0)panel.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});}
-function activate(g){if(g.classList.contains("part"))setFold(g.dataset.id,!folded.has(g.dataset.id));open(g.dataset.id);g.focus();}
+function activate(g){
+  const unfolding=g.classList.contains("part")&&folded.has(g.dataset.id);
+  if(g.classList.contains("part"))setFold(g.dataset.id,!folded.has(g.dataset.id));
+  open(g.dataset.id);g.focus({preventScroll:true});
+  if(unfolding)rowsOf(g)[0]?.scrollIntoView?.({block:"nearest",inline:"nearest"});}
 function step(g, by){const all=[...svg.querySelectorAll(".node")].filter(shown);const i=all.indexOf(g)+by;if(all[i])all[i].focus();}
 svg.querySelectorAll(".node").forEach(g=>{
   g.addEventListener("click",()=>activate(g));
