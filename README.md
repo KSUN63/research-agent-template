@@ -14,7 +14,7 @@ Open a new Claude Code session in the folder where you keep your projects, and p
 line. The agent asks what the project is about, creates it and tells you what to do next.
 
 ```text
-Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/dev/SETUP.md and follow it step by step.
+Set up a new research project from the template: read https://raw.githubusercontent.com/KSUN63/research-agent-template/main/SETUP.md and follow it step by step.
 ```
 
 ## Adapting to an existing project
@@ -24,10 +24,8 @@ agent first asks which folder to use and how you want your own files kept, adds 
 template, and then tells you to start the conversation that draws your map.
 
 ```text
-Add the research template to my existing project: read https://raw.githubusercontent.com/KSUN63/research-agent-template/dev/SETUP-EXISTING.md and follow it step by step.
+Add the research template to my existing project: read https://raw.githubusercontent.com/KSUN63/research-agent-template/main/SETUP-EXISTING.md and follow it step by step.
 ```
-
-This route is newer than the first and has not yet run end to end in a live session.
 
 ## What you get
 
@@ -46,11 +44,10 @@ This route is newer than the first and has not yet run end to end in a live sess
 
 ## Set it up by hand
 
-The two lines above take the newest version, from the `dev` branch. For the latest release,
-replace `dev` with `main` in the address, or leave out `--vcs-ref dev` below. A new project:
+A new project:
 
 ```bash
-uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template my-project
+uvx copier copy gh:KSUN63/research-agent-template my-project
 cd my-project && git init && uv sync --all-extras && uv run pre-commit install
 git add . && git commit -m "chore: generate from template"
 ```
@@ -61,7 +58,7 @@ keep yours. Then start a new session in the folder and type `/onboard`.
 
 ```bash
 git switch -c chore/adopt-research-agent-template
-uvx copier copy --vcs-ref dev gh:KSUN63/research-agent-template .
+uvx copier copy gh:KSUN63/research-agent-template .
 ```
 
 ## More
