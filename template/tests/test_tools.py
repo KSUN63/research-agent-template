@@ -2870,10 +2870,17 @@ def test_step_record_accept_notes_a_record_that_does_not_say(repo: Path) -> None
 
 @pytest.mark.adversarial
 def test_the_archive_check_is_not_verified_when_there_is_no_archive(repo: Path) -> None:
-    """An absent archive is not a clean one, so the check says that it checked nothing."""
+    """An absent archive is not a clean one, so the check says that it checked nothing.
+
+    A new project has no archive and its own checks pass; a cleanup that archives files asks
+    for one with ``--require``, and then the check cannot pass without it.
+    """
     done = tool("archive.py", repo, "check")
-    assert done.returncode == 2, done.stdout + done.stderr
+    assert done.returncode == 0, done.stdout + done.stderr
     assert "not-verified" in done.stdout and "docs/archive/" in done.stdout
+    required = tool("archive.py", repo, "check", "--require")
+    assert required.returncode == 2, required.stdout + required.stderr
+    assert "not-verified" in required.stdout
 
 
 SUBSET_TESTS = "import pytest\n\n\ndef test_a():\n    pass\n\n\ndef test_b():\n    pass\n"
@@ -2930,6 +2937,7 @@ def test_no_done_condition_of_adopt_is_a_chain_that_stops_at_the_first_failure()
         assert not re.search(r"^\s*&&", block, flags=re.M), block
     rule = (ROOT / ".claude" / "rules" / "change-scope.md").read_text()
     assert "`&&`" in rule
+    assert '"python3 tools/archive.py check --require"' in skill, "row 0 needs an archive"
 
 
 @pytest.mark.adversarial

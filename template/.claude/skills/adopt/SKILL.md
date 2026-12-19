@@ -141,7 +141,7 @@ ask for work the goal does not need go into the task queue.
 
    ```bash
    for check in \
-     "python3 tools/archive.py check" \
+     "python3 tools/archive.py check --require" \
      "uv run python tools/baseline.py check" \
      "python3 tools/check_large_files.py --all" \
      "uv run pytest -m 'not compute and not local_data' -q" \
@@ -158,9 +158,10 @@ ask for work the goal does not need go into the task queue.
    own, because a chain of `&&` stops at the first failure and hides the state of the rest.
    The user decides what row 0 covers: which files move, and which findings are fixed first
    instead of being recorded. A part with nothing to do states that with its evidence, for
-   example a passing CI run, and the row keeps its done-condition. When nothing is archived,
-   `tools/archive.py check` reports `not-verified`, because there is no archive to check, so
-   the row says that nothing was archived and leaves that command out. When the pytest line
+   example a passing CI run, and the row keeps its done-condition. With `--require`, the
+   archive check cannot pass while `docs/archive/` does not exist. When nothing is archived,
+   it reports `not-verified`, because there is no archive to check, so the row says that
+   nothing was archived and leaves that command out. When the pytest line
    says that the subset is the whole suite, the row states that no test needs an
    accelerator, weights, a private dependency or a shared filesystem, or marks those that do.
 4. **The parts, from the user's plan.** Start from **Lines of work**, not from the roadmap as
