@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -2862,3 +2863,190 @@ def test_step_record_accept_notes_a_record_that_does_not_say(repo: Path) -> None
     accepted = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")
     assert accepted.returncode == 0
     assert "does not say whether its step still leads to the end goal" in accepted.stdout
+
+
+# -- checks that cannot fail and first-push failures, found by adopting a real folder ---------
+
+
+@pytest.mark.adversarial
+def test_the_archive_check_is_not_verified_when_there_is_no_archive(repo: Path) -> None:
+    """An absent archive is not a clean one, so the check says that it checked nothing.
+
+    A new project has no archive and its own checks pass; a cleanup that archives files asks
+    for one with ``--require``, and then the check cannot pass without it.
+    """
+    done = tool("archive.py", repo, "check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "not-verified" in done.stdout and "docs/archive/" in done.stdout
+    required = tool("archive.py", repo, "check", "--require")
+    assert required.returncode == 2, required.stdout + required.stderr
+    assert "not-verified" in required.stdout
+
+
+SUBSET_TESTS = "import pytest\n\n\ndef test_a():\n    pass\n\n\ndef test_b():\n    pass\n"
+
+
+def subset_run(tmp_path: Path, tests: str) -> str:
+    """Run pytest on *tests* with the subset count of this project and the CI expression."""
+    (tmp_path / "conftest.py").write_text(
+        f"import sys\nsys.path.insert(0, {str(ROOT / 'tests')!r})\n"
+        "from subset_count import SubsetCount\n\n\n"
+        "def pytest_configure(config):\n"
+        "    config.addinivalue_line('markers', 'compute: x')\n"
+        "    config.addinivalue_line('markers', 'local_data: x')\n"
+        "    config.pluginmanager.register(SubsetCount(config), 'subset-count')\n"
+    )
+    (tmp_path / "test_x.py").write_text(tests)
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "-m",
+            "not compute and not local_data",
+            str(tmp_path),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout
+
+
+@pytest.mark.adversarial
+def test_the_ci_safe_subset_shows_both_counts(tmp_path: Path) -> None:
+    """A subset that equals the whole suite says so, rather than passing unseen (4.6)."""
+    out = subset_run(tmp_path, SUBSET_TESTS)
+    assert "selected 2 of 2 collected tests" in out, out
+    assert "the subset is the whole suite" in out
+    marked = SUBSET_TESTS + "\n\n@pytest.mark.compute\ndef test_c():\n    pass\n"
+    out = subset_run(tmp_path, marked)
+    assert "selected 2 of 3 collected tests" in out, out
+    assert "the subset is the whole suite" not in out
+
+
+def test_no_done_condition_of_adopt_is_a_chain_that_stops_at_the_first_failure() -> None:
+    """Each command of a done-condition is run and reported on its own."""
+    skill = (ROOT / ".claude" / "skills" / "adopt" / "SKILL.md").read_text()
+    blocks = re.findall(r"```bash\n(.*?)```", skill, flags=re.S)
+    assert blocks
+    for block in blocks:
+        assert not re.search(r"^\s*&&", block, flags=re.M), block
+    rule = (ROOT / ".claude" / "rules" / "change-scope.md").read_text()
+    assert "`&&`" in rule
+    assert '"python3 tools/archive.py check --require"' in skill, "row 0 needs an archive"
+
+
+@pytest.mark.adversarial
+def test_the_feedback_summary_drops_no_short_term_note(feedback_repo: Path) -> None:
+    """Every short-term note is listed, the oldest included, so none is asked again (6.9)."""
+    for number in range(1, 13):
+        added = feedback(
+            feedback_repo,
+            "add",
+            f"Preference {number}",
+            "--topic",
+            f"topic {number}",
+            "--quote",
+            "q",
+        )
+        assert added.returncode == 0, added.stderr
+    summary = feedback(feedback_repo, "summary").stdout
+    assert "12 short-term notes" in summary
+    for number in range(1, 13):
+        assert f"F{number} [topic {number}]" in summary, number
+
+
+def attempt_parents(repo: Path, steps: dict[str, str]) -> tuple[dict[str, list[str]], str]:
+    """Return the node that each attempt hangs under, and the map's problems."""
+    (repo / "CLAUDE.md").write_text("## The end goal\n\n> The scorer ranks A above B.\n")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    lines = [
+        json.dumps({"id": key, "step": label, "goal": "g", "outcome": "failed"})
+        for key, label in steps.items()
+    ]
+    (repo / "memory" / "attempts.jsonl").write_text("\n".join(lines) + "\n")
+    built = notebook.ResearchMap(repo)
+    parents = {n.id.removeprefix("attempt-"): n.after for n in built.nodes() if n.kind == "attempt"}
+    return parents, "\n".join(built.problems)
+
+
+@pytest.mark.adversarial
+def test_an_attempt_is_placed_by_its_row_and_never_by_a_digit_inside_its_label(
+    repo: Path,
+) -> None:
+    """A step label is read as a row or a step branch; any other label goes under the goal."""
+    parents, problems = attempt_parents(
+        repo,
+        {
+            "a1": "2",
+            "a2": "row 2",
+            "a3": "step/2-scorer",
+            "a4": "stage-1 replay",
+            "a5": "spike",
+            "a6": "7",
+        },
+    )
+    assert parents["a1"] == parents["a2"] == parents["a3"] == ["step-2"]
+    assert parents["a4"] == parents["a5"] == parents["a6"] == ["goal"]
+    assert "a4" in problems and "stage-1 replay" in problems
+    assert "a6" in problems and "a5" not in problems
+
+
+@pytest.mark.adversarial
+def test_the_plan_map_draws_a_plan_with_a_notes_table_inside_steps(repo: Path) -> None:
+    """A table with its own header under Steps is no row, for the page as for the report."""
+    plan = steps_plan(STEPS_HEAD + LOAD_ROW + NOTES + SCORE_ROW)
+    plan_map_repo(repo, plan)
+    for name in ("plan_map.py", "report.py"):
+        checked = tool(name, repo, "check")
+        assert "cells and its header" not in checked.stdout + checked.stderr, name
+
+
+@pytest.mark.adversarial
+def test_memory_validate_has_nothing_to_compare_at_a_base_without_the_record(
+    tmp_path: Path,
+) -> None:
+    """A first push adds the record, so its base has none; that is said, and is no failure."""
+    git(tmp_path, "init", "-q")
+    (tmp_path / "README.md").write_text("x\n")
+    git(tmp_path, "add", "README.md")
+    git(tmp_path, "commit", "-qm", "base")
+    git(tmp_path, "tag", "base")
+    (tmp_path / "memory").mkdir()
+    (tmp_path / "memory" / "attempts.jsonl").write_text("")
+    done = tool("memory.py", tmp_path, "validate", "--require-base", "--base", "base")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "nothing to compare" in done.stdout
+    done = tool("memory.py", tmp_path, "validate", "--require-base", "--base", "origin/absent")
+    assert done.returncode == 1 and "could not run" in done.stderr
+
+
+def ci_step(name: str) -> str:
+    """Return the shell script of the CI step called *name*."""
+    workflow = ROOT / ".github" / "workflows" / "ci.yml"
+    text = (workflow if workflow.is_file() else workflow.with_suffix(".yml.jinja")).read_text()
+    found = re.search(
+        rf"- name: {re.escape(name)}\n(?:\s+if: .*\n)?\s+run: (\|\n((?:\s{{10}}.*\n)+)|.*\n)", text
+    )
+    assert found, name
+    return textwrap.dedent(found.group(2)) if found.group(2) else found.group(1)
+
+
+@pytest.mark.adversarial
+def test_ci_says_in_plain_words_that_the_lock_file_is_not_committed(tmp_path: Path) -> None:
+    """An untracked uv.lock fails with the reason, before uv is asked to check it."""
+    git(tmp_path, "init", "-q")
+    (tmp_path / "uv.lock").write_text("version = 1\n")
+    done = subprocess.run(
+        ["bash", "-e", "-c", ci_step("Lock file is committed and current")],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "uv.lock is not committed" in done.stdout + done.stderr

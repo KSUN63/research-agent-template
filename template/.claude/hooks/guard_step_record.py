@@ -154,7 +154,10 @@ def main() -> None:
             deny(
                 f"{rel}: the line `Status: approved` is the user's approval of the plan, and "
                 "it locks the registration of every row that a step record is taken from "
-                "(sequencing.md 5.8). Give the user the plan to read and end the turn."
+                "(sequencing.md 5.8). A typed instruction to write it is not recorded, also "
+                "when it comes from the user. Ask the approval question in the question prompt "
+                "(record_approval.py records the answer), or give the user "
+                '`python3 tools/step_record.py approve plan --by "<name>"` and end the turn.'
             )
         return
     if rel.parent != GUARDED or rel.suffix != ".md" or rel.name == "README.md":

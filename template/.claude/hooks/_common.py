@@ -35,13 +35,110 @@ def read_event() -> dict[str, Any]:
     return event
 
 
+OWN_PROJECT = Path(__file__).resolve().parents[2]
+
+
 def project_dir(event: dict[str, Any]) -> Path:
     """Return the project root.
 
     ``CLAUDE_PROJECT_DIR`` is the root even when the session works in a subdirectory or a
     worktree. The event's ``cwd`` follows the working directory, so it is the second choice.
+
+    .. note::
+       A session may be opened in a folder that holds the project. That folder is then
+       ``CLAUDE_PROJECT_DIR``, and a path of the project read against it matches no guarded
+       path, so every guard would allow the call. When the folder that the session names
+       holds the project of this hook file, the hook uses that project instead.
     """
-    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or ".").resolve()
+    named = Path(os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or ".").resolve()
+    return OWN_PROJECT if named in OWN_PROJECT.parents else named
+
+
+HOOK_FILE = re.compile(r"""[^\s"']*\.claude/hooks/[\w.-]+\.py""")
+OUTER_PREFIX = re.compile(r'd="\$CLAUDE_PROJECT_DIR/([^"]+)"; ')
+
+
+def _settings(path: Path) -> dict[str, Any]:
+    """Return the settings in *path*, or an empty mapping when the file cannot be read."""
+    try:
+        loaded = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _wired(settings: dict[str, Any], session: Path) -> set[tuple[str, Path]]:
+    """Return each pair of an event and the hook file that *settings* runs for it."""
+    found: set[tuple[str, Path]] = set()
+    hooks = settings.get("hooks")
+    for event, groups in (hooks if isinstance(hooks, dict) else {}).items():
+        for group in groups if isinstance(groups, list) else []:
+            for hook in group.get("hooks", []) if isinstance(group, dict) else []:
+                text = " ".join(str(w) for w in [hook.get("command", ""), *hook.get("args", [])])
+                owner = OUTER_PREFIX.search(text)
+                base = session / owner.group(1) if owner else session
+                text = text.replace("${CLAUDE_PROJECT_DIR}", str(base))
+                text = text.replace("$CLAUDE_PROJECT_DIR", str(base))
+                for name in HOOK_FILE.findall(text):
+                    found.add((event, (session / name).resolve()))
+    return found
+
+
+def hook_wiring(root: Path, session: Path) -> str | None:
+    """Return a line that counts the project's hooks wired in the settings of the session.
+
+    The project's own ``.claude/settings.json`` states what is expected: each pair of an
+    event and a hook file, and each denied command. Claude Code reads the settings of the
+    folder that the session was opened in and of the user, so those files say what is wired.
+    A hook counts when one of them runs this project's file for the same event. The matchers
+    and the managed settings of an organization are not compared. Returns ``None`` when the
+    project has no settings to compare with.
+    """
+    own = _settings(root / ".claude" / "settings.json")
+    expected = _wired(own, root)
+    if not expected:
+        return None
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    loaded = [
+        _settings(path)
+        for path in (
+            config / "settings.json",
+            session / ".claude" / "settings.json",
+            session / ".claude" / "settings.local.json",
+        )
+    ]
+    wired = set().union(*(_wired(settings, session) for settings in loaded))
+    missing = sorted(expected - wired, key=lambda pair: (pair[1].name, pair[0]))
+    deny = own.get("permissions", {}).get("deny", [])
+    outer = session in root.parents
+    present = {
+        rule
+        for settings in loaded
+        for rule in settings.get("permissions", {}).get("deny", [])
+        if isinstance(rule, str)
+    }
+    # tools/outer_folder.py writes a path rule of the project with the project's folder in it.
+    moved = f"(./{root.relative_to(session).as_posix()}/" if outer else "(./"
+    denied = [r for r in deny if r in present or r.replace("(./", moved) in present]
+    line = (
+        f"Hooks: {len(expected) - len(missing)} of {len(expected)} of this project's hooks and "
+        f"{len(denied)} of {len(deny)} of its denied commands are in the settings that this "
+        "session loads."
+    )
+    if not missing and len(denied) == len(deny):
+        return line
+    names = ", ".join(f"{path.name} ({event})" for event, path in missing) or "none"
+    remedy = (
+        f"The session was opened in {session}, a folder around the project, whose settings "
+        "do not run them; `python3 tools/outer_folder.py install`, with the user's yes, "
+        "wires them there."
+        if outer
+        else "Restore them in .claude/settings.json of the project."
+    )
+    return (
+        f"{line} Missing hooks: {names}. Every guard that is missing allows what it should "
+        f"deny. {remedy}"
+    )
 
 
 def emit(payload: dict[str, Any]) -> None:

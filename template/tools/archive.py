@@ -19,9 +19,13 @@ Usage
 -----
 ``python3 tools/archive.py move <path> [<path> ...] --why "<what superseded it>"``
     Move tracked files with ``git mv`` and add a row of the index for each.
-``python3 tools/archive.py check``
+``python3 tools/archive.py check [--require]``
     Check that each archived file is in the index and at its archived path, that its old path
-    is free, and that no file outside the planning records cites the old path.
+    is free, and that no file outside the planning records cites the old path. The exit code
+    is 1 on a problem. When ``docs/archive/`` does not exist, the check prints
+    ``not-verified``, because an absent archive is not a clean one. It then exits 0, since a
+    project without an archive is in order, or 2 with ``--require``, which a cleanup that
+    archives files uses so that it cannot pass with no archive.
 
 .. note::
    A citation is found by the file's path from the repository root, as a whole path. A
@@ -191,7 +195,10 @@ def main() -> int:
     move = sub.add_parser("move", help="archive tracked files")
     move.add_argument("paths", nargs="+")
     move.add_argument("--why", required=True, help="what superseded the files")
-    sub.add_parser("check", help="check the archive against its index")
+    check = sub.add_parser("check", help="check the archive against its index")
+    check.add_argument(
+        "--require", action="store_true", help="exit 2 when docs/archive/ does not exist"
+    )
     args = ap.parse_args()
     archive = Archive(args.root.resolve())
     try:
@@ -199,6 +206,9 @@ def main() -> int:
             for row in archive.move(args.paths, args.why):
                 print(f"archived {row.was_at} -> {row.archived}")
             return 0
+        if not (archive.root / ARCHIVE).exists():
+            print(f"not-verified: {ARCHIVE}/ does not exist, so no archive was checked.")
+            return 2 if args.require else 0
         problems = archive.check()
     except ArchiveError as error:
         print(f"FAIL {error}", file=sys.stderr)

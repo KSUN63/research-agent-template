@@ -1,0 +1,23 @@
+E       AssertionError: 0 archived files, 0 problems
+E         
+E       assert 0 == 2
+E        +  where 0 = CompletedProcess(args=['<home>/.cache/uv/archive-v0/FUxlmBnywOFp38dL/bin/python', '<home>/Documents/rese...test-2192/test_the_archive_check_is_not_0', 'check'], returncode=0, stdout='0 archived files, 0 problems\n', stderr='').returncode
+E       AssertionError: 
+E       assert 'selected 2 of 2 collected tests' in ''
+E           AssertionError:    python3 tools/archive.py check \
+E                  && uv run python tools/baseline.py check \
+E                  && python3 tools/check_large_files.py --all \
+E                  && uv run pytest -m "not compute and not local_data" -q \
+E                  && uv run pre-commit run --all-files \
+E                  && grep -q pre-commit "$(git rev-parse --git-path hooks/pre-commit)"
+E                # after the merge: the latest CI run on <default branch> passed, for example
+E                gh run list --branch <default branch> --limit 1 --json conclusion --jq '.[0].conclusion'
+E                
+E           assert not <re.Match object; span=(36, 43), match='     &&'>
+E            +  where <re.Match object; span=(36, 43), match='     &&'> = <function search at 0x108e8b1c0>('^\\s*&&', "   python3 tools/archive.py check \\\n     && uv run python tools/baseline.py check \\\n     && python3 tools/check_l... passed, for example\n   gh run list --branch <default branch
+E            +    where <function search at 0x108e8b1c0> = re.search
+E            +    and   re.MULTILINE = re.M
+FAILED tests/test_tools.py::test_the_archive_check_is_not_verified_when_there_is_no_archive
+FAILED tests/test_tools.py::test_the_ci_safe_subset_shows_both_counts - Asser...
+FAILED tests/test_tools.py::test_no_done_condition_of_adopt_is_a_chain_that_stops_at_the_first_failure
+3 failed, 246 deselected in 0.96s

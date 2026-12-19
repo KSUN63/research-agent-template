@@ -8,6 +8,7 @@ ROOT = TESTS.parent
 sys.path.insert(0, str(TESTS))  # makes `battery` importable from every test module
 
 from known_failures import KnownFailures  # noqa: E402
+from subset_count import SubsetCount  # noqa: E402
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -16,8 +17,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Hold the tests that ``.baseline.json`` lists as strict expected failures."""
+    """Hold the known failing tests, and show how many tests a marker expression selected.
+
+    ``.baseline.json`` lists the known failing tests, which run as strict expected failures.
+    """
     config.pluginmanager.register(KnownFailures(config), "known-failures")
+    config.pluginmanager.register(SubsetCount(config), "subset-count")
 
 
 @pytest.fixture

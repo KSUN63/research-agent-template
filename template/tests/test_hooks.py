@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -905,3 +906,153 @@ def test_an_agent_cannot_run_the_approval_hook(planned: Path) -> None:
     marker = {"file_path": ".claude/.approval_question", "content": "{}"}
     out = json.loads(record_guard(planned, {"tool_name": "Write", "tool_input": marker}))
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+# -- a session opened in the folder around the project -------------------------------------
+
+
+def nested_project(outer: Path) -> Path:
+    """Make a project inside *outer* with the hooks, the settings and the tools of this one."""
+    project = outer / "proj"
+    for folder in (".claude", "tools"):
+        shutil.copytree(
+            HOOKS.parent.parent / folder, project / folder, ignore=shutil.ignore_patterns("*cache*")
+        )
+    (project / "docs" / "plan" / "frozen").mkdir(parents=True)
+    (project / "docs" / "plan" / "frozen" / "x.yaml").write_text("a: 1\n")
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    return project
+
+
+def run_in(session: Path, hook: Path, event: Mapping[str, object]) -> str:
+    """Run *hook* as a session opened in *session* runs it, with no settings of the user."""
+    env = {k: v for k, v in os.environ.items() if k not in ("UNFREEZE", "CLAUDE_CONFIG_DIR")}
+    env.update(CLAUDE_PROJECT_DIR=str(session), HOME=str(session.parent / "home"))
+    done = subprocess.run(
+        [sys.executable, str(hook)],
+        input=json.dumps({**event, "cwd": str(session)}),
+        cwd=session,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout + done.stderr + f"\nexit {done.returncode}"
+
+
+def expected_hooks(project: Path) -> int:
+    """Count the pairs of an event and a hook file that the project's settings wire."""
+    settings = json.loads((project / ".claude" / "settings.json").read_text())
+    return len(
+        {
+            (event, Path(hook["args"][0]).name)
+            for event, groups in settings["hooks"].items()
+            for group in groups
+            for hook in group["hooks"]
+        }
+    )
+
+
+@pytest.mark.adversarial
+def test_a_guard_run_from_the_folder_around_its_project_still_guards_it(tmp_path: Path) -> None:
+    """A guard finds its project from its own place when the session is one folder up."""
+    outer = tmp_path / "outer"
+    project = nested_project(outer)
+    frozen = str(project / "docs" / "plan" / "frozen" / "x.yaml")
+    event = {"tool_name": "Write", "tool_input": {"file_path": frozen, "content": "a: 2\n"}}
+    out = run_in(outer, project / ".claude" / "hooks" / "guard_frozen.py", event)
+    assert "exit 2" in out or '"permissionDecision": "deny"' in out, out
+    beside = outer / "other" / "docs" / "plan" / "frozen" / "x.yaml"
+    event = {"tool_name": "Write", "tool_input": {"file_path": str(beside), "content": "b\n"}}
+    out = run_in(outer, project / ".claude" / "hooks" / "guard_frozen.py", event)
+    assert out.strip() == "exit 0", out
+
+
+@pytest.mark.adversarial
+def test_session_start_counts_the_hooks_of_the_project_that_the_session_loads(
+    tmp_path: Path,
+) -> None:
+    """The first lines of a session say how many of the project's hooks are wired (4.6)."""
+    outer = tmp_path / "outer"
+    project = nested_project(outer)
+    hook = project / ".claude" / "hooks" / "session_start.py"
+    wanted = expected_hooks(project)
+    start = {"hook_event_name": "SessionStart"}
+
+    out = run_in(project, hook, start)
+    assert f"Hooks: {wanted} of {wanted} of this project's hooks" in out, out
+    assert "8 of 8 of its denied commands" in out
+
+    out = run_in(outer, hook, start)
+    assert f"Hooks: 0 of {wanted} of this project's hooks" in out, out
+    assert "0 of 8 of its denied commands" in out and "guard_frozen.py" in out
+    assert "tools/outer_folder.py install" in out
+
+    installed = subprocess.run(
+        [sys.executable, str(project / "tools" / "outer_folder.py"), "install"],
+        cwd=outer,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert installed.returncode == 0, installed.stdout + installed.stderr
+    out = run_in(outer, hook, start)
+    assert f"Hooks: {wanted} of {wanted} of this project's hooks" in out, out
+    assert "8 of 8 of its denied commands" in out
+
+    settings = outer / ".claude" / "settings.json"
+    loaded = json.loads(settings.read_text())
+    del loaded["hooks"]["Stop"]
+    settings.write_text(json.dumps(loaded))
+    out = run_in(outer, hook, start)
+    assert f"Hooks: {wanted - 3} of {wanted} of this project's hooks" in out, out
+    assert "stop_gate.py (Stop)" in out and "guard_frozen.py" not in out.split("Missing")[-1]
+
+
+def test_claude_md_names_the_line_that_session_start_prints() -> None:
+    """The instructions tell the agent which line shows that the hooks run."""
+    root = HOOKS.parent.parent
+    claude = root / "CLAUDE.md"
+    text = (claude if claude.is_file() else root / "CLAUDE.md.jinja").read_text()
+    assert "`Hooks: N of N of this project's hooks`" in text
+    source = (HOOKS / "_common.py").read_text()
+    assert "of this project's hooks" in source
+
+
+@pytest.mark.adversarial
+def test_each_guard_does_with_unreadable_input_what_its_documentation_says(project: Path) -> None:
+    """The frozen and step-record guards block; the phase gate, which protects no result, allows."""
+    for name in ("guard_frozen.py", "guard_step_record.py"):
+        done = run_hook(name, project, "not json")
+        assert done.returncode == 2 and "could not read its input" in done.stderr, name
+    assert run_hook("guard_phase.py", project, "not json").returncode == 0
+    for name, words in (
+        ("guard_frozen.py", "Blocks on input that it cannot read"),
+        ("guard_step_record.py", "Blocks on input that it cannot read"),
+        ("guard_phase.py", "Allows input that it cannot read"),
+    ):
+        row = [ln for ln in CLAUDE_TABLE.splitlines() if f"`{name}`" in ln]
+        assert row and words in row[0], name
+
+
+CLAUDE_TABLE = (
+    (HOOKS.parent.parent / "CLAUDE.md")
+    if (HOOKS.parent.parent / "CLAUDE.md").is_file()
+    else (HOOKS.parent.parent / "CLAUDE.md.jinja")
+).read_text()
+
+
+def test_an_owner_who_types_the_approval_is_sent_to_the_question_prompt(working: Path) -> None:
+    """The refusal and rule 5.0 name the route for a typed instruction to approve the plan."""
+    write_plan(working, status="draft")
+    event: dict[str, object] = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": PLAN, "content": "# Global plan\n\nStatus: approved\n"},
+        "cwd": str(working),
+    }
+    out = json.loads(record_guard(working, event))
+    reason = out["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "typed instruction" in reason and "question prompt" in reason, reason
+    assert "approve plan --by" in reason
+    rule = (HOOKS.parent / "rules" / "sequencing.md").read_text()
+    assert "typed instruction" in rule
