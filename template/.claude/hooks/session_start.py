@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """SessionStart: state where the project stands. Non-blocking.
 
-Reports the end goal, unpinned frozen values, the step records, uncommitted source, the
-review records, and the most recent attempts that did not work, so that a session starts
-from what earlier sessions learned.
+Reports how many of the project's hooks the session's settings wire, the end goal, unpinned
+frozen values, the step records, uncommitted source, the review records, and the most recent
+attempts that did not work, so that a session starts from what earlier sessions learned.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from _common import (
     changed_under,
     context,
     feedback_text,
+    hook_wiring,
     phase,
     placeholders_in,
     project_dir,
@@ -53,6 +55,10 @@ def main() -> None:
     root = project_dir(event)
     code = CodeFolders(root)
     lines: list[str] = []
+    session = Path(os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or ".").resolve()
+    wiring = hook_wiring(root, session)
+    if wiring:
+        lines.append(wiring)
     opened = event.get("cwd")
     if isinstance(opened, str) and Path(opened).resolve() in root.parents:
         lines.append(

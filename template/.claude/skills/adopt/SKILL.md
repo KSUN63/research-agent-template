@@ -126,7 +126,9 @@ ask for work the goal does not need go into the task queue.
       `update` refuses a rise. Every other step of the workflow passes as configured or is
       set up in this row. A step that cannot pass without a change to the project's code is
       put to the user as a decision; it is never removed from the workflow without one.
-   3. **pre-commit is installed** in this checkout (`uv run pre-commit install`).
+   3. **pre-commit is installed** in this checkout (`uv run pre-commit install`), and
+      `uv.lock` is committed, because CI checks that it is current (`memory-and-data.md`
+      6.7).
 
    Each recorded finding is a candidate fix. The fixes that the user chooses in topic 2
    come after step 1; the rest stay in the baseline, which falls as later steps fix them.
@@ -138,19 +140,29 @@ ask for work the goal does not need go into the task queue.
    done-condition, with `<default branch>` filled in:
 
    ```bash
-   python3 tools/archive.py check \
-     && uv run python tools/baseline.py check \
-     && python3 tools/check_large_files.py --all \
-     && uv run pytest -m "not compute and not local_data" -q \
-     && uv run pre-commit run --all-files \
-     && grep -q pre-commit "$(git rev-parse --git-path hooks/pre-commit)"
+   for check in \
+     "python3 tools/archive.py check" \
+     "uv run python tools/baseline.py check" \
+     "python3 tools/check_large_files.py --all" \
+     "uv run pytest -m 'not compute and not local_data' -q" \
+     "uv run pre-commit run --all-files" \
+     "git ls-files --error-unmatch uv.lock" \
+     "grep -q pre-commit $(git rev-parse --git-path hooks/pre-commit)"; do
+     sh -c "$check" > /dev/null 2>&1; echo "exit $? : $check"
+   done
    # after the merge: the latest CI run on <default branch> passed, for example
    gh run list --branch <default branch> --limit 1 --json conclusion --jq '.[0].conclusion'
    ```
 
+   The row is done when every line reads `exit 0`. Each command runs and is reported on its
+   own, because a chain of `&&` stops at the first failure and hides the state of the rest.
    The user decides what row 0 covers: which files move, and which findings are fixed first
    instead of being recorded. A part with nothing to do states that with its evidence, for
-   example a passing CI run, and the row keeps its done-condition.
+   example a passing CI run, and the row keeps its done-condition. When nothing is archived,
+   `tools/archive.py check` reports `not-verified`, because there is no archive to check, so
+   the row says that nothing was archived and leaves that command out. When the pytest line
+   says that the subset is the whole suite, the row states that no test needs an
+   accelerator, weights, a private dependency or a shared filesystem, or marks those that do.
 4. **The parts, from the user's plan.** Start from **Lines of work**, not from the roadmap as
    found. Show each step of the user's plan with what the folder already has for it, and the
    critic's main comments. Then propose three to six parts that follow the user's plan, each

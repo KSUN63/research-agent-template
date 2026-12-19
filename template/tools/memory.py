@@ -148,7 +148,11 @@ def git(root: Path, *args: str) -> str | None:
 def cmd_validate(root: Path, base: str, require_base: bool) -> int:
     entries, lines, problems = read_log(root / LOG_REL)
     before = git(root, "show", f"{base}:{LOG_REL.as_posix()}")
-    if before is None:
+    base_exists = git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}") is not None
+    if before is None and base_exists:
+        # The base is readable and has no record yet, as on the push that adds it.
+        append_only = f"nothing to compare: '{base}' has no {LOG_REL.as_posix()}"
+    elif before is None:
         append_only = f"{NOT_VERIFIED} (no readable copy at '{base}')"
         if require_base:
             problems.append(f"append-only check could not run against '{base}'")

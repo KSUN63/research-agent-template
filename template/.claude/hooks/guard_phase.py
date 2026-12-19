@@ -58,6 +58,8 @@ def main() -> None:
     try:
         event = read_event()
     except BadEvent:
+        # Fails open, unlike guard_frozen.py and guard_step_record.py, which block: this gate
+        # keeps the order of the work and protects no result (see the module docstring).
         return
     if os.environ.get("SKIP_PHASE_GATE") == "1":
         return

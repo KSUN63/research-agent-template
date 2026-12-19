@@ -28,7 +28,12 @@ jobs:
           enable-cache: true
 
       - name: Lock file is committed and current
-        run: uv lock --check
+        run: |
+          git ls-files --error-unmatch uv.lock > /dev/null 2>&1 || {
+            echo "uv.lock is not committed. Run uv lock and commit uv.lock (memory-and-data.md 6.7)."
+            exit 1
+          }
+          uv lock --check
 
       - name: Sync
         run: uv sync --all-extras

@@ -1,0 +1,19 @@
+E           AssertionError: 1
+E           assert 'F1 [topic 1]' in 'memory/feedback.jsonl: 0 permanent preferences of the user and 12 short-term notes.\nShort-term notes, most recent la... of 3; F8 [topic 8] 1 of 3; F9 [topic 9] 1 of 3; F10 [topic 10] 1 of 3; F11 [topic 11] 1 of 
+E       AssertionError: assert ['step-1'] == ['goal']
+E         
+E         At index 0 diff: 'step-1' != 'goal'
+E         Use -v to get more diff
+E           AssertionError: plan_map.py
+E           assert 'cells and its header' not in 'FAIL docs/p...ild again.\n'
+E             
+E             'cells and its header' is contained here:
+E               ps' has 2 cells and its header has 9, so its cells cannot be matched to the columns.
+E               FAIL docs/plan/PLAN.md line 20: a row of 'Steps' has 2 cells and its header has 9, so its cells cannot be matched to the columns.
+E               FAIL docs/plan/PLAN.md line 21: a row of 'Steps' has 2 cells and its header has 9, so its cells cannot be matched to the columns.
+E               FAIL docs/plan/PLAN.md has no '## At a glance' section, so the map has no plain words to show. /plan-project writes a TL;DR and one plain line for each row.
+E               The plan map was not written. Fix the plan, then build again.
+FAILED tests/test_tools.py::test_the_feedback_summary_drops_no_short_term_note
+FAILED tests/test_tools.py::test_an_attempt_is_placed_by_its_row_and_never_by_a_digit_inside_its_label
+FAILED tests/test_tools.py::test_the_plan_map_draws_a_plan_with_a_notes_table_inside_steps
+3 failed, 249 deselected in 2.02s

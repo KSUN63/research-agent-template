@@ -58,6 +58,7 @@ VERDICTS = ("confirmed", "contradicted", "undecided")
 COLUMN, ROW, BOX_W, BOX_H, PILL_H, PAD = 236, 18, 204, 64, 24, 24
 SMALL = ("run", "attempt")
 HEIGHTS = {"run": 38, "attempt": PILL_H}
+STEP_LABEL = re.compile(r"(?:(?:row|step)[ \t]*#?[ \t]*|#)?(\d+)|step/(\d+)(?:-[\w.-]*)?", re.I)
 MAX_LISTED = 4
 MAX_FACTS = 10
 MAX_TEXT = 900
@@ -258,6 +259,27 @@ class ResearchMap:
             )
         return node
 
+    def _attempt_step(self, attempt: str, step: object) -> list[str]:
+        """Return the node that an attempt hangs under, from the ``step`` field of its entry.
+
+        The field names a plan row, such as ``2``, ``row 2`` or ``#2``, or the branch of the
+        step, ``step/2-<name>`` (``change-scope.md`` 3.4). Any other label goes under the end
+        goal. A label that holds a number and is not one of these is named, because a digit
+        inside a label, as in ``stage-1 replay``, says nothing about the row.
+        """
+        label = str(step or "").strip()
+        found = STEP_LABEL.fullmatch(label)
+        number = int(found.group(1) or found.group(2)) if found else None
+        if number is not None and number in self.steps:
+            return [f"step-{number}"]
+        if re.search(r"\d", label):
+            self.problems.append(
+                f"The attempt {attempt} names the step '{label}', which is not a row that the "
+                "map shows, written as the row number or as the branch step/<row>-<name>. The "
+                "attempt is drawn below the end goal."
+            )
+        return ["goal"]
+
     def _attempts(self) -> list[Node]:
         path = self.root / ATTEMPTS
         if not path.is_file():
@@ -272,7 +294,6 @@ class ResearchMap:
                 raise MapError(f"{ATTEMPTS} line {number} is not JSON: {exc}") from exc
             evidence = entry.get("evidence") or []
             cited = " ".join(evidence) if isinstance(evidence, list) else str(evidence)
-            step = re.findall(r"\d+", str(entry.get("step", "")))
             node = Node(
                 f"attempt-{entry.get('id', number)}",
                 "attempt",
@@ -285,7 +306,7 @@ class ResearchMap:
                 source=str(ATTEMPTS),
                 evidence=self._evidence(cited),
             )
-            node.after = [f"step-{int(step[0])}"] if step else ["goal"]
+            node.after = self._attempt_step(str(entry.get("id", number)), entry.get("step"))
             if entry.get("supersedes"):
                 node.after.append(f"attempt-{entry['supersedes']}")
             nodes.append(node)

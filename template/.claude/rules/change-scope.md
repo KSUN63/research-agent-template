@@ -47,7 +47,8 @@ recorded as "not applicable" with one line of reason.
 - A step is one sentence plus a done-condition. The done-condition is a command and the
   result that the command must show. "The scorer works" is not a done-condition.
   "`uv run pytest tests/test_scorer.py` passes and `route.py --have item_id manifest` lists the scorer"
-  is one.
+  is one. A done-condition of several commands runs each one and reports each result. A chain
+  joined by `&&` stops at the first failure, so it hides the state of every command after it.
 - Every row that reaches the standard or load-bearing tier states its **registration**, as
   a `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected
   outcome, What each outcome will mean, and Discretion. The user's approval of the plan

@@ -443,6 +443,8 @@ class StepsTable:
         kinds = self._kinds(pipe) if table.header else {}
         for message in messages:
             line = next((n for n, text in table.skipped.items() if text == message), None)
+            if line is not None and kinds.get(line) == "other":
+                continue  # a line of a note or another table that is no table of steps
             own = bool(pipe) if line is None else kinds.get(line) == "own"
             self._note(message, report=own, line=line)
         if not table.header:
@@ -521,8 +523,9 @@ class StepsTable:
         """Return, for each table line after the header, which table of the section it is in.
 
         ``own`` is a line of the Steps table, also after a repeated header; ``head`` is the
-        header or separator line of a later table; ``foreign`` is a line of a table with
-        other columns, such as a note or a registration that stands inside the section. A
+        header or separator line of a later table of steps; ``foreign`` is a line of a table
+        of steps with other columns; ``other`` is any line of a table that is not a table of
+        steps, such as a note or a registration that stands inside the section. A
         table ends where its lines stop, as in Markdown, so a row after a blank line or a
         heading belongs to the Steps table again.
         """
@@ -540,15 +543,15 @@ class StepsTable:
                 index += 1
                 continue
             names = [name.lower() for name in cells(line)]
-            kind = "own" if names == header else "foreign"
-            if kind == "foreign" and steps_header(names):
+            kind = "own" if names == header else "foreign" if steps_header(names) else "other"
+            if kind == "foreign":
                 self._note(
                     f"{PLAN} line {number}: a second table of steps starts inside '## Steps' "
                     "with other columns, so its rows are not counted with the first. Join the "
                     "two tables.",
                     page=False,
                 )
-            kinds[number] = kinds[pipe[index + 1][0]] = "head"
+            kinds[number] = kinds[pipe[index + 1][0]] = "other" if kind == "other" else "head"
             index += 2
         return kinds
 

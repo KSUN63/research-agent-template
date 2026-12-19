@@ -92,7 +92,6 @@ STOPWORDS = frozenset(
 )
 ENDINGS = ("ing", "ed", "es", "s", "e")
 MAX_MATCHES = 5
-MAX_SHORT_TERM_LISTED = 10
 
 
 class FeedbackError(Exception):
@@ -299,9 +298,8 @@ class FeedbackLog:
         if permanent:
             text += "\nPermanent preferences:" + "".join(f"\n- {n.line()}" for n in permanent)
         if short:
-            listed = short[-MAX_SHORT_TERM_LISTED:]
             text += "\nShort-term notes, most recent last: " + "; ".join(
-                f"{n.id} [{n.topic}] {n.count} of {PERMANENT_AT}" for n in listed
+                f"{n.id} [{n.topic}] {n.count} of {PERMANENT_AT}" for n in short
             )
         return text
 

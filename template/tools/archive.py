@@ -21,7 +21,9 @@ Usage
     Move tracked files with ``git mv`` and add a row of the index for each.
 ``python3 tools/archive.py check``
     Check that each archived file is in the index and at its archived path, that its old path
-    is free, and that no file outside the planning records cites the old path.
+    is free, and that no file outside the planning records cites the old path. The exit code
+    is 1 on a problem, and 2, with ``not-verified``, when ``docs/archive/`` does not exist,
+    because an absent archive is not a clean one.
 
 .. note::
    A citation is found by the file's path from the repository root, as a whole path. A
@@ -199,6 +201,13 @@ def main() -> int:
             for row in archive.move(args.paths, args.why):
                 print(f"archived {row.was_at} -> {row.archived}")
             return 0
+        if not (archive.root / ARCHIVE).exists():
+            print(
+                f"not-verified: {ARCHIVE}/ does not exist, so no archive was checked. When the "
+                "cleanup archived nothing, the plan says so, and this check is not part of the "
+                "done-condition."
+            )
+            return 2
         problems = archive.check()
     except ArchiveError as error:
         print(f"FAIL {error}", file=sys.stderr)
