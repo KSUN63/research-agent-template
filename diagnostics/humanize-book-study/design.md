@@ -10,6 +10,13 @@ the template. The user chose to design all three together on December 21, 2026:
   rules loaded in every session, a fresh start from the files when a session drifts, and
   ready work that continues while one step waits for the user.
 
+**Decisions.** On December 21, 2026 the user chose the recommended option for C1, C5, C8
+and C9 through the question prompt. The other five choices, C2, C3, C4, C6 and C7, follow
+their recommendations unless the user changes them before the work starts. The design
+therefore stands as written. Kind sits beside the tier, the default cap is three rows, and
+the always-loaded text is limited to 150 lines. A first compaction restores the row's
+context, and a second one ends the session with a handoff.
+
 Each part below states the mechanism, the choices that are the user's to make, with a
 recommendation, and the files that would change. Section 4 lists what stays as it is, and
 section 5 gives the order of the work and the trial. Nothing under `template/` changes until
