@@ -68,7 +68,9 @@ conversation does not. The SessionStart hook states the present phase.
 
 **Implementation work starts with `/work`.** It reads the plan and the prior attempts, sets
 the tier of the step, and runs the stages that the tier requires (3.2). A trivial change, such
-as a comment, a docstring or formatting, needs lint only.
+as a comment, a docstring or formatting, needs lint only. The kind of the row sets where the
+agent stops. The agent closes a setup row when its done-condition passes. An exploratory row
+records a false assumption and goes on, and a reportable row stops at all three edges of 5.10.
 
 | Stage | Skill | Rule |
 | --- | --- | --- |

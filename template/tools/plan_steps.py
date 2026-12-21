@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from step_record import StepRecord
+from step_record import KINDS, StepRecord
 
 PLAN = Path("docs/plan/PLAN.md")
 STATUSES = ("open", "in progress", "closed", "dropped")
@@ -263,6 +263,8 @@ class StepRow:
     status: str
     blocked_by: list[int] = field(default_factory=list)
     budget: str = ""
+    # The Kind cell, or "" in a plan written before the column existed (change-scope.md 3.2).
+    kind: str = ""
     expected: str = ""
     registered: bool = False
     record: StepRecord | None = None
@@ -314,6 +316,8 @@ class StepRow:
         record = self.record
         if record is None:
             return label
+        if record.state == "closed" and record.kind == "setup":
+            return f"{label} · setup done"
         if record.state == "closed":
             end = " · dead end" if record.reaches_goal == "no" else ""
             return f"{label} · {record.verdict or 'record closed'}{end}"
@@ -466,11 +470,14 @@ class StepsTable:
             return
         complete = -1 not in at.values()
         budget = table.column("resource", [])
+        kind = table.column("kind", [])
         for line, row_cells in table.rows:
             cell = {name: row_cells[index] if index >= 0 else "" for name, index in at.items()}
             row = self._row(line, cell, complete, kinds.get(line) == "own")
             if row is not None:
                 row.budget = row_cells[budget] if budget >= 0 else ""
+                if kind >= 0:
+                    row.kind = self._kind(row, row_cells[kind])
         if complete and not self.rows:
             self._note(f"{PLAN} '## Steps' holds no row.", report=False)
         for row in self.rows.values():
@@ -627,6 +634,18 @@ class StepsTable:
         if report:
             self.counted[number] = row
         return row
+
+    def _kind(self, row: StepRow, cell: str) -> str:
+        """Return the kind that a Kind cell states, and name a cell that states none of them."""
+        value = cell.strip("`* ").lower()
+        if value not in KINDS:
+            self.faulty.add(row.number)
+            self._note(
+                f"{PLAN} line {row.line}: row {row.number} has the kind '{cell}', which is not "
+                f"one of {', '.join(KINDS)}, so the process of the row is not known.",
+                line=row.line,
+            )
+        return value
 
     def _blockers(self, where: str, number: int, cell: dict[str, str], page: bool) -> list[int]:
         """Return the rows that block this one; a problem in the cell concerns only the pages."""

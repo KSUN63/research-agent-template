@@ -24,6 +24,20 @@ Every record has the same format, so that a reader finds the same thing in the s
 | `awaiting acceptance` | The analysis and the proposals are complete | `python3 tools/step_record.py accept <row> --by "<name>"`, run by a person |
 | `closed` | A person accepted it | — |
 
+## The record of a setup row
+
+A setup row (`docs/rules/change-scope.md` 3.2) has a short record. Its header adds the lines
+`Kind: setup` and `Done`, and its registration holds only the done-condition and the budget
+of the plan row, locked to those cells. It has three states: `open` while the work runs,
+`closed` once `python3 tools/step_record.py done <row>` has set the line `Done`, and `draft`
+only if it was not made from the plan. `done` refuses until the Result holds the output of
+the done-condition command in a code block. A setup record states no verdict and is never
+accepted, and `guard_step_record.py` denies an edit that writes `Done` by hand.
+
+The record of an exploratory or reportable row made from a plan that has a Kind column holds
+the line `Kind:` too. The line is part of what the approval locks, so a row cannot be moved
+to a lighter kind after its approval.
+
 One record at a time is `open` or `awaiting analysis`, so two steps never run at once. A
 record in `awaiting acceptance` whose verdict is `confirmed` does not hold up the next step,
 and the user reads those acceptances together at the end of the run. A verdict of
@@ -48,5 +62,6 @@ envelope the agent records its decisions instead of asking. They are read at the
 ```bash
 python3 tools/step_record.py new 3 scorer-baseline --title "The scorer reproduces table 2"
 python3 tools/step_record.py status
+python3 tools/step_record.py done 1           # the agent closes a setup row's record
 python3 tools/step_record.py check            # the format and the locks
 ```

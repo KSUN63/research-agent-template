@@ -3050,3 +3050,123 @@ def test_ci_says_in_plain_words_that_the_lock_file_is_not_committed(tmp_path: Pa
     )
     assert done.returncode == 1, done.stdout + done.stderr
     assert "uv.lock is not committed" in done.stdout + done.stderr
+
+
+STEPS_WITH_KINDS = """\
+## Steps
+
+| # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | CI runs the subset | `python3 tools/local_ci.py` passes | setup | — | the workflow \
+| none | open | — | — |
+| 3 | The scorer reproduces table 2 | `pytest tests/test_scorer.py` passes | {kind} \
+| standard | tests | 30 minutes | open | — | 1 |
+
+"""
+SETUP_RECORD = "docs/plan/steps/01-ci.md"
+CI_OUTPUT = "## Result\n\n```\n$ python3 tools/local_ci.py\nall checks passed\n```\n"
+
+
+def write_kinds_plan(repo: Path, kind: str = "reportable") -> Path:
+    """Write an approved plan with a setup row 1 and a registered row 3 of *kind*."""
+    return write_plan(repo, body=STEPS_WITH_KINDS.format(kind=kind) + PLAN_ROW)
+
+
+def test_a_setup_row_gets_a_short_record_that_the_agent_closes_with_done(repo: Path) -> None:
+    """A setup row is finished by its done-condition, not by a person (change-scope.md 3.2)."""
+    write_kinds_plan(repo)
+    made = tool("step_record.py", repo, "new", "1", "ci", "--from-plan")
+    assert made.returncode == 0, made.stdout
+    record = read_record(repo / SETUP_RECORD)
+    assert (record.kind, record.state) == ("setup", "open")
+    assert record.part("Done when") and "### Investigation" not in record.text
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+    refused = tool("step_record.py", repo, "done", "1")
+    assert refused.returncode == 1 and "no fenced code block" in refused.stdout
+    assert tool("step_record.py", repo, "accept", "1", "--by", "A. Author").returncode == 1
+
+    replace(repo / SETUP_RECORD, "## Result\n", CI_OUTPUT)
+    assert tool("step_record.py", repo, "done", "1").returncode == 0
+    assert read_record(repo / SETUP_RECORD).state == "closed"
+    assert tool("step_record.py", repo, "check").returncode == 0
+    assert tool("step_record.py", repo, "done", "1").returncode == 1
+
+
+@pytest.mark.adversarial
+def test_a_setup_record_marked_done_by_hand_without_output_fails_check(repo: Path) -> None:
+    """The Done line means that the output is in the record; a bare line is refused."""
+    write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    before = read_record(repo / SETUP_RECORD)
+    replace(repo / SETUP_RECORD, "Done: —", "Done: 2026-12-21")
+    after = read_record(repo / SETUP_RECORD)
+    assert step_record.agent_change(before, after, repo) is not None
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1 and "holds no fenced code block" in failed.stderr
+
+
+@pytest.mark.adversarial
+def test_done_refuses_the_record_of_a_reportable_row(repo: Path) -> None:
+    """Only a setup record is closed by the agent; any other is accepted by a person."""
+    write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    replace(repo / RECORD, "## Result\n", CI_OUTPUT)
+    refused = tool("step_record.py", repo, "done", "3")
+    assert refused.returncode == 1 and "reportable row" in refused.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("lighter", ["exploratory", "setup"])
+def test_the_kind_of_an_approved_record_cannot_be_lightened(repo: Path, lighter: str) -> None:
+    """The approval locks the kind, so a row cannot move to a lighter process afterwards."""
+    write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert "Kind: reportable" in (repo / RECORD).read_text()
+    replace(repo / RECORD, "Kind: reportable", f"Kind: {lighter}")
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1 and "registration differs" in failed.stderr
+
+
+@pytest.mark.adversarial
+def test_a_setup_record_breaks_when_its_plan_row_changes_and_not_its_status(repo: Path) -> None:
+    """The lock covers the step, the done-condition, the kind and the budget of the row."""
+    plan = write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    text = plan.read_text()
+    plan.write_text(text.replace("| none | open | — | — |", "| none | closed | — | — |"))
+    assert tool("step_record.py", repo, "check").returncode == 0
+    text = plan.read_text()
+    plan.write_text(text.replace("| none | closed | — | — |", "| 1 hour | closed | — | — |"))
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1 and "locked by row 1" in failed.stderr
+
+
+def test_a_plan_without_the_kind_column_creates_the_record_it_always_did(repo: Path) -> None:
+    """A plan written before kinds existed keeps the full process for every row."""
+    write_plan(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    record = read_record(repo / RECORD)
+    assert "Kind:" not in record.text and record.kind == "reportable"
+
+
+@pytest.mark.adversarial
+def test_a_kind_outside_the_three_is_a_problem_of_the_plan(repo: Path) -> None:
+    """A cell such as `chore` states no process, so no page shows the row as settled."""
+    import plan_steps
+
+    write_kinds_plan(repo, kind="chore")
+    table = plan_steps.StepsTable.load(repo)
+    assert any("the kind 'chore'" in problem for problem in table.problems)
+    assert 3 in table.faulty and table.rows[1].kind == "setup"
+
+
+def test_the_report_lists_setup_rows_apart_from_the_results(repo: Path) -> None:
+    """A setup row's output is no finding, and the report never counts it as one (5.11)."""
+    write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    replace(repo / SETUP_RECORD, "## Result\n", CI_OUTPUT)
+    assert tool("step_record.py", repo, "done", "1").returncode == 0
+    text = report.RunReport(repo).render()
+    assert "1 setup row(s)" in text and "1 of them are done: step 01" in text
+    assert "The plan holds 1 result rows" in text and "### Step 01" not in text

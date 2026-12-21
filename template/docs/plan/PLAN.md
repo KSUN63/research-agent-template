@@ -58,16 +58,24 @@ One row per step. A step is one sentence with a done-condition that is a command
 expected result (`docs/rules/change-scope.md` 3.3). An agent edits only the row of its
 own step.
 
-| # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | CI runs the CI-safe subset and fails on a broken commit | `docs/plan/ci.md` records the red run and the green run | load-bearing | the workflow itself | none | open | — | — |
-| 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | standard | `not-verified` | `not-verified` | open | — | 1 |
+| # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | CI runs the CI-safe subset and fails on a broken commit | `python3 tools/local_ci.py` passes, and `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it | setup | — | the workflow itself | none | open | — | — |
+| 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | exploratory | standard | `not-verified` | `not-verified` | open | — | 1 |
 
-Row 1 states its registration under **Registrations** below, so its step starts with
-`python3 tools/step_record.py new 1 <short-name> --from-plan` once the user has approved
-this plan. Row 2 states none, because its expectation depends on what the project's first
-unit is, which this plan does not yet know; `/register-step` writes its record when its work
-is about to start, and a person approves that one (`docs/rules/sequencing.md` 5.8).
+The **Kind** of a row sets its process, and the user approves it with the plan
+(`docs/rules/change-scope.md` 3.2). A **setup** row builds what later rows run on, such as
+the environment, CI or a data import, and reports no number. An **exploratory** row tries a
+method or a setting to learn what later rows should do. A **reportable** row produces a
+number that the end goal reports, or a check that guards one. The Tier of a setup row reads
+`—`, because its kind fixes its process.
+
+Row 1 is a setup row, so it states no registration. Once the user has approved this plan,
+`python3 tools/step_record.py new 1 ci --from-plan` creates its short record, and the agent
+closes it with `step_record.py done 1` when the done-condition passes. Row 2 states no
+registration either, because its expectation depends on what the project's first unit is,
+which this plan does not yet know. `/register-step` writes its record when its work is about
+to start, and a person approves that one (`docs/rules/sequencing.md` 5.8).
 
 Status is one of: open, in progress, closed, dropped. When the scope changes and a closed or
 dropped step must run again, a planning session adds a new row whose Step cell opens with
@@ -114,51 +122,7 @@ Ids from `memory/attempts.jsonl`, with one line each.
 
 ## Registrations
 
-One `### Row <n>` section for each row whose expectation can be stated now
-(`docs/rules/sequencing.md` 5.8). The user's approval of this plan locks every part of
+One `### Row <n>` section for each exploratory or reportable row whose expectation can be
+stated now (`docs/rules/sequencing.md` 5.8). The user's approval of this plan locks every part of
 them, and `step_record.py new <row> <name> --from-plan` writes the step record from the row.
 A row whose expectation depends on the result of an earlier step has no section here.
-
-### Row 1 — CI runs the CI-safe subset and fails on a broken commit
-
-#### Investigation
-
-Add the workflow that runs the CI-safe selection, `pytest -m "not compute and not
-local_data"`, with the lint, format, type and import checks. Commit a deliberate break,
-record that run, fix it, and record the passing run. `docs/plan/ci.md` holds both, each with
-its command and its exit code, and with the run's URL where the repository has a remote.
-Without a remote, `python3 tools/local_ci.py` runs the same steps on this machine.
-
-This step does not show that the suite covers the project's own code, because the project
-has none yet. It shows that a failure reaches the author.
-
-#### Assumptions
-
-A1. The repository has a remote whose CI runs the workflow, or `python3 tools/local_ci.py`
-runs its steps on this machine. Source: `git remote`, and the output of the tool. False when
-neither runs, and the step then records CI as `not-verified`, with the reason.
-
-A2. The CI-safe selection is not empty, so a red run is possible at all. Source: `tests/`.
-False when `pytest -m "not compute and not local_data"` collects no test.
-
-#### Expected outcome
-
-The broken commit's run ends with a non-zero exit code and the fixed commit's run ends with
-zero, and `docs/plan/ci.md` records both. The prediction is that the workflow as written
-selects at least one test that the break affects.
-
-#### What each outcome will mean
-
-| Outcome | What it means | Consequence for the plan |
-| --- | --- | --- |
-| As expected | A failure reaches the author before a merge | Row 2 starts |
-| Contrary to the expectation | The red run passed, so the check cannot fail and is decoration (4.6) | Row 1 stays open until the selection includes a test that the break affects |
-| Undecided | No run could be made, on a remote or with `tools/local_ci.py` | The step closes with CI `not-verified` and the reason, and the gap is stated in the handoff |
-
-#### Discretion
-
-| What may be decided | The bound | What makes it a stop |
-| --- | --- | --- |
-| Budget | the done-condition bounds this step | The bound is reached |
-| Which test the deliberate break targets | Any test in the CI-safe selection | No test in the selection can be broken |
-| How the workflow is laid out | Any file under `.github/workflows/` | A paid runner or a secret would be needed |

@@ -49,6 +49,14 @@ true. Otherwise prepare the script and give the user the command.
 
 ## 4. Lock the registration (5.8)
 
+When the plan row is a **setup** row (its Kind cell), run
+`python3 tools/step_record.py new <row> <short-name> --from-plan`, do the work, put the
+output of the done-condition command into the Result in a code block, and run
+`python3 tools/step_record.py done <row>`. A setup row runs only lint and its done-condition:
+no contract, no battery, no review and no `/reevaluate`. Tell the user in one line that it is
+finished, and go on to the next row (5.8). A setup row that would change the code that
+computes a reported number is mis-kinded; stop and put that under **Open decisions**.
+
 When the plan row states its registration, which is a `### Row <n>` section with the five
 `#### ` parts, run
 
@@ -156,8 +164,10 @@ prints.
   `.local/environment.json` does not allow (6.6), or anything that another step depends on.
   The finding that this step does not serve the end goal belongs here too. The decision goes
   to **Open decisions**.
-- **An assumption of the locked registration turned out false.** The expectation no longer
-  applies, so stop and let `/reevaluate` record that assumption as not held. An input that
+- **An assumption of the locked registration turned out false, in a reportable row.** The
+  expectation no longer applies, so stop and let `/reevaluate` record that assumption as not
+  held. In an **exploratory** row, write the assumption into the Result as not held, with the
+  date and what it changed, and continue to the done-condition or the end of the budget. An input that
   is absent and that neither the plan row nor the Discretion part anticipated is this edge,
   because every assumption states its source. It is not a license to continue with
   `not-verified`.

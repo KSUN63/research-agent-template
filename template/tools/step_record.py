@@ -2,8 +2,10 @@
 """Step records: what a step expects before the work, and what the result means after it.
 
 Every step of the plan has one record in ``docs/plan/steps/``, and every record has the same
-five sections in the same order. The agent writes the registration before the work: the
-investigation, the assumptions, the expected outcome, and what each outcome will mean. A
+five sections in the same order. The record of a setup row is short: its registration is the
+done-condition and the budget of its plan row, and the agent closes it with ``done``. For
+every other record, the agent writes the registration before the work: the investigation,
+the assumptions, the expected outcome, and what each outcome will mean. A
 person approves it, and the approval stores a hash of the registration. After the work the
 agent appends the result, the analysis and the consequence for the plan. The registration is
 never edited again; a correction is a dated entry under ``Amendments``.
@@ -22,6 +24,9 @@ Usage
     A person approves the global plan. This locks every registration that the plan states.
 ``python3 tools/step_record.py accept 3 --by "A. Author"``
     A person accepts the analysis and the proposed changes to the plan. This closes it.
+``python3 tools/step_record.py done 1``
+    The agent closes the record of a setup row once its Result holds the output of the
+    done-condition command (sequencing.md 5.8).
 ``python3 tools/step_record.py check [--staged | --base origin/main]``
     Check the format and the locks. With a git option, also check that no committed
     registration and no closed record was changed. Used by pre-commit and by CI.
@@ -50,6 +55,15 @@ PARTS = (
     "Discretion",
 )
 PERSON_FIELDS = ("Status", "Approved by", "Registered", "Plan reviewed by")
+# The kind of a row sets its process (change-scope.md 3.2, sequencing.md 5.10). A record
+# without a Kind line was written before kinds existed and keeps the full process.
+KINDS = ("setup", "exploratory", "reportable")
+DEFAULT_KIND = "reportable"
+SETUP_PARTS = ("Done when", "Budget")
+# The line that `done` sets in a setup record, and that an agent does not write by hand.
+DONE = "Done"
+# The output of the done-condition command, which a setup record holds before it is done.
+OUTPUT_BLOCK = re.compile(r"^ {0,3}(`{3,}|~{3,})", re.MULTILINE)
 VERDICTS = ("confirmed", "contradicted", "undecided")
 # Whether the branch of a finished step still leads to the end goal. "no" makes the step a
 # dead end on both maps once a person has accepted the record (sequencing.md 5.8).
@@ -141,6 +155,76 @@ Reaches the end goal: —
 
 <!-- Dated corrections. The only place where text is added after the record is closed. -->
 """
+
+
+SETUP_FORMAT = """\
+# Step {number}: {title}
+
+Kind: setup
+Status: draft
+Approved by: —
+Registered: —
+Plan reviewed by: —
+Done: —
+
+<!-- A setup row builds what later steps run on (`docs/rules/sequencing.md` 5.8). Its
+     done-condition is the whole of its expectation. The agent closes this record with
+     `python3 tools/step_record.py done <row>` once the Result holds the output of the
+     done-condition command. An agent does not edit the lines above by hand. -->
+
+## Registration
+
+### Done when
+
+{done_when}
+
+### Budget
+
+{budget}
+
+Locked to plan row {number}, {lock}.
+
+## Result
+
+<!-- The output of the done-condition command in a fenced code block, then each fact that a
+     later row needs, such as a version or a path, with its evidence. -->
+
+## Analysis
+
+<!-- A setup row states no verdict. -->
+
+## Consequence for the plan
+
+<!-- "none", or what the later rows must know. -->
+
+## Amendments
+
+<!-- Dated corrections. The only place where text is added after the record is done. -->
+"""
+
+
+def plan_table_row(root: Path, number: int) -> object | None:
+    """Return row *number* of the Steps table of the plan, or ``None`` when it has none.
+
+    The module is imported here, because ``plan_steps`` imports this module. A project
+    without it has no row to lock a setup record to, so the lock does not hold.
+    """
+    try:
+        import plan_steps
+    except ImportError:
+        return None
+    table = plan_steps.StepsTable.load(root)
+    return table.rows.get(number) or table.counted.get(number)
+
+
+def setup_lock_text(row: object) -> str:
+    """Return the cells of a setup row that its record is locked to.
+
+    The status, the branch and the blockers of the row change while it runs, so they are not
+    part of the lock. The step, the done-condition, the kind and the budget are.
+    """
+    cells = (row.step, row.done_when, row.kind, row.budget)  # type: ignore[attr-defined]
+    return "\n".join(cell.strip() for cell in cells)
 
 
 def plan_row(root: Path, number: int) -> str | None:
@@ -250,6 +334,11 @@ class StepRecord:
         return _content(match.group(1)) if match else ""
 
     @property
+    def kind(self) -> str:
+        """Return the kind of the row that this record belongs to, ``reportable`` by default."""
+        return self.field("Kind").lower() or DEFAULT_KIND
+
+    @property
     def plan_lock(self) -> tuple[int, str] | None:
         """Return the plan row and its hash when an approved plan row locked this record."""
         found = PLAN_LOCK.search(self.section("Registration"))
@@ -260,6 +349,9 @@ class StepRecord:
         lock = self.plan_lock
         if lock is None:
             return False
+        if self.kind == "setup":
+            row = plan_table_row(root, lock[0])
+            return row is not None and plan_hash(setup_lock_text(row)) == lock[1]
         block = plan_row(root, lock[0])
         return block is not None and plan_hash(block) == lock[1]
 
@@ -314,8 +406,9 @@ class StepRecord:
     def registration_hash(self) -> str:
         """Return the hash that locks the title and the registration."""
         title = self.text.split("\n", 1)[0].strip()
+        kind = [f"Kind: {self.field('Kind')}"] if self.field("Kind") else []
         lines = [line.rstrip() for line in self.section("Registration").strip().splitlines()]
-        return hashlib.sha256("\n".join([title, *lines]).encode()).hexdigest()[:16]
+        return hashlib.sha256("\n".join([title, *kind, *lines]).encode()).hexdigest()[:16]
 
     def before_amendments(self) -> str:
         """Return the text that a closed record does not change."""
@@ -323,13 +416,16 @@ class StepRecord:
 
     def unfinished_parts(self) -> list[str]:
         """Return the parts of the registration that are empty or hold a ``TODO`` placeholder."""
-        return [p for p in PARTS if not self.part(p) or PLACEHOLDER.search(self.part(p))]
+        parts = SETUP_PARTS if self.kind == "setup" else PARTS
+        return [p for p in parts if not self.part(p) or PLACEHOLDER.search(self.part(p))]
 
     @property
     def state(self) -> str:
         """Return the state: draft, open, awaiting analysis, awaiting acceptance or closed."""
         if not self.approved:
             return "draft"
+        if self.kind == "setup":
+            return "closed" if self.field(DONE) else "open"
         if self.field("Plan reviewed by"):
             return "closed"
         if not _content(self.section("Result")):
@@ -347,10 +443,16 @@ class StepRecord:
             found.append("the first line is not `# Step <number>: <one sentence>`")
         if self.headings() != list(SECTIONS):
             found.append("the sections are not exactly, in order: " + ", ".join(SECTIONS))
+        if self.kind not in KINDS:
+            found.append(f"its kind '{self.kind}' is not one of {', '.join(KINDS)}")
+        if self.kind == "setup":
+            found += self._setup_problems()
+        elif self.field(DONE):
+            found.append("only a setup record has a Done line; this one is closed by acceptance")
         if self.approved:
             if self.unfinished_parts():
                 found.append("approved with an unfinished registration")
-            if not BUDGET_ROW.search(self.part("Discretion")):
+            if self.kind != "setup" and not BUDGET_ROW.search(self.part("Discretion")):
                 found.append(
                     "the Discretion part holds no budget row, so the step has no bound "
                     "(sequencing.md 5.10)"
@@ -371,6 +473,24 @@ class StepRecord:
         if self.field("Plan reviewed by") and self.approved and not analysed:
             found.append("closed without a verdict and a consequence for the plan")
         return found
+
+    def _setup_problems(self) -> list[str]:
+        """Return the ways in which a setup record breaks its short format."""
+        found = []
+        if self.verdict:
+            found.append("a setup record states no verdict; its done-condition is its result")
+        if self.field("Plan reviewed by"):
+            found.append("a setup record is closed with `done`, not accepted")
+        if self.field(DONE) and not self.holds_output():
+            found.append(
+                "it is done, and its Result holds no fenced code block with the output of the "
+                "done-condition command"
+            )
+        return found
+
+    def holds_output(self) -> bool:
+        """Return whether the Result holds a fenced code block, as the output of a command."""
+        return bool(OUTPUT_BLOCK.search(_content(self.section("Result"))))
 
     def with_field(self, label: str, value: str) -> StepRecord:
         """Return a copy in which one header line holds *value*."""
@@ -406,6 +526,11 @@ def agent_change(
        allowed only when *root* is given and the row's hash still matches the plan, so a
        forged lock is refused here rather than caught later.
     """
+    if after.field(DONE) != (before.field(DONE) if before else ""):
+        return (
+            "the line Done of a setup record is set by `python3 tools/step_record.py done "
+            "<row>`, which checks that the Result holds the output of the done-condition"
+        )
     held = before.person_fields() if before else ("draft", "", "", "")
     if after.person_fields() != held:
         if before is None and root is not None and after.plan_lock_holds(root):
@@ -518,7 +643,9 @@ class History:
         return None if text is None else StepRecord(name, text)
 
 
-def _from_plan(records: StepRecords, number: int, file_name: str, title: str) -> str | None:
+def _from_plan(
+    records: StepRecords, number: int, file_name: str, title: str, kind: str = ""
+) -> str | None:
     """Return the text of a record that row *number* of the approved plan locks, or ``None``.
 
     The reason is printed when the row cannot lock a record.
@@ -540,6 +667,8 @@ def _from_plan(records: StepRecords, number: int, file_name: str, title: str) ->
         return None
 
     text = FORMAT.format(number=number, title=title)
+    if kind:
+        text = text.replace("\nStatus: ", f"\nKind: {kind}\nStatus: ", 1)
     for part in PARTS:
         head = f"### {part}\n\n"
         start = text.index(head) + len(head)
@@ -548,6 +677,37 @@ def _from_plan(records: StepRecords, number: int, file_name: str, title: str) ->
         if part == PARTS[0]:
             body += f"\n\nLocked to plan row {number}, {plan_hash(block)}."
         text = text[:start] + body + "\n" + text[end:]
+    locked = StepRecord(file_name, text)
+    return (
+        locked.with_field("Status", "approved")
+        .with_field("Approved by", f"the approved plan, {date.today().isoformat()}")
+        .with_field("Registered", locked.registration_hash())
+        .text
+    )
+
+
+def _setup_from_plan(root: Path, number: int, file_name: str, row: object) -> str | None:
+    """Return the text of the short record that a setup row of the approved plan locks.
+
+    The reason is printed when the row cannot lock a record.
+    """
+    done_when = row.done_when.strip()  # type: ignore[attr-defined]
+    if not plan_approved(root):
+        print(f"FAIL {PLAN_FILE} is not approved, so its setup rows cannot start")
+        return None
+    if not done_when or done_when.lower() in ("not-verified", "`not-verified`", "—"):
+        print(
+            f"FAIL row {number} of {PLAN_FILE} states no done-condition. A setup row is closed "
+            "by its done-condition, so a planning session writes it first"
+        )
+        return None
+    text = SETUP_FORMAT.format(
+        number=number,
+        title=row.step.strip(),  # type: ignore[attr-defined]
+        done_when=done_when,
+        budget=row.budget.strip() or "none",  # type: ignore[attr-defined]
+        lock=plan_hash(setup_lock_text(row)),
+    )
     locked = StepRecord(file_name, text)
     return (
         locked.with_field("Status", "approved")
@@ -580,11 +740,24 @@ def cmd_new(
     if held:
         print("FAIL a record is in work, and one step runs at a time:\n  " + "\n  ".join(held))
         return 1
+    row = plan_table_row(records.root, number)
+    kind = row.kind if row is not None else ""  # type: ignore[attr-defined]
+    if kind == "setup":
+        text = _setup_from_plan(records.root, number, file_name, row)
+        if text is None:
+            return 1
+        records.write(StepRecord(file_name, text))
+        print(
+            f"{FOLDER}/{file_name} was created from setup row {number} of {PLAN_FILE}. The work "
+            "may start. When the done-condition passes, put its output in the Result and run "
+            f"`python3 tools/step_record.py done {number}`."
+        )
+        return 0
     block = plan_row(records.root, number)
     if title is None and block:
         first = block.splitlines()[0]
         title = re.sub(r"^### Row \d+\s*[-\u2014:]*\s*", "", first).strip()
-    text = _from_plan(records, number, file_name, (title or f"row {number}").strip())
+    text = _from_plan(records, number, file_name, (title or f"row {number}").strip(), kind)
     if text is None:
         return 1
     records.write(StepRecord(file_name, text))
@@ -601,7 +774,8 @@ def cmd_status(records: StepRecords) -> int:
     print(f"{len(found)} step records in {FOLDER}/")
     for record in found:
         verdict = f"  verdict: {record.verdict}" if record.verdict else ""
-        print(f"  {record.number:02d}  {record.state:<20}{record.name}{verdict}")
+        kind = "  (setup)" if record.kind == "setup" else ""
+        print(f"  {record.number:02d}  {record.state:<20}{record.name}{verdict}{kind}")
     in_work = records.in_work()
     print(
         f"In work: {in_work[0].name}"
@@ -681,6 +855,12 @@ def cmd_accept(records: StepRecords, number: int, by: str) -> int:
     except LookupError as exc:
         print(f"FAIL {exc}")
         return 1
+    if record.kind == "setup":
+        print(
+            f"FAIL {record.name} belongs to a setup row. The agent closes it with "
+            f"`python3 tools/step_record.py done {number}` once its done-condition passes"
+        )
+        return 1
     problems = record.problems()
     if record.state != "awaiting acceptance" or problems or not by.strip():
         reason = "; ".join(problems) or (
@@ -699,6 +879,38 @@ def cmd_accept(records: StepRecords, number: int, by: str) -> int:
             "/reevaluate writes the line 'Reaches the end goal: yes' or 'no, because ...' in "
             "an Amendments entry; until then the plan map shows the step as not re-evaluated."
         )
+    return 0
+
+
+def cmd_done(records: StepRecords, number: int) -> int:
+    """Close the record of a setup row whose Result holds the done-condition's output."""
+    try:
+        record = records.find(number)
+    except LookupError as exc:
+        print(f"FAIL {exc}")
+        return 1
+    reasons = []
+    if record.kind != "setup":
+        reasons.append(
+            f"it belongs to a {record.kind} row, whose record a person accepts "
+            "(`step_record.py accept`)"
+        )
+    elif record.state != "open":
+        reasons.append(f"it is {record.state}; only an open setup record is done")
+    elif not record.holds_output():
+        reasons.append(
+            "its Result holds no fenced code block. Run the done-condition command, paste its "
+            "output into the Result in a code block, and run `done` again"
+        )
+    reasons += record.problems()
+    if reasons:
+        print(f"FAIL {record.name} is not done:\n  " + "\n  ".join(reasons))
+        return 1
+    records.write(record.with_field(DONE, date.today().isoformat()))
+    print(
+        f"{record.name} is done. Tell the user in one line that setup row {number} is "
+        "finished and where its output is; nothing waits for their answer."
+    )
     return 0
 
 
@@ -748,6 +960,8 @@ def main() -> int:
     )
 
     sub.add_parser("status", help="list every record with its state")
+    done = sub.add_parser("done", help="close the record of a setup row; the agent runs this")
+    done.add_argument("number", type=int, help="the number of the plan row")
 
     for command, text in (("approve", "lock a registration"), ("accept", "close a record")):
         person = sub.add_parser(command, help=f"{text}; a person runs this")
@@ -775,6 +989,8 @@ def main() -> int:
         return cmd_approve(records, args.number, args.by)
     if args.command == "accept":
         return cmd_accept(records, args.number, args.by)
+    if args.command == "done":
+        return cmd_done(records, args.number)
     return cmd_check(records, args.staged, args.base)
 
 

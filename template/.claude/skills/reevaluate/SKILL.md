@@ -33,6 +33,11 @@ not take it for the author's own run.
 When an approach inside the step was abandoned, add a dated entry here for that approach and
 continue the step. The registration is the same for every approach of the step.
 
+For an **exploratory** row, open the Result with one account of the whole run: what was
+tried, what was seen, which assumptions did not hold and what each changed, and what this
+means for the next rows. The user reads that account instead of several partial ones. A
+setup row needs no `/reevaluate`; `step_record.py done` closes it (5.8).
+
 ## 2. Analysis: the result against the registration
 
 Read the registration again before writing. Then state:

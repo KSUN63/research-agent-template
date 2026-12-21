@@ -770,6 +770,7 @@ class MindMap:
             ["Done when", row.done_when],
             ["Expected outcome", expected],
             ["Budget", row.budget or "not stated"],
+            ["Kind", row.kind or "not stated"],
             ["Tier", row.tier],
             ["Registration", self._registration(row)],
         ]

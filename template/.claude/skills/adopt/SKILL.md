@@ -107,8 +107,9 @@ ask for work the goal does not need go into the task queue.
 3. **The cleanup, row 0.** Every plan of an adopted folder starts with a row 0 that only
    cleans up, before step 1 and before any research row, because every later step reads the
    folder's documents and pushes to its CI. Left for later, the cleanup arrives as unplanned
-   requests in the middle of research work. Row 0 has three parts, and it changes no
-   behavior of the project's code:
+   requests in the middle of research work. Row 0 is a setup row (`change-scope.md` 3.2), so
+   the agent closes it with `step_record.py done 0` when its done-condition passes. It has
+   three parts, and it changes no behavior of the project's code:
 
    1. **Archive.** The superseded plans, handoffs and drafts of **What looks superseded**
       move to `docs/archive/`, which `tools/archive.py` indexes with what superseded each

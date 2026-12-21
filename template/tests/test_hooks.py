@@ -1053,3 +1053,36 @@ def test_an_owner_who_types_the_approval_is_sent_to_the_question_prompt(working:
     assert "approve plan --by" in reason
     rule = (HOOKS.parent.parent / "docs" / "rules" / "sequencing.md").read_text()
     assert "typed instruction" in rule
+
+
+SETUP_PLAN = """\
+# Global plan
+
+Status: approved
+
+## Steps
+
+| # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | CI runs the subset | `python3 tools/local_ci.py` passes | setup | — | the workflow \
+| none | open | — | — |
+"""
+
+
+@pytest.mark.adversarial
+def test_stop_gate_asks_no_review_while_a_setup_row_is_in_work(project: Path) -> None:
+    """A setup row needs lint and its done-condition (change-scope.md 3.2); others need review."""
+    (project / "tools").mkdir()
+    for name in ("step_record.py", "plan_steps.py"):
+        (project / "tools" / name).write_text((TOOLS / name).read_text())
+    (project / "docs" / "plan" / "PLAN.md").write_text(SETUP_PLAN)
+    assert step_tool(project, "new", "1", "ci", "--from-plan").returncode == 0
+    (project / "src" / "pkg" / "a.py").write_text("X = 1\n")
+
+    out = stop(project)
+    assert "decision" not in out and "setup row" in out["systemMessage"]
+
+    record = project / "docs" / "plan" / "steps" / "01-ci.md"
+    record.write_text(record.read_text().replace("## Result\n", "## Result\n\n```\nok\n```\n"))
+    assert step_tool(project, "done", "1").returncode == 0
+    assert stop(project)["decision"] == "block"

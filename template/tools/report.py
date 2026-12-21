@@ -67,6 +67,7 @@ class PlanRow:
     step: str
     tier: str
     status: str
+    kind: str = ""
 
     @property
     def ran(self) -> bool:
@@ -99,7 +100,7 @@ class Plan:
     def rows(self) -> list[PlanRow]:
         """Return every row that the report counts, in the order of the plan."""
         return [
-            PlanRow(number=r.number, step=r.step, tier=r.tier, status=r.status)
+            PlanRow(number=r.number, step=r.step, tier=r.tier, status=r.status, kind=r.kind)
             for r in self.table.counted.values()
         ]
 
@@ -153,8 +154,16 @@ class RunReport:
     # -- what the report draws on --------------------------------------------
 
     def reportable(self) -> list[step_record.StepRecord]:
-        """Return the records that hold a result, in plan order."""
-        return [r for r in self.records.all() if RunReport.body(r, "Result")]
+        """Return the records of result rows that hold a result, in plan order.
+
+        A setup row builds what later rows run on, and its output is no finding, so its
+        record is listed apart (``setup``) and never counted among the results.
+        """
+        return [r for r in self.records.all() if r.kind != "setup" and RunReport.body(r, "Result")]
+
+    def setup(self) -> list[step_record.StepRecord]:
+        """Return the records of setup rows, in plan order."""
+        return [r for r in self.records.all() if r.kind == "setup"]
 
     @staticmethod
     def body(record: step_record.StepRecord, heading: str, inner: bool = False) -> str:
@@ -229,8 +238,10 @@ class RunReport:
 
     def render(self) -> str:
         """Return the report, in the four sections of ``docs/templates/report.md``."""
-        rows = self.plan.rows()
-        numbers = {row.number for row in rows}
+        every_row = self.plan.rows()
+        rows = [row for row in every_row if row.kind != "setup"]
+        setup_rows = len(every_row) - len(rows)
+        numbers = {row.number for row in every_row}
         reported = self.reportable()
         orphans = [r for r in reported if r.number not in numbers]
         verdicts = [self.verdict(r) for r in reported]
@@ -252,18 +263,28 @@ class RunReport:
             "",
         ]
 
-        if not rows and self.plan.table.found:
+        if not every_row and self.plan.table.found:
             out += [f"'## Steps' in `{PLAN}` holds no row, so this run counts no rows.", ""]
-        elif not rows:
+        elif not every_row:
             out += [f"`{PLAN}` holds no Steps table, so this run counts no rows.", ""]
         else:
             out += [
-                f"The plan holds {len(rows)} rows, of which {len(reported) - len(orphans)} "
+                f"The plan holds {len(rows)} {'result ' if setup_rows else ''}rows, of which "
+                f"{len(reported) - len(orphans)} "
                 "produced a "
                 f"result. Of those results, {counted['confirmed']} confirmed the expectation "
                 f"that was locked before the work, {counted['contradicted']} contradicted it "
                 f"and {counted['undecided']} were undecided; "
                 f"{len(reported) - sum(counted.values())} state no verdict yet.",
+                "",
+            ]
+        if setup_rows:
+            done = [r for r in self.setup() if r.state == "closed"]
+            out += [
+                f"The plan also holds {setup_rows} setup row(s), which build what the other "
+                f"rows run on and report no finding. {len(done)} of them are done"
+                + (": " + ", ".join(f"step {r.number:02d}" for r in done) if done else "")
+                + ". Each record holds the output of its done-condition.",
                 "",
             ]
         if orphans:

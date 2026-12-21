@@ -63,7 +63,9 @@ CI" and record where its result lives.
 
 A repository with no CI is `not-verified`, never "passing", and the plan states the
 denominator ("1 of 5 repositories has CI"). Rule 4.6 applies to CI itself: **a workflow is
-not trusted until it has been seen to go red on a deliberately broken commit.** Without a
+not trusted until it has been seen to go red on a deliberately broken commit.** Row 1, and
+row 0 of an adopted folder, are setup rows (`change-scope.md` 3.2): the agent finishes them
+alone, and the red run is part of the done-condition. Without a
 remote, `python3 tools/local_ci.py` runs the same steps on this machine. CI
 credentials are the user's to create and grant; never commit a token, and never work around
 a missing one.
@@ -185,6 +187,17 @@ The work of a step then runs in this order:
 | 6 | **The consequence for the plan**: what changes in the remaining steps, written as proposals | The agent | `/reevaluate` |
 | 7 | **The acceptance**, which closes the record | A person | `tools/step_record.py accept` |
 
+### Setup rows have a short record
+
+A setup row builds what later rows run on and reports no number, so it has no expectation to
+lock. `step_record.py new <row> <name> --from-plan` creates its short record from the
+approved plan. The record holds the step, the done-condition and the budget, and it is
+locked to those cells of the row. The agent does the work, puts the output of the done-condition command into the Result
+in a code block, and runs `step_record.py done <row>`. The tool refuses while the Result
+holds no code block, and `guard_step_record.py` denies an edit that writes the line `Done`
+by hand. The agent then tells the user in one line that the row is finished; nothing waits
+for an answer. The report lists setup rows apart from the results (5.11).
+
 ### A confirmed result does not hold up the next step
 
 A record that waits only for a person to accept a **confirmed** result is not in work, so
@@ -297,9 +310,15 @@ that requires a person to act is an instance of the second edge, among them a sc
    `.local/environment.json` does not allow (6.6), or anything that another step depends on.
    The finding that the step does not serve the end goal also belongs to this edge. The
    decision goes to **Open decisions**.
-3. **An assumption turned out false.** The expectation no longer applies, so a result
-   produced after that point would be read against a dead prediction. The agent stops, and
-   `/reevaluate` records that assumption as not held. **An input that is absent and that
+3. **An assumption turned out false, in a reportable row.** The expectation no longer
+   applies, so a result produced after that point would be read against a dead prediction.
+   The agent stops, and `/reevaluate` records that assumption as not held. **An exploratory
+   row does not stop here.** Its purpose is to learn what the later rows should do, and a
+   stop leaves a partial result that the user must piece together. The agent writes into the
+   Result that the assumption did not hold, with the date and what it changed in the run.
+   Then it continues to the done-condition or the end of the budget. `/reevaluate` then opens the
+   Result with one account of what was tried, what was seen and what it means for the next
+   rows. **An input that is absent and that
    neither the plan row nor the Discretion part anticipated is this edge**, because every
    assumption states its source. It is not a license to continue with `not-verified`.
    **An assumption whose failure the expectation already answers is not this edge.** When
