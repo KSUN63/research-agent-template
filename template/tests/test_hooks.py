@@ -1031,15 +1031,12 @@ def test_each_guard_does_with_unreadable_input_what_its_documentation_says(proje
         ("guard_step_record.py", "Blocks on input that it cannot read"),
         ("guard_phase.py", "Allows input that it cannot read"),
     ):
-        row = [ln for ln in CLAUDE_TABLE.splitlines() if f"`{name}`" in ln]
+        row = [ln for ln in CHECKS_TABLE.splitlines() if f"`{name}`" in ln]
         assert row and words in row[0], name
 
 
-CLAUDE_TABLE = (
-    (HOOKS.parent.parent / "CLAUDE.md")
-    if (HOOKS.parent.parent / "CLAUDE.md").is_file()
-    else (HOOKS.parent.parent / "CLAUDE.md.jinja")
-).read_text()
+# The table of every hook and check and its effect (change-scope.md 3.6).
+CHECKS_TABLE = (HOOKS.parent.parent / "docs" / "rules" / "change-scope.md").read_text()
 
 
 def test_an_owner_who_types_the_approval_is_sent_to_the_question_prompt(working: Path) -> None:
@@ -1054,5 +1051,5 @@ def test_an_owner_who_types_the_approval_is_sent_to_the_question_prompt(working:
     reason = out["hookSpecificOutput"]["permissionDecisionReason"]
     assert "typed instruction" in reason and "question prompt" in reason, reason
     assert "approve plan --by" in reason
-    rule = (HOOKS.parent / "rules" / "sequencing.md").read_text()
+    rule = (HOOKS.parent.parent / "docs" / "rules" / "sequencing.md").read_text()
     assert "typed instruction" in rule

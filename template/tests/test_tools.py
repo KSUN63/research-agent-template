@@ -2935,7 +2935,7 @@ def test_no_done_condition_of_adopt_is_a_chain_that_stops_at_the_first_failure()
     assert blocks
     for block in blocks:
         assert not re.search(r"^\s*&&", block, flags=re.M), block
-    rule = (ROOT / ".claude" / "rules" / "change-scope.md").read_text()
+    rule = (ROOT / "docs" / "rules" / "change-scope.md").read_text()
     assert "`&&`" in rule
     assert '"python3 tools/archive.py check --require"' in skill, "row 0 needs an archive"
 
