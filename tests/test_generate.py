@@ -245,3 +245,162 @@ def test_update_applies_a_template_change(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
     assert "marker of version 2" in (project / "docs" / "plan" / "ci.md").read_text()
     assert "v2.0.0" in (project / ".copier-answers.yml").read_text()
+
+
+TRIAL_REGISTRATION = """
+#### Investigation
+
+The estimate runs on the fixed table of ten molecules.
+
+#### Assumptions
+
+- The table holds ten molecules with measured values; false if fewer than ten load.
+
+#### Expected outcome
+
+The mean absolute error is below 5 kelvin.
+
+#### What each outcome will mean
+
+| Outcome | What it means | Consequence for the plan |
+| --- | --- | --- |
+| As expected | The estimate is usable | Row 5 compares it |
+| Contrary to the expectation | The estimate is not usable | Row 5 waits |
+| Undecided | The difference is within noise | Row 5 compares both |
+
+#### Discretion
+
+| What may be decided | The bound | What makes it a stop |
+| --- | --- | --- |
+| Budget | 10 minutes of processor time | The bound is reached |
+"""
+
+# number, step, kind, touches, blocked by
+TRIAL_ROWS = (
+    (1, "CI runs the CI-safe subset", "setup", "`.github`", "—"),
+    (2, "The table of ten molecules is imported", "setup", "`data/molecules`", "—"),
+    (3, "Estimate A is measured on the table", "exploratory", "`src/verify_me/a`", "1, 2"),
+    (4, "Estimate B is measured on the table", "exploratory", "`src/verify_me/b`", "1, 2"),
+    (5, "The two estimates are compared", "reportable", "`src/verify_me/compare`", "3, 4"),
+    (6, "Estimate A gets a tuned setting", "exploratory", "`src/verify_me/a/tuning`", "1, 2"),
+)
+
+
+def trial_plan() -> str:
+    """Return the approved plan of the trial project in design section 5.2 of the study."""
+    head = "| # | Step | Done when | Kind | Tier | Resource | Status | Branch / PR | Touches |"
+    lines = [head + " Blocked by |", "|" + " --- |" * 10]
+    for number, step, kind, folders, blocked in TRIAL_ROWS:
+        tier = "—" if kind == "setup" else "standard"
+        lines.append(
+            f"| {number} | {step} | `python3 -m pytest` passes | {kind} | {tier} | 10 minutes "
+            f"| open | — | {folders} | {blocked} |"
+        )
+    registrations = "".join(
+        f"\n### Row {number} — {step}\n{TRIAL_REGISTRATION}"
+        for number, step, kind, _, _ in TRIAL_ROWS
+        if kind != "setup"
+    )
+    return (
+        "# Global plan\n\nStatus: approved\nApproved by: A. Person, 2026-12-21\n\n## Steps\n\n"
+        + "\n".join(lines)
+        + "\n\n## Registrations\n"
+        + registrations
+    )
+
+
+class TrialProject:
+    """A generated project in which the step tools run as an agent and a person would run them."""
+
+    git = ("git", "-c", "user.name=t", "-c", "user.email=t@example.org")
+    steps = Path("docs") / "plan" / "steps"
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def step(self, *args: str, where: Path | None = None) -> subprocess.CompletedProcess[str]:
+        """Run ``tools/step_record.py`` in the main checkout or in a worktree."""
+        return run(where or self.root, "python3", "tools/step_record.py", *args)
+
+    def commit(self, message: str, where: Path | None = None) -> None:
+        """Commit every change of one checkout."""
+        place = where or self.root
+        assert run(place, *self.git, "add", "-A").returncode == 0
+        assert run(place, *self.git, "commit", "-qm", message).returncode == 0
+
+    def close_setup(self, number: int, name: str) -> subprocess.CompletedProcess[str]:
+        """Put the done-condition's output into a setup record and close it with ``done``."""
+        path = self.root / self.steps / f"{number:02d}-{name}.md"
+        output = "## Result\n\n```\n$ python3 -m pytest\n3 passed\n```\n"
+        path.write_text(path.read_text().replace("## Result\n", output, 1))
+        return self.step("done", str(number))
+
+    def worktree(self, number: int, name: str) -> Path:
+        """Create the worktree and branch of a parallel row, as the lead session does."""
+        path = self.root.parent / f"row{number}"
+        branch = f"step/{number}-{name}"
+        assert (
+            run(self.root, *self.git, "worktree", "add", "-q", "-b", branch, str(path)).returncode
+            == 0
+        )
+        return path
+
+    def conclude(self, where: Path, name: str, verdict: str) -> None:
+        """Write a result, a verdict and a consequence into one record, as /reevaluate does."""
+        path = where / self.steps / name
+        text = path.read_text().replace("## Result\n", "## Result\n\nError 4.1 K.\n", 1)
+        text = text.replace("Verdict: —", f"Verdict: {verdict}", 1)
+        text = text.replace(
+            "## Consequence for the plan\n", "## Consequence for the plan\n\nNone.\n", 1
+        )
+        path.write_text(text)
+
+
+def test_a_generated_project_runs_setup_rows_and_parallel_rows(tmp_path: Path) -> None:
+    """The scripted layer of the trial before v0.1.0 (study design, section 5.2).
+
+    Two setup rows close without a person, two exploratory rows run at once in their own
+    worktrees, a row that shares their folders is refused, a contradicted result holds up only
+    the row that waits for it, and the report lists the setup rows apart from the results.
+    """
+    root = tmp_path / "project"
+    assert copier(root, package_name="verify_me").returncode == 0
+    trial = TrialProject(root)
+    assert run(root, "git", "init", "-q").returncode == 0
+    (root / "docs" / "plan" / "PLAN.md").write_text(trial_plan())
+    trial.commit("init")
+
+    early = trial.step("new", "3", "a", "--from-plan")
+    assert early.returncode == 1 and "row 3 waits for row 1" in early.stdout
+
+    for number, name in ((1, "ci"), (2, "data")):
+        assert trial.step("new", str(number), name, "--from-plan").returncode == 0
+    assert "Rows in work: 2" in trial.step("ready").stdout
+    for number, name in ((1, "ci"), (2, "data")):
+        closed = trial.close_setup(number, name)
+        assert closed.returncode == 0, closed.stdout
+    assert trial.step("check").returncode == 0
+    trial.commit("setup rows done")
+
+    row3, row4 = trial.worktree(3, "a"), trial.worktree(4, "b")
+    assert trial.step("new", "3", "a", "--from-plan", where=row3).returncode == 0
+    overlap = trial.step("new", "6", "tuning", "--from-plan")
+    assert overlap.returncode == 1 and "both change src/verify_me/a" in overlap.stdout
+    started = trial.step("new", "4", "b", "--from-plan", where=row4)
+    assert started.returncode == 0, started.stdout
+    assert all(trial.step("check", where=w).returncode == 0 for w in (row3, row4, root))
+
+    trial.conclude(row3, "03-a.md", "contradicted")
+    trial.conclude(row4, "04-b.md", "confirmed")
+    for where, branch in ((row3, "step/3-a"), (row4, "step/4-b")):
+        trial.commit(f"conclude {branch}", where)
+        assert run(root, *trial.git, "merge", "-q", "--no-edit", branch).returncode == 0
+
+    held = trial.step("new", "5", "compare", "--from-plan")
+    assert held.returncode == 1 and "row 5 waits for row 3" in held.stdout
+    assert "row 5 waits for row 4" not in held.stdout
+
+    assert run(root, "python3", "tools/report.py", "write").returncode == 0
+    report = next((root / "docs" / "reports").glob("*-run.md")).read_text()
+    assert "2 setup row(s)" in report and "### Step 01" not in report
+    assert "Step 03 is contradicted. Row 5 waits until you have read it" in report
