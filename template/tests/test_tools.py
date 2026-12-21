@@ -3406,10 +3406,10 @@ def test_a_row_in_work_in_another_worktree_counts_against_this_checkout(repo: Pa
 
 def test_the_pages_name_the_rows_that_a_waiting_result_holds_up(repo: Path) -> None:
     """The plan page shows each row's folders and which rows a contradicted result holds."""
-    lines = []
+    lines: list[str] = []
     for line in OVERVIEW_PLAN.replace("Status: draft", "Status: approved 2026-12-01").split("\n"):
         found = re.match(r"^\| (\d) \| The ", line)
-        header = lines and lines[-1].startswith("| # | Step |")
+        header = bool(lines) and lines[-1].startswith("| # | Step |")
         if line.startswith("| # | Step |") or header:
             head, last, _ = line.rsplit("|", 2)
             cell = " Touches " if line.startswith("| #") else " --- "
