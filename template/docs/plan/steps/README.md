@@ -38,11 +38,14 @@ The record of an exploratory or reportable row made from a plan that has a Kind 
 the line `Kind:` too. The line is part of what the approval locks, so a row cannot be moved
 to a lighter kind after its approval.
 
-One record at a time is `open` or `awaiting analysis`, so two steps never run at once. A
-record in `awaiting acceptance` whose verdict is `confirmed` does not hold up the next step,
-and the user reads those acceptances together at the end of the run. A verdict of
-`contradicted` or `undecided` does hold it up, because the result may move the rows that
-follow (5.8).
+A record that is `open` or `awaiting analysis` is a row in work. In a plan whose Steps table
+has a Touches column, several rows may be in work at once, up to the cap of
+`docs/plan/README.md`, when their folders do not overlap (5.1). In a plan without the
+column, one record at a time is in work. A record in `awaiting acceptance` whose verdict is
+`confirmed` holds up no row, and the user reads those acceptances together at the end of the
+run. A verdict of `contradicted` or `undecided` holds up the rows that list its row under
+`Blocked by`, because the result may move them (5.8). In a plan without the column it holds
+up every later row.
 
 The line `Reaches the end goal:` says whether the branch of the step still leads to the end
 goal. A `no` in a record that a person accepted makes the step a **dead end** on the plan map
@@ -62,6 +65,7 @@ envelope the agent records its decisions instead of asking. They are read at the
 ```bash
 python3 tools/step_record.py new 3 scorer-baseline --title "The scorer reproduces table 2"
 python3 tools/step_record.py status
+python3 tools/step_record.py ready           # the rows in work and the rows that may start
 python3 tools/step_record.py done 1           # the agent closes a setup row's record
 python3 tools/step_record.py check            # the format and the locks
 ```

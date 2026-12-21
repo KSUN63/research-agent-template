@@ -71,6 +71,9 @@ the tier of the step, and runs the stages that the tier requires (3.2). A trivia
 as a comment, a docstring or formatting, needs lint only. The kind of the row sets where the
 agent stops. The agent closes a setup row when its done-condition passes. An exploratory row
 records a false assumption and goes on, and a reportable row stops at all three edges of 5.10.
+Ready rows that change different folders may run at once, each in its own worktree, up to the
+cap in `docs/plan/README.md` (5.1). A stop holds up its own row, and the questions are asked
+together at the end of the turn.
 
 | Stage | Skill | Rule |
 | --- | --- | --- |

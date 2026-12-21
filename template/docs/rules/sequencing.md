@@ -41,13 +41,42 @@ and asks the approval question instead.
 A revision of the plan is a planning session. The user sets `Status: draft`, the plan is
 revised, and the user approves it again.
 
-## 5.1 — one step at a time
+## 5.1 — one step at a time, and ready rows side by side
 
 Define the next step as the smallest piece that can be finished, tested, reviewed and merged
 on its own. **If it cannot be stated in one sentence with a done-condition, it is two
-steps.** Do not start the next step until the current one is closed (5.3). Parallelism
-happens inside a step (5.6), never across open steps. Before its work starts, a step states
-what it expects, and a person approves that statement (5.8).
+steps.** Before its work starts, a step states what it expects, and a person approves that
+statement (5.8). A row that lists another under `Blocked by` does not start until that row
+is settled.
+
+Rows that do not wait for each other may run at the same time, when the plan allows it:
+
+- A row is **ready** when every row in its `Blocked by` cell is settled. A row is settled
+  when its record is closed, when its setup record is done, or when it awaits the
+  acceptance of a `confirmed` result (5.8).
+- The **Touches** cell of each row lists the folders that the row changes, and the user
+  approves it with the plan. Two rows may be in work together only when no folder of one is
+  the same as, or lies inside, a folder of the other. A row's own step record and its own
+  cells of the plan are not listed, because every row changes them. An empty Touches cell
+  overlaps every folder, so its row runs alone.
+- At most as many rows are in work as the line `Rows in work at once:` of
+  `docs/plan/README.md` states, three by default. The line stands beside the budget, because
+  every row in work spends from it.
+- Each parallel row has its own worktree, branch, step record, budget and brief, and it ends
+  as its own pull request (`change-scope.md` 3.4). The lead writes the brief from files: the
+  plan row, its registration, the attempts that it cites and the handoff rules (5.5).
+- A parallel session does not message the other sessions, makes no worktree of its own, and
+  changes only the folders of its Touches cell. A change outside them is a stop at the
+  second edge of 5.10.
+
+`python3 tools/step_record.py ready` lists the rows in work, in this checkout and in every
+other worktree of the repository, and the ready rows that may start beside them. The lead
+creates each row's worktree and runs `step_record.py new <row> <name> --from-plan` inside it,
+one row after the other, so that each start is checked against the rows already started.
+That command refuses a row that is not ready, a row past the cap, and a row whose folders
+overlap a row in work. `step_record.py check` refuses records in work that break the cap or
+overlap. **A plan without a Touches column keeps one step in work at a time.** The tools see
+the worktrees of this machine only, so the lead also records each row's branch in the plan.
 
 ## 5.2 — step 1 of every plan is tests and CI, for every repository the plan touches
 
@@ -129,6 +158,9 @@ its phase is done writes `docs/plan/handoff.md` (6.10).
 
 ## 5.6 — parallelize inside a step, with named ownership
 
+This rule is about the parts of one step. Parallel rows (5.1) are whole steps, each with its
+own record and pull request, and the subagents of one step stay inside that step's folders.
+
 Use subagents when sub-tasks have disjoint files and independent verification. The plan
 states the split and who owns each file; anything that crosses a module boundary is
 sequenced, not parallelized, because the later agent must read the earlier one's final form.
@@ -205,11 +237,12 @@ the next step starts while it waits. The user reads those acceptances together a
 report that `tools/report.py` generates (5.11), rather than once per step in the middle of
 the run.
 
-**A verdict of `contradicted` or `undecided` does hold up the next step.** The result that
-disagrees with its expectation is the one that may move the rows that follow, and a run that
-carries on past it builds on a plan that the result has called into question. So the agent
-stops there and the user reads that record before the next step starts. One record at a time
-is `open` or `awaiting analysis`, which is what keeps two steps from running at once.
+**A verdict of `contradicted` or `undecided` does hold up the rows that wait for it.** The
+result that disagrees with its expectation is the one that may move the rows that follow,
+and a run that carries on past it builds on a plan that the result has called into question.
+So no row that lists it under `Blocked by` starts until the user has read that record. Rows
+that do not wait for it go on (5.1). In a plan without a Touches column, it holds up every
+later step, because one record at a time is `open` or `awaiting analysis` there.
 
 Three properties hold:
 
@@ -325,6 +358,16 @@ that requires a person to act is an instance of the second edge, among them a sc
    the registration writes "covered by the expectation" on that assumption's line and says
    what follows if it fails, the prediction still applies after it fails; the agent goes on,
    and `/reevaluate` records it as not held and covered.
+
+### A stop holds up one row, not the run
+
+When a step stops at one of these edges, the agent writes the question under **Open
+decisions** of the global plan, with the row that it blocks. It then starts or continues the
+next ready row (5.1), if the cap allows one. At the end of the turn, it asks every open
+question in one message, so that the user answers them together rather than once every few
+minutes. The run ends only when no ready row is left.
+
+### Everything else is the agent's to decide
 
 Everything else is decided by the agent and written into the choices table of the
 Investigation part, with the reason and the alternative that was rejected. The user reads

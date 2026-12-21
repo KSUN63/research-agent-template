@@ -50,8 +50,9 @@ the user has already answered.
    (6.12) says so in its plain line, with a rough cost that is labeled as an estimate.
 2. **Show it.** Build and publish the map as step 7 describes, and give the user the link. Say
    in a few sentences what you added to the user's plan and why, which idea of the user is
-   not on the path, and where the lines of work meet. Lines of work that could run at the same
-   time take turns for now, because one step is open at a time (5.1); say so.
+   not on the path, and where the lines of work meet. Say which lines of work could run at the
+   same time once the steps are worked out, because ready rows that change different folders
+   run side by side (5.1).
 3. **Ask for the user's opinion** on what would change the path, in the same message as the
    map: one question, the most important one first. When no such question is left, ask with
    the question prompt: this is my path, change something, or I have more to add. The user may
@@ -180,6 +181,14 @@ other change of the path goes back to step 2.
   number. A row whose done-condition states a number that the goal reports is reportable,
   and code that computes such a number is never setup. Name the kinds when you present the
   plan, because the kind decides where the agent stops and who closes the row.
+- **Give every row its Touches cell**: the folders or files that it changes, or `none`
+  (`change-scope.md` 3.3). Its own step record and its own cells of the plan are not listed.
+  List a folder that is in doubt, because an overlap only makes two rows take turns. Two
+  ready rows whose cells do not overlap may then run at the same time (5.1).
+- **State the cap beside the budget.** The line `Rows in work at once:` under **Budget** in
+  `docs/plan/README.md` says how many rows may be in work together, three by default. When
+  you present the plan, say which rows could run together and what that costs from the
+  budget, so the user approves both at once.
 - **Write the registration of an exploratory or reportable row into the plan, under
   `## Registrations`, as a
   `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected

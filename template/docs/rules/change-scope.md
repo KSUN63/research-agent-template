@@ -69,6 +69,9 @@ row as reportable, which is the process that it had.
   joined by `&&` stops at the first failure, so it hides the state of every command after it.
 - Every row states its **kind**: setup, exploratory or reportable (3.2). When the kind is in
   doubt, choose the one with more process.
+- Every row lists in its **Touches** cell the folders that it changes, such as `src/scorer`
+  or `.github`, or `none`. Two rows whose folders do not overlap may run at the same time
+  once both are ready (`sequencing.md` 5.1). A folder that is in doubt is listed.
 - Every exploratory or reportable row that reaches the standard or load-bearing tier states
   its **registration**, as
   a `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected
@@ -88,7 +91,11 @@ row as reportable, which is the process that it had.
 
 ## 3.4 — what one pull request contains
 
-One step is one branch and one pull request.
+One step is one branch and one pull request. A parallel row (`sequencing.md` 5.1) is no
+exception. It has its own worktree and branch, and its pull request changes only the folders
+of its Touches cell, its own step record and its own cells of the plan. When two such pull
+requests both change `PLAN.md`, the later one is rebased onto the earlier and keeps the
+cells of both rows.
 
 | Rule | Detail |
 | --- | --- |

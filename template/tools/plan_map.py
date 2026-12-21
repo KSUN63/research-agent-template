@@ -470,10 +470,24 @@ class PlanOverview:
                 )
             elif record.state == "awaiting acceptance":
                 items.append(
-                    f"{name}: its verdict is {record.verdict}, so the next step waits "
+                    f"{name}: its verdict is {record.verdict}, so {self._held_up(number)} "
                     f"until you have read {path}." + _goal_note(record.reaches_goal)
                 )
         return items
+
+    def _held_up(self, number: int) -> str:
+        """Return which steps a result that waits to be read holds up (5.8).
+
+        In a plan with a Touches column, only the rows that list it under Blocked by wait.
+        """
+        if not self.steps.touches_column:
+            return "the next step waits"
+        rows = self.steps.waiting_on(number)
+        if not rows:
+            return "no step waits for it, and the others go on"
+        if len(rows) == 1:
+            return f"step {rows[0]} waits for it"
+        return "steps " + ", ".join(str(n) for n in rows) + " wait for it"
 
     def cut_off(self) -> list[str]:
         """Return a sentence for each unfinished row that waits for a dead-end row."""
@@ -752,6 +766,12 @@ class MindMap:
             said += " You have not accepted the analysis yet."
         return said
 
+    def _touches(self, row: StepRow) -> str:
+        """Return the folders that a row changes, as its Touches cell states them."""
+        if row.touches is None:
+            return "not stated, so this step runs alone"
+        return ", ".join(f"`{folder or '.'}`" for folder in row.touches) or "no folder"
+
     def _row_panel(self, row: StepRow) -> dict[str, Any]:
         plan = self.overview
         rows = plan.rows
@@ -774,6 +794,8 @@ class MindMap:
             ["Tier", row.tier],
             ["Registration", self._registration(row)],
         ]
+        if self.overview.steps.touches_column:
+            details.insert(5, ["Touches", self._touches(row)])
         if record is not None:
             verdict = f", verdict {record.verdict}" if record.verdict else ""
             details.append(

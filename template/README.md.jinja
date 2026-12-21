@@ -92,7 +92,9 @@ python3 tools/step_record.py approve plan --by "<your name>"
 
 One step per session. For each step the agent writes the contract, the code and the tests,
 has the code reviewed by a separate agent, states what is not yet done, records the attempt,
-and prepares one pull request. You review and merge.
+and prepares one pull request. You review and merge. Steps that do not wait for each other
+and change different folders run at the same time, each in its own session and worktree, up
+to the number of rows that `docs/plan/README.md` allows, three by default.
 
 Work that the agent finds or thinks of and that the step does not need goes into
 `docs/plan/queue.md`. You hear about a queued item only when it blocks the step or shows

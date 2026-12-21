@@ -1,14 +1,14 @@
 ---
 name: work
-description: Implementation session. Take the next open step of the approved plan, set its tier, and run it through the pipeline to closure. Use whenever asked to add, build, implement, extend or fix anything beyond a trivial change. This is the default entry point for implementation work.
+description: Implementation session. Take the ready steps of the approved plan, start each ready row that may run beside the others in its own worktree, set its tier, and run it through the pipeline to closure. Use whenever asked to add, build, implement, extend or fix anything beyond a trivial change. This is the default entry point for implementation work.
 argument-hint: "[plan row or what to build]"
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task, Skill
 ---
 
 # Work item
 
-`docs/rules/sequencing.md` 5.0, 5.1, 5.4 and 5.8, and `docs/rules/change-scope.md` are the
-authority.
+`docs/rules/sequencing.md` 5.0, 5.1, 5.4, 5.8 and 5.10, and `docs/rules/change-scope.md` are
+the authority.
 
 ## 1. Check the phase
 
@@ -25,7 +25,41 @@ grep -m1 '^Status:' docs/plan/PLAN.md
   steps** and ask the user. Work that has no row does not start (3.1).
 - An idea of your own that is not a row: add it to the task queue (3.7) and continue.
 
-## 2. Read before building
+## 2. Find the ready rows and start each one (5.1)
+
+```bash
+python3 tools/step_record.py ready
+```
+
+It lists the rows in work, here and in every other worktree of this repository, and each
+ready row with whether it may start now. In a plan without a Touches column one row runs at
+a time: take the first ready row and go on to section 3.
+
+When more than one row may start, this session is the **lead**. For each row that it starts,
+in row order:
+
+1. Create a worktree on the branch `step/<row>-<short-name>`, cut from the default branch.
+   Inside it, run `python3 tools/step_record.py new <row> <short-name> --from-plan`, and run
+   `ready` again before the next row, because a started row changes what the others may do.
+   A row without a registration in the plan gets its record through `/register-step`
+   instead, and waits for the user's approval.
+2. Write the brief from files: the plan row, its registration, the attempt ids that it
+   cites, its budget, its Touches folders and these rules. The parallel session works only
+   in its worktree and changes only those folders. It makes no worktree of its own and does
+   not message the other sessions. It runs sections 3 to 9 of this skill and ends with its
+   own pull request.
+3. Start the row by the best means that the client offers. That is a new session where the
+   client has a tool for one, and else a subagent in the row's worktree. Without either,
+   write the brief to `docs/plan/local/<row>-<short-name>.md` in that worktree, and the user
+   starts it.
+4. Tell the user in one line which rows run where.
+
+The lead may run one of the rows itself, in that row's worktree. It reads each row's report
+when the row ends, runs `ready` again, and starts what has become ready. `ready` sees the
+worktrees of this machine only, so a row that runs elsewhere is tracked through its Branch
+cell in the plan.
+
+## 3. Read before building
 
 - The global plan `docs/plan/PLAN.md`. Edit only the row of this step.
 - The local plan of the chunk, `docs/plan/local/<plan row>-<short-name>.md`; create it when
@@ -36,7 +70,7 @@ grep -m1 '^Status:' docs/plan/PLAN.md
   `docs/plan/prior-work.md` that the plan row cites, and `.local/notes.md` for what is known
   about this machine.
 
-## 3. State the step and its tier
+## 4. State the step and its tier
 
 One sentence, a done-condition that is a command with its expected result, and the tier
 (3.2). When the step does not fit the limits of one pull request (3.4), split it and update
@@ -47,7 +81,7 @@ For a step that needs a scheduler, an accelerator or a data file: run
 reference script in `.local/submit/`, and submit only when `scheduler.agent_may_submit` is
 true. Otherwise prepare the script and give the user the command.
 
-## 4. Lock the registration (5.8)
+## 5. Lock the registration (5.8)
 
 When the plan row is a **setup** row (its Kind cell), run
 `python3 tools/step_record.py new <row> <short-name> --from-plan`, do the work, put the
@@ -65,9 +99,11 @@ python3 tools/step_record.py new <row> <short-name> --from-plan
 ```
 
 The approval of the plan locks the record, the turn does not end, and the work starts. The
-tool refuses when the plan is not approved, when the row states fewer than five parts, or
-when another record still holds up the step. **That refusal is a stop for the user** (5.10,
-the second edge), and never a thing to work around by editing the plan or the record.
+tool refuses when the plan is not approved or when the row states fewer than five parts.
+**That refusal is a stop for the user** (5.10, the second edge), and never a thing to work
+around by editing the plan or the record. It also refuses a row that is not ready, a row past
+the cap of rows in work, and a row whose folders overlap a row in work. That row waits, and
+another ready row may start (section 2).
 
 When the row has no registration, because the step was added after the plan was approved,
 run `/register-step` instead. It writes the record and the turn ends, and a person approves
@@ -81,7 +117,7 @@ Set the Status cell of the plan row to `in progress` once the record is locked;
 Run a skill through the Skill tool where the session has it. Otherwise read its `SKILL.md`
 and follow it, and say so in the handoff.
 
-## 5. Run the step to closure
+## 6. Run the step to closure
 
 | Tier | Stages |
 | --- | --- |
@@ -89,11 +125,12 @@ and follow it, and say so in the handoff.
 | Standard | `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/reevaluate` → `/ship-slice`; the user accepts the record (5.8) |
 | Load-bearing | The Standard stages, a second review from a different angle, a run against real inputs, and approval of the pull request by a person. |
 
-**Do not start the next step while the current one holds it up.** A step holds up the next
-one until it is committed with its analysis, and also after that while its verdict is
-`contradicted` or `undecided` and the user has not accepted it (5.8). A `confirmed` record
-waits for the user's acceptance at the end of the run. Work in parallel only inside
-a step, and only where the parts have disjoint files and independent verification (5.6).
+**Start no row that waits for an unsettled one.** A row waits for each row of its `Blocked
+by` cell until that row is committed with its analysis. When its verdict is `contradicted` or
+`undecided`, the row also waits until the user has accepted that record (5.8). A `confirmed`
+record waits for the user's acceptance at the end of the run and holds up nothing. Inside one
+step, work in parallel only where the parts have disjoint files and independent verification
+(5.6).
 
 **Register every run before it starts** (6.12). A run is work that spends computing time,
 money or a shared machine. Run `python3 tools/runs.py plan` when the plan did not list it yet,
@@ -106,10 +143,11 @@ next approach starts, and add the approach to the Result section of the step rec
 
 `/reevaluate` writes the result, the analysis and the proposals for the remaining plan, and
 then `/ship-slice` commits the step. A `confirmed` record then waits for the user's
-acceptance without holding up the next step; for `contradicted` or `undecided` the turn ends
-and the next step waits until the user has accepted the record (5.8).
+acceptance without holding up the next step. For `contradicted` or `undecided`, the rows that
+wait for it do not start until the user has accepted the record, and any other ready row goes
+on (5.8). In a plan without a Touches column, the turn ends there.
 
-## 6. Keep the step at its planned size (3.7)
+## 7. Keep the step at its planned size (3.7)
 
 Before the first edit, list the files and the functions in them that the done-condition
 needs, with one line of reason each (`change-scope.md` 3.1). Edit only those, and choose the
@@ -123,10 +161,10 @@ that blocks the step or that shows something broken that worked before. End each
 added items with the line from `python3 tools/task_queue.py summary`, and nothing more about
 them.
 
-## 7. Hand the user the report of the run (5.11)
+## 8. Hand the user the report of the run (5.11)
 
-When the plan has no further open row, or when the step stopped at one of the three edges of
-5.10, write the report before the turn ends:
+When no row is ready or in work any more, or when every row that is left waits for an answer
+of the user (5.10), write the report before the turn ends:
 
 ```bash
 python3 tools/report.py write
@@ -137,7 +175,7 @@ report to the user, and give the user the path and what the report asks of them.
 from `report.py check` names a record that would make the report untrue: fix the record,
 never the report.
 
-## 8. Leave a handoff (5.5)
+## 9. Leave a handoff (5.5)
 
 At the end of each chunk, write a handoff for a reader who has none of this conversation. It
 states what exists, and what is verified and what is `not-verified`, with numbers and their
@@ -171,3 +209,9 @@ prints.
   is absent and that neither the plan row nor the Discretion part anticipated is this edge,
   because every assumption states its source. It is not a license to continue with
   `not-verified`.
+
+**A stop holds up its own row, not the run.** Write the question under **Open decisions** of
+the plan, with the row that it blocks, and go on with the next ready row, up to the cap. At
+the end of the turn, ask every open question in one message, so that the user answers them
+together. A parallel session that stops writes its question in its own branch, ends its turn
+with a handoff, and the lead asks the user (5.10).
