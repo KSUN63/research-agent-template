@@ -4,14 +4,22 @@
 Reports how many of the project's hooks the session's settings wire, the end goal, unpinned
 frozen values, the step records, uncommitted source, the review records, and the most recent
 attempts that did not work, so that a session starts from what earlier sessions learned.
+
+Claude Code also runs this hook with the source ``compact`` after it compacts a
+conversation. While a step record is in work, the hook then adds the record's registration,
+the recent attempts that did not work and the open decisions of the plan, because the
+summary of a compacted conversation can lose them. At the second compaction of one session in
+the same record, it states that the session ends with a handoff (memory-and-data.md 6.10).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _common import (
@@ -29,7 +37,13 @@ from _common import (
     task_queue_summary,
 )
 
-MAX = 9000
+# Claude Code keeps at most 10,000 characters of the context that a hook adds.
+LIMIT = 9500
+HANDOFF_AT = 2
+COUNTS = ".local/compactions.json"
+PLAN = "docs/plan/PLAN.md"
+ATTEMPTS = "memory/attempts.jsonl"
+NO_ANSWER = ("", "—", "-", "todo", "open")
 HANDOFF = "docs/plan/handoff.md"
 MEMORY_FILES = (
     HANDOFF,
@@ -45,6 +59,184 @@ MEMORY_FILES = (
     "memory/feedback.jsonl",
     "memory/runs.jsonl",
 )
+
+
+def clip(text: str, limit: int, where: str) -> str:
+    """Return *text* cut to *limit* characters, with a line that says how much was cut and where
+    the whole text is. A text that fits is returned unchanged."""
+    if len(text) <= limit:
+        return text
+    keep = max(limit - 160, 0)
+    cut = len(text) - keep
+    return f"{text[:keep].rstrip()}\n[{cut} more characters are not shown here; see {where}.]"
+
+
+def failed_attempts(root: Path) -> tuple[int, list[dict[str, Any]]]:
+    """Return how many attempts are recorded, and those that did not work and were not
+    corrected by a later entry, oldest first."""
+    log = root / ATTEMPTS
+    entries = []
+    for raw in log.read_text(errors="replace").splitlines() if log.is_file() else []:
+        try:
+            entry = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(entry, dict):
+            entries.append(entry)
+    superseded = {e.get("supersedes") for e in entries}
+    failed = [e for e in entries if e.get("outcome") != "worked" and e.get("id") not in superseded]
+    return len(entries), failed
+
+
+def attempt_line(entry: dict[str, Any]) -> str:
+    """Return one attempt as a short list item."""
+    return (
+        f"- {entry.get('id')} [{entry.get('outcome')}] {str(entry.get('goal'))[:120]} "
+        f"Lesson: {str(entry.get('lesson'))[:160]}"
+    )
+
+
+def open_decisions(root: Path) -> list[str]:
+    """Return the rows under **Open decisions** in the plan that hold no answer yet."""
+    plan = root / PLAN
+    text = plan.read_text(errors="replace") if plan.is_file() else ""
+    found = re.search(r"^## Open decisions[ \t]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    body = re.sub(r"<!--.*?-->", "", found.group(1), flags=re.S) if found else ""
+    rows = [ln.strip() for ln in body.splitlines() if ln.strip().startswith("|")]
+    decisions = []
+    for line in rows[2:]:  # the header and the separator come first
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip("|"))]
+        cells += [""] * (4 - len(cells))
+        if cells[0] and cells[3].lower() in NO_ANSWER:
+            decisions.append(
+                f"- {cells[0]} (blocks step {cells[1] or '—'}; needed by {cells[2] or '—'})"
+            )
+    return decisions
+
+
+class Compactions:
+    """Counts the compactions of each session in each step record.
+
+    The count lives in an untracked file under ``.local/``, keyed by the session and the
+    record, so that a fresh session that continues a step starts again from one.
+    """
+
+    KEEP = 50
+
+    def __init__(self, root: Path) -> None:
+        self.path = root / COUNTS
+        self.saved = True
+
+    def _read(self) -> dict[str, int]:
+        try:
+            loaded = json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(loaded, dict):
+            return {}
+        return {str(k): v for k, v in loaded.items() if isinstance(v, int)}
+
+    def add(self, session: str, records: list[str]) -> int:
+        """Count one compaction in each of *records* and return the highest count."""
+        counts = self._read()
+        for name in records:
+            key = f"{session} {name}"
+            counts[key] = counts.pop(key, 0) + 1  # moved to the end, so the newest are kept
+        kept = dict(list(counts.items())[-self.KEEP :])
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(kept, indent=1) + "\n")
+        except OSError:
+            self.saved = False
+        return max(kept.get(f"{session} {name}", 1) for name in records)
+
+
+class Reanchor:
+    """What the hook adds after a compaction while one or more step records are in work."""
+
+    REGISTRATION = 4500
+    ATTEMPTS = 1500
+    DECISIONS = 1200
+
+    def __init__(self, root: Path, records: list[Any], session: str) -> None:
+        self.root = root
+        self.records = records
+        self.count = Compactions(root)
+        self.n = self.count.add(session, [r.name for r in records])
+
+    def registration(self, record: Any, limit: int) -> str:
+        """Return the registration of *record*, or its title and done-condition without one."""
+        import step_record
+
+        title = record.text.split("\n", 1)[0].lstrip("# ").strip()
+        where = f"docs/plan/steps/{record.name}"
+        parts = [(p, record.part(p)) for p in step_record.PARTS]
+        if any(text for _, text in parts):
+            body = "\n\n".join(f"### {p}\n\n{text or '(empty)'}" for p, text in parts)
+            return clip(f"Registration of {where} ({title}):\n\n{body}", limit, where)
+        return clip(
+            f"{where} ({title}) has no registration. Done when: {self.done_when(record.number)}",
+            limit,
+            where,
+        )
+
+    def done_when(self, number: int) -> str:
+        """Return the done-condition of plan row *number*, or why it cannot be read."""
+        try:
+            import plan_steps
+
+            row = plan_steps.StepsTable.load(self.root).counted.get(number)
+        except Exception as exc:  # the plan may be in any state; this hook never fails
+            return f"not-verified, because {PLAN} could not be read ({exc})."
+        return row.done_when if row else f"not-verified, because {PLAN} has no row {number}."
+
+    def attempts(self) -> str:
+        """Return the five most recent attempts that did not work."""
+        _total, failed = failed_attempts(self.root)
+        if not failed:
+            return f"{ATTEMPTS} holds no attempt that did not work."
+        lines = "\n".join(attempt_line(e) for e in failed[-5:])
+        text = f"The most recent attempts that did not work, from {ATTEMPTS}:\n{lines}"
+        return clip(text, self.ATTEMPTS, ATTEMPTS)
+
+    def decisions(self) -> str:
+        """Return the open decisions of the plan."""
+        found = open_decisions(self.root)
+        if not found:
+            return f"{PLAN} lists no open decision without an answer."
+        text = f"Open decisions under **Open decisions** in {PLAN}:\n" + "\n".join(found)
+        return clip(text, self.DECISIONS, PLAN)
+
+    def handoff(self) -> str | None:
+        """Return the statement that the session ends with a handoff, from the second time on."""
+        if self.n < HANDOFF_AT:
+            return None
+        steps = ", ".join(str(r.number) for r in self.records)
+        return (
+            f"This is compaction {self.n} of this session in the same step record. Under "
+            "memory-and-data.md 6.10, a session that is compacted a second time in one step "
+            f"finishes the edit in progress, writes {HANDOFF} as 6.10 describes, and ends the "
+            'turn. Its last message tells the user in one line: "This session was compacted '
+            f"{self.n} times in step {steps}, so a fresh session should continue the step from "
+            f'{HANDOFF}."'
+        )
+
+    def text(self) -> tuple[str, str]:
+        """Return the re-anchoring text and the handoff statement, which may be empty."""
+        names = ", ".join(f"docs/plan/steps/{r.name}" for r in self.records)
+        head = (
+            f"The conversation was compacted (compaction {self.n} of this session while "
+            f"{names} is in work). The registration, the recent attempts that did not work "
+            "and the open decisions follow from the files, because a summary of the "
+            "conversation can drop them. An approach that is rejected during the step is "
+            "recorded with /record-attempt when it is rejected (memory-and-data.md 6.1)."
+        )
+        if not self.count.saved:
+            head += f" The count could not be written to {COUNTS}, so it is not-verified."
+        share = self.REGISTRATION // len(self.records)
+        parts = [head, *(self.registration(r, share) for r in self.records)]
+        parts += [self.attempts(), self.decisions()]
+        return "\n\n".join(parts), self.handoff() or ""
 
 
 def main() -> None:
@@ -145,26 +337,12 @@ def main() -> None:
             + ". The Stop hook requires a review record for this state."
         )
 
-    log = root / "memory" / "attempts.jsonl"
-    if log.is_file():
-        entries = []
-        for raw in log.read_text(errors="replace").splitlines():
-            try:
-                entries.append(json.loads(raw))
-            except json.JSONDecodeError:
-                continue
-        superseded = {e.get("supersedes") for e in entries}
-        not_worked = [
-            e for e in entries if e.get("outcome") != "worked" and e.get("id") not in superseded
-        ]
-        summary = f"memory/attempts.jsonl holds {len(entries)} recorded attempts"
+    if (root / ATTEMPTS).is_file():
+        total, not_worked = failed_attempts(root)
+        summary = f"{ATTEMPTS} holds {total} recorded attempts"
         if not_worked:
-            summary += f"; {len(not_worked)} did not work. The most recent of those:"
-            for e in not_worked[-5:]:
-                summary += (
-                    f"\n- {e.get('id')} [{e.get('outcome')}] {str(e.get('goal'))[:120]} "
-                    f"Lesson: {str(e.get('lesson'))[:160]}"
-                )
+            summary += f"; {len(not_worked)} did not work. The most recent of those:\n"
+            summary += "\n".join(attempt_line(e) for e in not_worked[-5:])
         summary += "\n`python3 tools/memory.py search <terms>` lists prior attempts on a topic."
         lines.append(summary)
 
@@ -208,7 +386,15 @@ def main() -> None:
     n_rev = len(list(reviews.glob("*.md"))) if reviews.is_dir() else 0
     lines.append(f"Review records so far: {n_rev}.")
 
-    context("SessionStart", "\n\n".join(lines)[:MAX])
+    summary = "\n\n".join(lines)
+    in_work = records.in_work() if records is not None else []
+    if event.get("source") != "compact" or not in_work:
+        context("SessionStart", clip(summary, LIMIT, "the files that it names"))
+        return
+    anchor, handoff = Reanchor(root, in_work, str(event.get("session_id") or "")).text()
+    room = LIMIT - len(anchor) - len(handoff) - 4
+    pieces = [clip(summary, room, "the files that it names"), anchor, handoff]
+    context("SessionStart", "\n\n".join(p for p in pieces if p))
 
 
 if __name__ == "__main__":

@@ -1116,3 +1116,115 @@ def test_stop_gate_asks_no_review_while_a_setup_row_is_in_work(project: Path) ->
     record.write_text(record.read_text().replace("## Result\n", "## Result\n\n```\nok\n```\n"))
     assert step_tool(project, "done", "1").returncode == 0
     assert stop(project)["decision"] == "block"
+
+
+def compact(project: Path, session: str = "s1", source: str = "compact") -> str:
+    """Run SessionStart as Claude Code runs it after a compaction, and return what it adds."""
+    event = {"hook_event_name": "SessionStart", "source": source, "session_id": session}
+    done = run_hook("session_start.py", project, json.dumps(event))
+    assert done.returncode == 0, done.stderr
+    return str(json.loads(done.stdout)["hookSpecificOutput"]["additionalContext"])
+
+
+COUNTS = ".local/compactions.json"
+DECISIONS = (
+    "\n## Open decisions\n\n| Decision | Blocks step | Needed by | Answer |\n"
+    "| --- | --- | --- | --- |\n"
+    "| May the step skip the two systems without a reference? | 3 | Row 4 | — |\n"
+    "| Which units does the table use? | 3 | Row 3 | kcal/mol, from the paper |\n"
+)
+
+
+@pytest.fixture
+def in_work(working: Path) -> Path:
+    """A project whose step record 3 is approved and open, with an attempt and two decisions."""
+    approve(working)
+    plan = working / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text() + DECISIONS)
+    (working / "memory").mkdir()
+    entry = {
+        "id": "a-7",
+        "outcome": "failed",
+        "goal": "Run all 12 systems",
+        "lesson": "Start small",
+    }
+    (working / "memory" / "attempts.jsonl").write_text(json.dumps(entry) + "\n")
+    return working
+
+
+def test_the_first_compaction_restores_the_registration_and_counts_one(in_work: Path) -> None:
+    text = compact(in_work)
+    assert "Registration of docs/plan/steps/03-scorer.md" in text
+    assert "At least 10 of 12 systems within 0.5." in text  # the expected outcome
+    assert "a-7 [failed] Run all 12 systems Lesson: Start small" in text
+    assert "May the step skip the two systems" in text
+    assert "Which units does the table use?" not in text  # it has an answer
+    assert "/record-attempt" in text and "handoff.md" not in text.split("Phase:")[0]
+    assert "a fresh session should continue" not in text
+    assert json.loads((in_work / COUNTS).read_text()) == {"s1 03-scorer.md": 1}
+
+
+def test_the_second_compaction_ends_with_the_handoff(in_work: Path) -> None:
+    compact(in_work)
+    text = compact(in_work)
+    assert "compaction 2 of this session" in text
+    assert text.rstrip().endswith(
+        '"This session was compacted 2 times in step 3, so a fresh session should continue '
+        'the step from docs/plan/handoff.md."'
+    ), text[-400:]
+    assert "a fresh session should continue" not in compact(in_work, session="s2")
+
+
+def test_a_startup_adds_nothing_about_a_compaction(in_work: Path) -> None:
+    for source in ("startup", "resume", "clear"):
+        text = compact(in_work, source=source)
+        assert "The conversation was compacted" not in text, source
+        assert "Registration of" not in text, source
+    assert not (in_work / COUNTS).exists()
+
+
+def test_a_compaction_with_no_record_in_work_adds_nothing(working: Path) -> None:
+    """The record of the fixture is a draft, so no step is in work."""
+    assert compact(working) == compact(working, source="startup")
+    assert not (working / COUNTS).exists()
+
+
+@pytest.mark.adversarial
+def test_a_long_registration_stays_under_the_limit_and_names_the_cut(working: Path) -> None:
+    record = working / STEP
+    long = "Run the scorer on 12 systems. " + "The detail of one system. " * 900
+    record.write_text(record.read_text().replace("Run the scorer on 12 systems.", long))
+    approve(working)
+    (working / "memory").mkdir()
+    lesson = "x" * 3000
+    lines = [
+        {"id": f"a-{i}", "outcome": "failed", "goal": "g" * 500, "lesson": lesson}
+        for i in range(40)
+    ]
+    (working / "memory" / "attempts.jsonl").write_text("".join(json.dumps(e) + "\n" for e in lines))
+    compact(working)
+    text = compact(working)
+    assert len(text) < 10_000, len(text)
+    assert "more characters are not shown here; see docs/plan/steps/03-scorer.md" in text
+    assert "a-39 [failed]" in text and "a-34 [failed]" not in text
+    assert text.rstrip().endswith('docs/plan/handoff.md."')
+
+
+def test_a_record_without_a_registration_is_restored_by_its_done_condition(
+    working: Path,
+) -> None:
+    """A record with no registration parts, such as a short record, shows its done-condition."""
+    (working / "tools" / "plan_steps.py").write_text((TOOLS / "plan_steps.py").read_text())
+    (working / "docs" / "plan" / "PLAN.md").write_text(
+        "# Global plan\n\nStatus: approved\n\n## Steps\n\n"
+        "| # | Step | Done when | Tier | Status | Blocked by |\n"
+        "| --- | --- | --- | --- | --- | --- |\n"
+        "| 3 | The scorer runs | `make score` exits 0 | standard | in progress | — |\n"
+    )
+    record = working / STEP
+    text = record.read_text().replace("Status: draft", "Status: approved", 1)
+    start, end = text.index("### Investigation"), text.index("## Result")
+    record.write_text(text[:start] + text[end:])
+    out = compact(working)
+    assert "03-scorer.md (Step 3: The scorer runs) has no registration" in out, out[-600:]
+    assert "Done when: `make score` exits 0" in out
