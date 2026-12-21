@@ -68,7 +68,8 @@ python3 diagnostics/parallel-rows/scenario.py
 
 Eleven tests were added to `template/tests/test_tools.py` and one to
 `template/tests/test_hooks.py`, and three older tests now say that they cover a plan without
-the column. Eight of the new tests are marked adversarial. `mutate.py` removes one check at a
+the column. Seven of the new tests are marked adversarial, and the new hook test also
+checks a failure path. `mutate.py` removes one check at a
 time from a copy of the template and runs the tests that guard it; all seven mutations were
 caught, as `mutate-output.txt` shows.
 
