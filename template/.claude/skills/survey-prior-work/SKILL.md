@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task, Agent, WebSearch, WebF
 
 # Survey prior work
 
-`.claude/rules/sequencing.md` 5.9 is the authority.
+`docs/rules/sequencing.md` 5.9 is the authority.
 
 This skill runs in the planning session, before `docs/plan/PLAN.md` is written. `/onboard` may
 already have written a first set of entries; do not repeat its searches. A method that

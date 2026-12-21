@@ -7,8 +7,8 @@ allowed-tools: Read, Write, Grep, Glob, Bash, Task
 
 # Close the step
 
-`.claude/rules/sequencing.md` 5.3 is the authority and fixes the order.
-`.claude/rules/change-scope.md` 3.4 states what one pull request contains.
+`docs/rules/sequencing.md` 5.3 is the authority and fixes the order.
+`docs/rules/change-scope.md` 3.4 states what one pull request contains.
 
 ## Before anything: is this one step?
 

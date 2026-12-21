@@ -67,8 +67,9 @@ starts the skill of the same name in one of them.
    `PROJECT` below is the full path of that folder.
 2. **Check the setup.** Run `python3 "PROJECT/tools/outer_folder.py" check`. When it reports a
    difference, tell the user in one sentence what it says, and go on.
-3. **Read** `PROJECT/CLAUDE.md` and the files in `PROJECT/.claude/rules/`, which a session in the
-   project folder would have loaded at its start.
+3. **Read** `PROJECT/CLAUDE.md`, which a session in the project folder would have loaded at its
+   start. The rules in `PROJECT/docs/rules/` are read when the work needs them, as in the
+   project folder.
 4. **Follow** `PROJECT/.claude/skills/{name}/SKILL.md`. It is written for a session in the project
    folder, so read it as follows:
    - Start each command with `cd "PROJECT" &&`. Each path in it is a path in the project.
@@ -76,11 +77,11 @@ starts the skill of the same name in one of them.
      `PROJECT/.claude/skills/unslop/SKILL.md`. Read that file and follow it.
    - An agent that it names is a subagent type in this folder too. Name `PROJECT` in the message
      that starts it. When the type is missing, follow 4.7 of
-     `PROJECT/.claude/rules/working-method.md` with the file `PROJECT/.claude/agents/<name>.md`.
+     `PROJECT/docs/rules/working-method.md` with the file `PROJECT/.claude/agents/<name>.md`.
 
 Everything else in this folder belongs to the user and is not part of the project. Read only
 what the user points to, and change none of it. Ask before any text, data, name or path from it
-goes into the project (`PROJECT/.claude/rules/memory-and-data.md` 6.10).
+goes into the project (`PROJECT/docs/rules/memory-and-data.md` 6.10).
 """
 
 AGENT = """---

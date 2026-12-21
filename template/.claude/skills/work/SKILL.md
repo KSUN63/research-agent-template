@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task, Skill
 
 # Work item
 
-`.claude/rules/sequencing.md` 5.0, 5.1, 5.4 and 5.8, and `.claude/rules/change-scope.md` are the
+`docs/rules/sequencing.md` 5.0, 5.1, 5.4 and 5.8, and `docs/rules/change-scope.md` are the
 authority.
 
 ## 1. Check the phase

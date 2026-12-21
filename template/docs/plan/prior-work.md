@@ -2,7 +2,7 @@
 
 What is already published or implemented for the methods and the comparisons of this
 project. `/survey-prior-work` writes this file during planning, from the reports of the
-`literature-scout` agents (`.claude/rules/sequencing.md` 5.9). The plan rows and the step
+`literature-scout` agents (`docs/rules/sequencing.md` 5.9). The plan rows and the step
 records cite an entry by its id.
 
 An entry is never removed. An entry that turned out to be wrong gets the status `withdrawn`

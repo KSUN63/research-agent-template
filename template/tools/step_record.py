@@ -109,7 +109,7 @@ TODO
 ### Discretion
 
 <!-- What the agent decides alone inside this step, and where it stops instead of asking
-     (`.claude/rules/sequencing.md` 5.10). The first row states the budget, in the unit that
+     (`docs/rules/sequencing.md` 5.10). The first row states the budget, in the unit that
      the `Resource` column of the plan row uses. Where the step spends nothing that can be
      measured, the bound reads "the done-condition bounds this step"; no figure is invented.
      A row without a bound is not a discretion row. -->

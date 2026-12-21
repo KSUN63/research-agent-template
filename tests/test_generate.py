@@ -7,6 +7,7 @@ Requires ``copier``, ``uv`` and ``git`` on PATH, and network access for ``uv syn
 """
 
 import ast
+import re
 import shutil
 import subprocess
 import tomllib
@@ -15,6 +16,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+# The lines that Claude Code loads into every session of a generated project.
+ALWAYS_LOADED_LIMIT = 150
 ANSWERS = {
     "project_name": "Verify Me",
     "end_goal": "State X is reached at a cost below Y on system Z.",
@@ -77,7 +80,7 @@ def test_generated_project_passes_its_own_checks(
     )
     assert done.returncode == 0, done.stderr
 
-    rules = {p.name for p in (project / ".claude" / "rules").iterdir()}
+    rules = {p.name for p in (project / "docs" / "rules").iterdir()}
     assert "writing-style.md" in rules
     assert (f"domain-{domain}.md" in rules) == (domain != "general")
     assert not any("{" in name or "~" in name for name in rules)
@@ -95,6 +98,40 @@ def test_generated_project_passes_its_own_checks(
         done = run(project, *command)
         assert done.returncode == 0, f"{' '.join(command)}\n{done.stdout}\n{done.stderr}"
     assert run(project, "git", "status", "--porcelain").stdout == "", "the checks changed files"
+
+
+def always_loaded_lines(project: Path) -> dict[str, int]:
+    """Return the files that Claude Code loads at every session start, with their lines.
+
+    Those are ``CLAUDE.md``, each file that it imports with ``@path``, and each Markdown file
+    under ``.claude/rules/`` without a ``paths`` restriction
+    (https://code.claude.com/docs/en/memory.md).
+    """
+    claude = project / "CLAUDE.md"
+    files = {"CLAUDE.md": claude}
+    for target in re.findall(r"^@(\S+)", claude.read_text(), flags=re.MULTILINE):
+        files[target] = project / target
+    rules = project / ".claude" / "rules"
+    if rules.is_dir():
+        for path in rules.rglob("*.md"):
+            if not path.read_text().startswith("---\npaths:"):
+                files[str(path.relative_to(project))] = path
+    return {name: len(path.read_text().splitlines()) for name, path in files.items()}
+
+
+@pytest.mark.parametrize("domain", ["computational-chemistry", "machine-learning", "general"])
+def test_every_session_loads_at_most_the_line_limit(domain: str, tmp_path: Path) -> None:
+    """The rules are read on demand, so a session starts with a short context (design 3.1)."""
+    project = tmp_path / "project"
+    done = copier(project, domain=domain)
+    assert done.returncode == 0, done.stderr
+
+    loaded = always_loaded_lines(project)
+    assert sum(loaded.values()) <= ALWAYS_LOADED_LIMIT, loaded
+    assert not (project / ".claude" / "rules").exists()
+    claude = (project / "CLAUDE.md").read_text()
+    for rule in (project / "docs" / "rules").iterdir():
+        assert f"`{rule.name}`" in claude, f"CLAUDE.md does not index {rule.name}"
 
 
 def test_a_project_without_a_remote_sees_its_checks_pass_and_then_fail(tmp_path: Path) -> None:

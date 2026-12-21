@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 
 # Re-evaluate after the result
 
-`.claude/rules/sequencing.md` 5.8 is the authority.
+`docs/rules/sequencing.md` 5.8 is the authority.
 
 The registration of the step is locked. This skill adds three sections below it, in this
 order, and changes nothing above them. The order matters: the result is written before it is

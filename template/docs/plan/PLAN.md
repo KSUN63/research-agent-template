@@ -55,7 +55,7 @@ What exists and is reusable, what exists and needs a change, and what must be wr
 ## Steps
 
 One row per step. A step is one sentence with a done-condition that is a command and its
-expected result (`.claude/rules/change-scope.md` 3.3). An agent edits only the row of its
+expected result (`docs/rules/change-scope.md` 3.3). An agent edits only the row of its
 own step.
 
 | # | Step | Done when | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
@@ -67,7 +67,7 @@ Row 1 states its registration under **Registrations** below, so its step starts 
 `python3 tools/step_record.py new 1 <short-name> --from-plan` once the user has approved
 this plan. Row 2 states none, because its expectation depends on what the project's first
 unit is, which this plan does not yet know; `/register-step` writes its record when its work
-is about to start, and a person approves that one (`.claude/rules/sequencing.md` 5.8).
+is about to start, and a person approves that one (`docs/rules/sequencing.md` 5.8).
 
 Status is one of: open, in progress, closed, dropped. When the scope changes and a closed or
 dropped step must run again, a planning session adds a new row whose Step cell opens with
@@ -78,14 +78,14 @@ the step record then states that the done-condition bounds the step (`sequencing
 No figure is invented for a step whose cost nobody has measured.
 
 Each step in the standard and load-bearing tiers has a step record in `docs/plan/steps/`,
-written when its work is about to start (`.claude/rules/sequencing.md` 5.8). The record
+written when its work is about to start (`docs/rules/sequencing.md` 5.8). The record
 states the expectation before the work and the analysis after it.
 
 ## Proposed steps
 
 Changes that the result of a step forces on the remaining steps, and steps that the user
 asked for. `/reevaluate` writes here. Work that an agent found or thought of, and that no
-remaining step needs, goes into `queue.md` instead (`.claude/rules/change-scope.md` 3.7).
+remaining step needs, goes into `queue.md` instead (`docs/rules/change-scope.md` 3.7).
 
 | Proposed | By | Reason, with the step record when a result led to it |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ Decisions that only the user can take. Each is asked once.
 ## Prior work that this plan depends on
 
 Ids from `docs/plan/prior-work.md`, for each row that implements or compares a method
-(`.claude/rules/sequencing.md` 5.9).
+(`docs/rules/sequencing.md` 5.9).
 
 | Plan row | Entries | Decision (reuse, reproduce, new) | What the row takes from them |
 | --- | --- | --- | --- |
@@ -115,7 +115,7 @@ Ids from `memory/attempts.jsonl`, with one line each.
 ## Registrations
 
 One `### Row <n>` section for each row whose expectation can be stated now
-(`.claude/rules/sequencing.md` 5.8). The user's approval of this plan locks every part of
+(`docs/rules/sequencing.md` 5.8). The user's approval of this plan locks every part of
 them, and `step_record.py new <row> <name> --from-plan` writes the step record from the row.
 A row whose expectation depends on the result of an earlier step has no section here.
 

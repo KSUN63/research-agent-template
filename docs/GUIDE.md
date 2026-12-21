@@ -196,7 +196,8 @@ small group, and who run part of it on a cluster.
 
 | Part | Purpose |
 | --- | --- |
-| Seven rules in `.claude/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data; coding conventions; the writing style |
+| `CLAUDE.md` | The end goal, the rules that are breached most often, the stages of a step, the never-do list and an index of the rules. It is the only instruction file that loads in every session, and it is at most 150 lines |
+| Seven rules in `docs/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data; coding conventions; the writing style. They are read when the work needs them, so they cost no context in a session that does not |
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
 | Seventeen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it; `/notebook` for the research map; `/unslop` for plain prose |
 | Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, map rebuild, recording the plan approval, review record and analysis before a turn ends |

@@ -6,7 +6,7 @@ allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearc
 
 # Onboarding
 
-`.claude/rules/sequencing.md` 5.0 and 5.9 and `.claude/rules/memory-and-data.md` 6.6 are the
+`docs/rules/sequencing.md` 5.0 and 5.9 and `docs/rules/memory-and-data.md` 6.6 are the
 authority. This session writes plans and records, and no code anywhere in the repository.
 
 The user knows what the project is for, and the files do not. A plan built on a goal that

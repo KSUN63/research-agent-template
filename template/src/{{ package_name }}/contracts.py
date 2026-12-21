@@ -159,7 +159,7 @@ def load_frozen(path: Path) -> dict[str, Any]:
 class EndpointContract(Strict):
     """The six-part contract of one endpoint.
 
-    Every part is required. See ``.claude/rules/endpoint-contracts.md`` Rule 1 for what
+    Every part is required. See ``docs/rules/endpoint-contracts.md`` Rule 1 for what
     each one must carry and why none may be omitted as obvious.
 
     .. note::

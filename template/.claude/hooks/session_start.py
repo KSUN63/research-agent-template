@@ -64,7 +64,8 @@ def main() -> None:
         lines.append(
             f"The session was opened outside of the project {root}. Every path and command below "
             f'is in the project, so start each command with `cd "{root}" &&`. Its instructions '
-            "were not loaded: read its CLAUDE.md and .claude/rules/ before you work in it. "
+            "were not loaded: read its CLAUDE.md before you work in it, and the sections of "
+            "docs/rules/ that the work needs. "
             "Other files of the folder around it are the user's and stay out of the project."
         )
 

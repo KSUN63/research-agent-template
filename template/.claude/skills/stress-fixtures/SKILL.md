@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Edit, Bash, Grep, Glob
 
 # Adversarial battery
 
-`.claude/rules/working-method.md` 4.3 holds the battery and is the authority. This skill
+`docs/rules/working-method.md` 4.3 holds the battery and is the authority. This skill
 runs it.
 
 ## The battery is data, not per-method code

@@ -434,7 +434,7 @@ def test_an_accepted_step_waits_only_when_its_verdict_is_not_confirmed(repo: Pat
 
 
 def test_step_record_refuses_a_registration_without_a_budget(repo: Path) -> None:
-    """The budget row is the bound of the step (`.claude/rules/sequencing.md` 5.10)."""
+    """The budget row is the bound of the step (`docs/rules/sequencing.md` 5.10)."""
     record = register(repo)
     replace(record, "| Budget | 30 minutes on this machine, no job | The bound is reached |\n", "")
     refused = tool("step_record.py", repo, "approve", "3", "--by", "A. Author")

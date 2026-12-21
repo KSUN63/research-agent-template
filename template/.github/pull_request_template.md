@@ -1,4 +1,4 @@
-<!-- One step, one pull request. `.claude/rules/change-scope.md` (Rule 3) states the limits. -->
+<!-- One step, one pull request. `docs/rules/change-scope.md` (Rule 3) states the limits. -->
 
 ## Step
 

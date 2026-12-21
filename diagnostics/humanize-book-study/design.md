@@ -193,12 +193,47 @@ work would go in this order, each as its own pull request into `dev`:
 4. U3.2, the compaction branch of the SessionStart hook.
 
 Each pull request records its generality entry before the write, as the root `CLAUDE.md`
-requires. After the third pull request, a trial project with several setups and
-comparisons would run the new process before the changes go into a release. The trial
-should check four things. The setup rows should close without the user, and the
-exploratory rows should end with complete results. Two independent rows should run at the
-same time, and the time between the user's instructions should grow compared with the
-user's last large project.
+requires.
+
+### 5.1 The release is v0.1.0
+
+On December 21, 2026 the user asked for this work to be released as v0.1.0 rather than
+v0.0.3, because it changes the structure of a generated project. The rules move, the plan
+gains two columns, and more than one step may be in work. The release notes must say that a
+project updated with `copier update` loses `.claude/rules/` and gains `docs/rules/`, and
+that its own edits to the rule files carry over only through the usual merge of the update.
+The release itself touches `main` and a tag, so it happens only when the user asks for it
+at that time.
+
+### 5.2 A small test project before the release
+
+After the fourth pull request, a small test project runs the new process before the
+release. It has two layers.
+
+**A scripted layer in this repository.** A new test generates a project and writes a fixed
+plan of five rows into it, then drives the tools without an agent. The plan has a setup row
+for CI, a setup row for the data, two exploratory rows that touch different folders and
+depend only on the setup rows, and a reportable row that compares the two. The test checks
+four things. `step_record.py` lets the two exploratory rows be in work at once and refuses
+a third row whose folders overlap. A setup row closes with `done` and without a person.
+A `contradicted` verdict on one exploratory row holds up the reportable row and not the
+other exploratory row. `report.py` lists the setup rows apart from the results. This layer
+runs in CI with the other generation tests.
+
+**A live layer, run once by the user.** The same five rows run with an agent on a small
+problem that needs no cluster and no network. One example is the comparison of two simple
+group-contribution estimates of a property, such as boiling point, against a fixed table
+of ten small molecules. Another is the comparison of two small regression models on a fixed
+public toy data set. The live run should show four things:
+
+- The setup rows close without the user.
+- The exploratory rows end with complete results and one account each.
+- The two exploratory rows run at the same time, each in its own session or worktree.
+- The user is asked less often than every few minutes. The run records the times of the
+  user's instructions, so that the gaps can be compared with the user's last large project.
+
+The result of both layers goes into `docs/releases/v0.1.0-plan.md` before the user decides
+on the release.
 
 ## 6. Generality
 
