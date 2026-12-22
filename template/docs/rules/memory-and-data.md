@@ -11,7 +11,9 @@ that occurred.
 approach that failed or was abandoned. `/record-attempt` writes the entry.
 
 Write the entry when the outcome is known, in the same session. Do not reconstruct entries
-at the end of a project.
+at the end of a project. An approach that is rejected during a step is recorded with
+`/record-attempt` when it is rejected, because a compaction of the conversation can lose it
+before the step ends.
 
 | Event | Entry |
 | --- | --- |
@@ -241,6 +243,16 @@ memory, and the SessionStart hook lists those that exist:
   action, what was read and what was not, and the limits that apply. Every claim cites a file. The session commits the
   handoff with the files that it changed. The session that completes the phase deletes the
   handoff in its closing commit, because an out-of-date handoff misleads the next reader.
+- **A compaction during a step.** Claude Code may compact the conversation while a step
+  record is in work. The SessionStart hook then adds the record's registration, the five most
+  recent attempts that did not work and the open decisions of the plan, and the session goes
+  on. The hook counts the compactions of each session in each record in
+  `.local/compactions.json`. At the second compaction in the same record, the session
+  finishes the edit in progress, writes the handoff, and ends the turn, because work after
+  several compactions drifts from what was registered. Its last message tells the user in one
+  line that a fresh session should continue the step. The handoff names every uncommitted
+  file in the code folders, and code that does not work stays uncommitted (5.3). That the
+  session stops is **not enforced**: the hook states it, and the agent acts on it.
 
 That a session leaves outside notes and private files alone is **not enforced**. It depends
 on the agent.
