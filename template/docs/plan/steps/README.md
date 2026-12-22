@@ -1,6 +1,6 @@
 # Step records
 
-One file per step of `PLAN.md`, named `<plan row>-<short-name>.md`. `.claude/rules/sequencing.md`
+One file per step of `PLAN.md`, named `<plan row>-<short-name>.md`. `docs/rules/sequencing.md`
 5.8 states the rule, and `tools/step_record.py` creates and checks the files.
 
 Every record has the same format, so that a reader finds the same thing in the same place.
@@ -38,7 +38,7 @@ dated entry under **Amendments** that repeats the line; the last answer counts.
 steps as not re-evaluated.
 
 The **Discretion** part states what the agent decides alone inside the step, the bound on
-each decision, and what turns it into a stop (`.claude/rules/sequencing.md` 5.10). Its first
+each decision, and what turns it into a stop (`docs/rules/sequencing.md` 5.10). Its first
 row states the budget, and `approve` and `check` both refuse a record without one. The
 approval therefore covers the envelope as well as the expectation, so that inside the
 envelope the agent records its decisions instead of asking. They are read at the acceptance.

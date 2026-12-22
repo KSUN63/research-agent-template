@@ -6,7 +6,7 @@ allowed-tools: Read, Grep, Glob, Bash
 
 # Record an attempt
 
-`.claude/rules/memory-and-data.md` 6.1 and 6.2 are the authority.
+`docs/rules/memory-and-data.md` 6.1 and 6.2 are the authority.
 
 Write the entry now, while the evidence is on the screen. An entry that is written later
 from memory reports a cleaner story than the one that occurred.

@@ -6,7 +6,7 @@ allowed-tools: Read, Grep, Glob, Bash
 
 # Recall prior attempts
 
-`.claude/rules/memory-and-data.md` 6.3 is the authority.
+`docs/rules/memory-and-data.md` 6.3 is the authority.
 
 ## 1. Search with several terms
 

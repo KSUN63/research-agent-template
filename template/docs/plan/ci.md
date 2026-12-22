@@ -1,6 +1,6 @@
 # CI
 
-Per `.claude/rules/sequencing.md` 5.2, CI is step 1 of every plan, before any feature work.
+Per `docs/rules/sequencing.md` 5.2, CI is step 1 of every plan, before any feature work.
 
 ## The CI-safe subset
 

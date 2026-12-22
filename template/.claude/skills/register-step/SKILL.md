@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 
 # Register the step
 
-`.claude/rules/sequencing.md` 5.8 is the authority.
+`docs/rules/sequencing.md` 5.8 is the authority.
 
 A result is read against what was expected before it existed. An expectation that is written
 after the result agrees with the result every time, and so it shows nothing. This skill

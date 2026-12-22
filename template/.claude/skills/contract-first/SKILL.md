@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 
 # Contract first
 
-`.claude/rules/endpoint-contracts.md` Rule 1 is the authority. This skill executes it; it
+`docs/rules/endpoint-contracts.md` Rule 1 is the authority. This skill executes it; it
 does not restate it. Read it, then work through the steps below.
 
 ## 1. Is this an endpoint?

@@ -15,7 +15,7 @@ version.
 | Agent | Claude Code. The rules are plain Markdown; the hooks and the skills need Claude Code. |
 | Language and tools | Python {{ python_version }} or later, `uv`, `git`, GitHub with GitHub Actions |
 | System | Linux or macOS. Windows is untested. |
-| Domain | {{ domain }}{% if domain != 'general' %}; see `.claude/rules/domain-{{ domain }}.md`{% endif %} |
+| Domain | {{ domain }}{% if domain != 'general' %}; see `docs/rules/domain-{{ domain }}.md`{% endif %} |
 
 Without Claude Code, pre-commit and CI still run every check in `tools/` and `contracts/`.
 
@@ -117,7 +117,8 @@ item to a plan row or drop it.
 
 | Path | In git | Content |
 | --- | --- | --- |
-| `CLAUDE.md`, `.claude/rules/` | yes | How work is done here: six rules. |
+| `CLAUDE.md` | yes | The end goal, the rules that every session needs, and an index of the rest. Claude Code loads it in every session. |
+| `docs/rules/` | yes | How work is done here. Each skill names the sections it follows, and the agent reads them when the work needs them. |
 | `.claude/skills/` | yes | The procedures: `/onboard`, `/plan-project`, `/work`, and the stages of a step. |
 | `docs/plan/` | yes | The plan, the step records, the decisions, the frozen values. |
 | `src/{{ package_name }}/` | yes | Implementation. One module per endpoint. |

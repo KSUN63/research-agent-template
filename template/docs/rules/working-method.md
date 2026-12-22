@@ -51,7 +51,7 @@ is found:
 - a path that exists but is the wrong kind of thing
 - bytes that are not valid text
 
-A domain rule file in `.claude/rules/`, when the project has one, adds the cases of its
+A domain rule file in `docs/rules/`, when the project has one, adds the cases of its
 field. `tests/battery.py` holds the file cases as data.
 
 Three cases of the list are valid inputs: a single record, the smallest possible valid
@@ -134,3 +134,38 @@ from its file in that case, the same way each time:
 
 An agent run this way counts as that agent. Do not skip the agent because its type is
 missing, and do not replace it with a review of your own.
+
+## 4.8 — ask before assuming
+
+**Ask before building.** First read what is cheap to read: the plan, the machine record,
+the prior attempts and the entrypoints. Then send one message with every blocking question,
+and wait. An agent that explores for an hour and infers the layout builds on a guess, and
+the guess is usually "this does not exist yet". An agent that asks what a search would have
+answered spends the user's time.
+
+Ask about **location** (code, data, compute, and access to each) and **what already exists**
+(state the file and function for every component the plan assumes must be written). Ask
+about **the entrypoint** (the single command that runs the core operation today) and
+**conventions** (environment manager, test runner, branch and push permissions). Ask about
+**network and credentials**: what the compute environment reaches and how secrets are
+supplied. Never ask for a secret in chat.
+
+Then inventory, and then **report back a three-column list**. Its columns are *exists and
+reusable* (file and function), *exists but needs changing* (what changes), and *must be
+written*. Wait for confirmation before writing code. `/plan-feature` runs this section.
+
+A plausible default that silently produces wrong-but-believable output is the most costly
+failure available to an agent. The project's own instances of what is never guessed are
+listed in `docs/plan/README.md`. When in doubt, stop and ask.
+
+## 4.9 — review the design when the design is the risk
+
+For work where the **design** is the risky part rather than the implementation, a plan is
+not enough — the design document itself needs a reader without the design conversation in
+their head. If [EGM](https://github.com/google/elephant-goldfish-model) is installed:
+`/egm:egm-brainstorm` → `/egm:egm-draft` → `/egm:egm-review`, landing an approved document
+in `docs/designs/`. `/work` then implements from the approved design rather than a chat
+thread.
+
+Skip it when the design is obvious and the risk is in the building. Do not skip it when the
+cost of designing the wrong thing exceeds the cost of reviewing the design.

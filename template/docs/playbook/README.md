@@ -2,7 +2,7 @@
 
 Short how-tos for procedures that worked in this project and would help again: how a
 roadmap figure was drawn so that a reader understood the hypotheses, how a cluster job was
-split, how a data set was cleaned. `.claude/rules/memory-and-data.md` 6.11 states the rule.
+split, how a data set was cleaned. `docs/rules/memory-and-data.md` 6.11 states the rule.
 
 An agent writes a how-to when a procedure worked and would save time a second time. The
 user decides, in a planning session, which how-to becomes a skill in `.claude/skills/`.

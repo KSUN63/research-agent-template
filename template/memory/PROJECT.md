@@ -3,7 +3,7 @@
 What this project has established so far, written for a reader who has none of the
 conversations. This file is a deliverable of the project: it is the first thing that a new
 collaborator, a reviewer or a later session reads. `/reevaluate` updates it when a step
-record is closed (`.claude/rules/memory-and-data.md` 6.8).
+record is closed (`docs/rules/memory-and-data.md` 6.8).
 
 **Only what is true on every machine belongs here.** A fact about one cluster, one
 partition, one GPU type or one account belongs in the untracked file `.local/notes.md`.

@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Grep, Glob, Bash, Task
 
 # Independent review
 
-`.claude/rules/working-method.md` 4.4 is the authority.
+`docs/rules/working-method.md` 4.4 is the authority.
 
 ## Two rules that decide whether this is worth doing
 

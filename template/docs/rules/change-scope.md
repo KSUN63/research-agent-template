@@ -137,6 +137,37 @@ A new project has no such file, so every finding fails; an adopted folder record
 findings that it already had once, in its row 0, and the counts may only fall. The Claude Code hooks run only in a Claude Code session; CI does not repeat the
 gates or the review record.
 
+### Every check, and its effect
+
+Skills are invoked by the model, which is probabilistic. A rule whose failure is silent and
+expensive has a check.
+
+| Layer | Check | Effect |
+| --- | --- | --- |
+| Claude Code | `SessionStart` | Counts the project's hooks and denied commands that the session's settings hold. States the phase, the end goal, unpinned frozen values, uncommitted files in the code folders (`src/` unless `pyproject.toml` lists others under `[tool.research-agent]`), the recent attempts that did not work, the user's permanent preferences, and the counts of the task queue. |
+| Claude Code | `UserPromptSubmit` → `feedback_recall.py` | Adds the notes of `memory/feedback.jsonl` whose topic the user's message mentions. Non-blocking. |
+| Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. A shell command whose text names the folder, a heredoc included, passes only when it is a plain reader (`ls`, `cat`, `grep`, `git diff`, …); the Read tool always passes, and a script that must name the folder is written with the Write tool. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
+| Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit in the code folders until setup and planning are complete, and then until a person approved the step record of the step in work. A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. Allows input that it cannot read, because it keeps the order of the work and protects no result. |
+| Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, a change to the four lines that a person sets, and the commands `step_record.py approve` and `accept`. Blocks on input that it cannot read. |
+| Claude Code | `PostToolUse` → `lint_after_edit.py` | Lints and format-checks an edited file; reports when no ruff was found. |
+| Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files in the code folders have no review record that holds the hash of that state. |
+| Claude Code | `PreToolUse` and `PostToolUse` → `record_approval.py` | Records the approval of the plan when the user chooses it in the question prompt. **Denies** a question about the approval in other words, because its answer would not count. |
+| Claude Code | `PostToolUse` and `Stop` → `update_map.py` | Builds the research map again when a file that it shows has changed. At `Stop`, **blocks** once per version while a published map is behind, so that the agent publishes it. |
+| Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Shows the user the command when a record waits for a person. |
+| Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
+| pre-commit | `.pre-commit-config.yaml` | Lint and format against `.baseline.json`, large files and data files, frozen diff, attempts record, feedback record, step records, run report, task queue, contract registry. |
+| CI | `.github/workflows/ci.yml` | The pre-commit checks (the frozen diff on a pull request only), types against `.baseline.json`, import boundaries, the lock file, and the CI-safe tests, with the known failing tests that `.baseline.json` lists held as strict expected failures. Without that file every finding fails. |
+
+Some things are not enforced, and therefore depend on the author and the reviewer. Nothing
+enforces that an attempt entry exists and is true, that a review record reflects a real
+review, or that the submitted job script was copied beside its output. Nothing enforces
+either that the person who approved a step record read it, or that the approval came from a
+person and not from another agent session. Nothing enforces that the agent reads a rule in
+`docs/rules/` before the work that it governs; the skills name the sections, and the hooks
+cite them when they deny an action.
+A registration that is changed before its first commit, by a route that the hook does not
+see, is caught only by the hash in the record.
+
 ## 3.7 — the task queue
 
 An agent always sees more work than the step needs: a cleaner design, a faster path, a test
