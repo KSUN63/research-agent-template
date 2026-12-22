@@ -5,8 +5,10 @@ The code is in the folders that ``pyproject.toml`` declares under ``[tool.resear
 and in ``src/`` when it declares none (``_common.CodeFolders``).
 
 Rule 4.4 requires a review by a pass that did not produce the work. This gate checks for
-the record of that review. Records are written to ``docs/reviews/``, which every session can
-write; a session that shares a folder may be refused writes under ``.claude/``. Records in the
+the record of that review. A setup row needs no review (``change-scope.md`` 3.2), so the
+gate does not block while every step record in work belongs to a setup row. Records are
+written to ``docs/reviews/``, which every session can write; a session that shares a folder
+may be refused writes under ``.claude/``. Records in the
 earlier folder ``.claude/reviews/`` are still read.
 
 A review record clears the gate only when it holds the line ``reviewed-state: <hash>`` for
@@ -26,7 +28,16 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _common import BadEvent, CodeFolders, changed_under, emit, project_dir, read_event, state_of
+from _common import (
+    BadEvent,
+    CodeFolders,
+    changed_under,
+    emit,
+    project_dir,
+    read_event,
+    state_of,
+    step_records,
+)
 
 MARKER = Path(".claude") / ".stop_gate_state"
 REVIEWS = Path("docs") / "reviews"
@@ -41,6 +52,15 @@ def reviewed(root: Path, state: str) -> bool:
         for folder in (REVIEWS, EARLIER_REVIEWS)
         for f in (root / folder).glob("*.md")
     )
+
+
+def setup_in_work(root: Path) -> str:
+    """Return the records in work when every one of them belongs to a setup row, else ``""``."""
+    records = step_records(root)
+    working = records.in_work() if records is not None else []
+    if working and all(record.kind == "setup" for record in working):
+        return ", ".join(record.name for record in working)
+    return ""
 
 
 def main() -> None:
@@ -81,6 +101,16 @@ def main() -> None:
 
     state = state_of(root, changed)
     if reviewed(root, state):
+        return
+    setup = setup_in_work(root)
+    if setup:
+        emit(
+            {
+                "systemMessage": f"{len(changed)} changed files in {code.label()} have no review "
+                f"record, and the step in work is a setup row ({setup}). A setup row needs lint "
+                "and its done-condition, not a review (change-scope.md 3.2)."
+            }
+        )
         return
 
     marker = root / MARKER

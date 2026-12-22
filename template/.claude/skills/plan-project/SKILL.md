@@ -165,8 +165,7 @@ other change of the path goes back to step 2.
   (`tools/archive.py`), make CI pass against a committed baseline (`tools/baseline.py`,
   `.largefiles-allow`, the known failing tests), and install pre-commit. It does only that
   and changes no behavior of the project's code. Its done-condition is the command that
-  `adoption.md` records, and its row has a registration like any other (`/adopt` step 4,
-  topic 3). The fixes that the user accepted come right
+  `adoption.md` records, and it is a setup row (`/adopt` step 4, topic 3). The fixes that the user accepted come right
   after step 1, before any new work.
 - For an adopted folder, each open item of the earlier roadmap that `adoption.md` sends to a
   part is cited by the row that does it, and each item sent to the queue is in
@@ -176,7 +175,13 @@ other change of the path goes back to step 2.
 - For each row that implements or compares a method, cite the entries of
   `docs/plan/prior-work.md` under **Prior work that this plan depends on**. A row whose
   entries are `not-verified`, or that has none, states that.
-- **Write the registration of a row into the plan, under `## Registrations`, as a
+- **Give every row its kind** in the Kind column: setup, exploratory or reportable
+  (`change-scope.md` 3.2). Setup is for work that later rows run on and that reports no
+  number. A row whose done-condition states a number that the goal reports is reportable,
+  and code that computes such a number is never setup. Name the kinds when you present the
+  plan, because the kind decides where the agent stops and who closes the row.
+- **Write the registration of an exploratory or reportable row into the plan, under
+  `## Registrations`, as a
   `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected
   outcome, What each outcome will mean, Discretion (5.8, 5.10).** The user's approval of the
   plan locks them, and the step then starts without a second approval.

@@ -35,10 +35,28 @@ in the local plan and in the pull request. When two tiers seem to apply, choose 
 | --- | --- | --- |
 | **Trivial** | Comment, docstring, formatting, typo, a rename inside one file | Lint. No contract, no review record, no attempt entry, no step record. |
 | **Standard** | Behavior of one module or one endpoint | An approved step record before the work (5.8). Contract, tests (3.5), battery for an endpoint, one independent review, gap table, attempt entry, the accepted analysis in the step record, one pull request. |
-| **Load-bearing** | A number that the end goal reports; a frozen value; the ledger schema; a check (CI, a hook, `selftest.py`, a tool in `tools/`) | Everything in Standard, a second review from a different angle (4.4), a run against real inputs before the word "working" is used, and approval of the pull request by a person. |
+| **Load-bearing** | A number that the end goal reports; a frozen value; the ledger schema; a check that guards a reported result (a frozen-value check, the validation of a scorer, a hook, `selftest.py`, a tool in `tools/`) | Everything in Standard, a second review from a different angle (4.4), a run against real inputs before the word "working" is used, and approval of the pull request by a person. |
 
 A change is never placed in a lower tier to avoid a stage. A stage that does not apply is
 recorded as "not applicable" with one line of reason.
+
+### The kind of a row
+
+Each row of the plan also states its **kind**, which the user approves with the plan. The
+tier sets how many reviews a change needs. The kind sets whether an expectation is locked
+before the work, where the agent stops, and who closes the row (`sequencing.md` 5.8, 5.10).
+
+| Kind | What the row does | Locked expectation | Where the agent stops | Review | Who closes it |
+| --- | --- | --- | --- | --- | --- |
+| **setup** | Builds what later rows run on: the environment, CI, a data import, a job script | No; the done-condition is the whole expectation | The budget is spent, or a change would touch what the row does not own | Lint. CI is still seen to go red once (4.6) | The agent, with `step_record.py done`, when the done-condition passes |
+| **exploratory** | Tries a method, a first metric or a setting, to learn what later rows should do | Yes, through the plan's approval | The budget is spent, or a change would touch what the row does not own. A false assumption is recorded and the run goes on | As its tier requires | The user, by accepting the record |
+| **reportable** | Produces a number that the end goal reports, or a check that guards one | Yes | At all three edges of 5.10 | As its tier requires | The user, by accepting the record |
+
+**A setup row never writes a number that the end goal reports, and it never changes the code
+that computes one.** Such code, such as a featurizer, a force-field parameter file or a
+scoring function, belongs to an exploratory or reportable row, where it is reviewed. The
+Tier of a setup row reads `—`. A plan written before the Kind column existed treats every
+row as reportable, which is the process that it had.
 
 ## 3.3 — cutting a task into steps
 
@@ -49,7 +67,10 @@ recorded as "not applicable" with one line of reason.
   "`uv run pytest tests/test_scorer.py` passes and `route.py --have item_id manifest` lists the scorer"
   is one. A done-condition of several commands runs each one and reports each result. A chain
   joined by `&&` stops at the first failure, so it hides the state of every command after it.
-- Every row that reaches the standard or load-bearing tier states its **registration**, as
+- Every row states its **kind**: setup, exploratory or reportable (3.2). When the kind is in
+  doubt, choose the one with more process.
+- Every exploratory or reportable row that reaches the standard or load-bearing tier states
+  its **registration**, as
   a `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected
   outcome, What each outcome will mean, and Discretion. The user's approval of the plan
   locks all five, and the step then starts without a second approval (`sequencing.md` 5.8).

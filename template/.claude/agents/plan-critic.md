@@ -38,7 +38,12 @@ nobody could check.
    check that what each part says it settles is what its rows would show once closed, and
    that no part promises more than its rows deliver. Run `python3 tools/plan_map.py check`; each reason
    that it prints is a comment.
-7. **Resources and decisions.** A row that needs a scheduler, an accelerator or a data file
+7. **The kinds.** Every row states setup, exploratory or reportable (`change-scope.md`
+   3.2). A row marked setup whose done-condition states a number that the end goal reports,
+   or that changes the code computing such a number, is a CRITICAL comment, because a setup
+   row is closed by the agent without a review. Row 1 and an adopted folder's row 0 are
+   setup rows.
+8. **Resources and decisions.** A row that needs a scheduler, an accelerator or a data file
    names the resource and who submits the job. A choice that only the user can make is
    under **Open decisions**, not settled by a default inside a row.
 
