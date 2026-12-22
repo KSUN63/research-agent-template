@@ -234,6 +234,33 @@ class RunReport:
         line = f"{len(open_items)} open of {len(queue.items)} raised in all"
         return line + (f", of which {', '.join(blocking)} block current work" if blocking else "")
 
+    def held_up(self, waiting: list[step_record.StepRecord]) -> list[str]:
+        """Return a paragraph for each result to read that holds up other rows (5.8).
+
+        In a plan with a Touches column, a ``contradicted`` or ``undecided`` result holds up
+        only the rows that list its row under Blocked by, so the paragraph names them. In a
+        plan without the column it holds up the next step, as it always did.
+        """
+        table = self.plan.table
+        out = []
+        for record in waiting:
+            if record.verdict not in ("contradicted", "undecided"):
+                continue
+            if not table.touches_column:
+                after = "The next step waits until you have read it."
+            else:
+                rows = table.waiting_on(record.number)
+                listed = ", ".join(str(n) for n in rows)
+                after = (
+                    f"Row {listed} waits until you have read it; the other rows go on."
+                    if len(rows) == 1
+                    else f"Rows {listed} wait until you have read it; the other rows go on."
+                    if rows
+                    else "No row waits for it, so the other rows go on."
+                )
+            out += [f"Step {record.number:02d} is {record.verdict}. {after}", ""]
+        return out
+
     # -- rendering -----------------------------------------------------------
 
     def render(self) -> str:
@@ -247,6 +274,9 @@ class RunReport:
         verdicts = [self.verdict(r) for r in reported]
         counted = {v: verdicts.count(v) for v in step_record.VERDICTS}
         unfinished = [r for r in self.records.all() if r.state in step_record.IN_WORK]
+        here = {r.name for r in self.records.all()}
+        elsewhere = [r for r, w in self.records.running(everywhere=True) if w != "here"]
+        elsewhere = [r for r in elsewhere if r.name not in here]
         waiting = [r for r in self.records.all() if r.state == "awaiting acceptance"]
 
         out = [
@@ -295,13 +325,16 @@ class RunReport:
                 "every change traces to one row of the plan (`change-scope.md` 3.1).",
                 "",
             ]
-        if unfinished:
+        if unfinished or elsewhere:
+            listed = [f"step {r.number:02d} ({r.state})" for r in unfinished]
+            listed += [f"step {r.number:02d} ({r.state}, in another worktree)" for r in elsewhere]
             out += [
-                f"The run is not finished. {len(unfinished)} record(s) are still in work: "
-                + ", ".join(f"step {r.number:02d} ({r.state})" for r in unfinished)
+                f"The run is not finished. {len(listed)} record(s) are still in work: "
+                + ", ".join(listed)
                 + ". The findings below cover the rows that did produce a result.",
                 "",
             ]
+        out += self.held_up(waiting)
         if waiting:
             out += [
                 f"**What is asked of you.** {len(waiting)} record(s) wait for your "

@@ -386,7 +386,7 @@ def test_from_plan_refuses_a_row_that_states_four_of_the_five_parts(repo: Path) 
 
 
 def test_from_plan_refuses_while_another_record_holds_up_the_step(repo: Path) -> None:
-    """One step runs at a time (5.1), on this route as on the other."""
+    """A plan without a Touches column runs one step at a time (5.1), on both routes."""
     register(repo)
     assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
     write_plan(repo, body=PLAN_ROW.replace("Row 3", "Row 4"))
@@ -416,7 +416,10 @@ def test_a_plan_back_in_draft_keeps_the_locks_of_records_that_ran(repo: Path) ->
 
 
 def test_an_accepted_step_waits_only_when_its_verdict_is_not_confirmed(repo: Path) -> None:
-    """A confirmed result does not hold up the next step; any other verdict does (5.8)."""
+    """A confirmed result does not hold up the next step; any other verdict does (5.8).
+
+    The plan has no Touches column, so a waiting verdict holds up every later row.
+    """
     record = register(repo)
     assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
     replace(record, "## Result\n", "## Result\n\n10 of 12 within 0.5.\n")
@@ -484,7 +487,8 @@ def test_step_record_approval_refuses_an_unfinished_registration(repo: Path) -> 
 
 
 @pytest.mark.adversarial
-def test_step_record_allows_one_step_in_work(repo: Path) -> None:
+def test_step_record_allows_one_step_in_work_without_a_touches_column(repo: Path) -> None:
+    """The route through `approve` keeps one step at a time in a plan without Touches."""
     register(repo)
     assert tool("step_record.py", repo, "approve", "3", "--by", "A").returncode == 0
     tool("step_record.py", repo, "new", "4", "next", "--title", "The next step")
@@ -3170,3 +3174,257 @@ def test_the_report_lists_setup_rows_apart_from_the_results(repo: Path) -> None:
     text = report.RunReport(repo).render()
     assert "1 setup row(s)" in text and "1 of them are done: step 01" in text
     assert "The plan holds 1 result rows" in text and "### Step 01" not in text
+
+
+# -- parallel rows: readiness, the cap and the Touches column (sequencing.md 5.1, 5.8) ------
+
+PARALLEL_STEPS = """\
+## Steps
+
+| # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Touches \
+| Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | CI runs the subset | `python3 tools/local_ci.py` passes | setup | — | the workflow \
+| none | open | — | `.github` | — |
+| 3 | Method A is measured | `pytest` passes | exploratory | standard | tests | 30 minutes \
+| open | — | `src/method_a` | 1 |
+| 4 | Method B is measured | `pytest` passes | exploratory | standard | tests | 30 minutes \
+| open | — | `src/method_b` | 1 |
+| 5 | The two methods are compared | `pytest` passes | reportable | standard | tests \
+| 30 minutes | open | — | `src/compare` | 3, 4 |
+| 6 | Method A gets a second setting | `pytest` passes | exploratory | standard | tests \
+| 30 minutes | open | — | `src/method_a/settings` | 1 |
+| 7 | Method C is measured | `pytest` passes | exploratory | standard | tests | 30 minutes \
+| open | — | `src/method_c` | 1 |
+
+"""
+PARALLEL_ROWS = PLAN_ROW + "".join(
+    PLAN_ROW.split("## Registrations\n\n")[1].replace("### Row 3", f"### Row {n}")
+    for n in (4, 5, 6, 7)
+)
+STEPS = Path("docs/plan/steps")
+
+
+def write_parallel_plan(repo: Path, cap: int | None = 3) -> Path:
+    """Write an approved plan whose rows state Touches, and the cap of rows in work."""
+    line = f"Rows in work at once: {cap}\n" if cap else ""
+    (repo / "docs" / "plan" / "README.md").write_text(f"# Plan\n\n## Budget\n\n{line}")
+    return write_plan(repo, body=PARALLEL_STEPS + PARALLEL_ROWS)
+
+
+def finish_setup(repo: Path) -> None:
+    """Close the setup row 1, so that the rows that wait for it are ready."""
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    replace(repo / SETUP_RECORD, "## Result\n", CI_OUTPUT)
+    assert tool("step_record.py", repo, "done", "1").returncode == 0
+
+
+def start(repo: Path, number: int) -> subprocess.CompletedProcess[str]:
+    """Start row *number* from the plan, as `/work` does."""
+    return tool("step_record.py", repo, "new", str(number), f"row{number}", "--from-plan")
+
+
+def conclude(repo: Path, number: int, verdict: str) -> None:
+    """Write a result, a verdict and a consequence into the record of row *number*."""
+    path = repo / STEPS / f"{number:02d}-row{number}.md"
+    replace(path, "## Result\n", "## Result\n\n10 of 12 within 0.5.\n")
+    replace(path, "Verdict: —", f"Verdict: {verdict}")
+    replace(path, "## Consequence for the plan\n", "## Consequence for the plan\n\nNone.\n")
+    assert read_record(path).state == "awaiting acceptance"
+
+
+def ready_rows(repo: Path) -> list[int]:
+    """Return the rows that the plan reader calls ready, with the records attached."""
+    import plan_steps
+
+    table = plan_steps.StepsTable.load(repo)
+    table.attach(step_record.StepRecords(repo).all())
+    return [row.number for row in table.ready_rows()]
+
+
+def test_the_touches_cell_is_read_as_folders_and_folders_overlap_by_containment() -> None:
+    """`src` and `src/a` overlap; `src/a` and `src/ab` do not; an empty cell overlaps all."""
+    import plan_steps
+
+    assert plan_steps.folders("`src/a`, ./src/b/") == ("src/a", "src/b")
+    assert plan_steps.folders("none") == ()
+    assert plan_steps.folders("—") is None and plan_steps.folders("not-verified") is None
+    assert plan_steps.shared_folders(("src",), ("src/a",)) == ["src"]
+    assert plan_steps.shared_folders(("src/a",), ("src/ab",)) == []
+    assert plan_steps.shared_folders((), ("src/a",)) == []
+    assert plan_steps.shared_folders(None, ()) != []
+    assert plan_steps.shared_folders(("",), ("data",)) == ["the whole repository"]
+
+
+def test_a_row_is_ready_when_every_row_it_waits_for_is_settled(repo: Path) -> None:
+    """Closed, done, or a confirmed result that waits for acceptance settles a row (5.8)."""
+    write_parallel_plan(repo)
+    assert ready_rows(repo) == [1]
+    finish_setup(repo)
+    assert ready_rows(repo) == [3, 4, 6, 7]
+    assert start(repo, 3).returncode == 0
+    assert start(repo, 4).returncode == 0
+    assert ready_rows(repo) == [6, 7]
+    conclude(repo, 3, "confirmed")
+    conclude(repo, 4, "undecided")
+    assert 5 not in ready_rows(repo)
+    replace(repo / STEPS / "04-row4.md", "Verdict: undecided", "Verdict: confirmed")
+    assert 5 in ready_rows(repo)
+
+
+@pytest.mark.adversarial
+def test_from_plan_refuses_a_row_that_is_not_ready(repo: Path) -> None:
+    """A row whose blocker is not settled does not start, whatever the cap allows."""
+    write_parallel_plan(repo)
+    refused = start(repo, 3)
+    assert refused.returncode == 1, refused.stdout
+    assert "row 3 waits for row 1" in refused.stdout
+    assert not (repo / STEPS / "03-row3.md").exists()
+
+
+def test_two_ready_rows_whose_folders_differ_run_at_once(repo: Path) -> None:
+    """Rows 3 and 4 change different folders, so both are in work and `check` passes."""
+    write_parallel_plan(repo)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    second = start(repo, 4)
+    assert second.returncode == 0, second.stdout
+    assert tool("step_record.py", repo, "check").returncode == 0
+    status = tool("step_record.py", repo, "status").stdout
+    assert "In work: 03-row3.md, 04-row4.md" in status
+
+
+@pytest.mark.adversarial
+def test_from_plan_refuses_a_row_whose_folders_overlap_a_row_in_work(repo: Path) -> None:
+    """Row 6 changes a folder inside row 3's, so it waits while row 3 is in work."""
+    write_parallel_plan(repo)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    refused = start(repo, 6)
+    assert refused.returncode == 1, refused.stdout
+    assert "row 6 and row 3" in refused.stdout and "both change src/method_a" in refused.stdout
+    listed = tool("step_record.py", repo, "ready").stdout
+    assert "row 7 (src/method_c): may start now" in listed
+    assert "row 6 (src/method_a/settings): waits:" in listed
+    assert start(repo, 7).returncode == 0
+
+
+@pytest.mark.adversarial
+def test_from_plan_refuses_a_row_past_the_cap(repo: Path) -> None:
+    """The cap of docs/plan/README.md bounds the rows in work; without the line it is one."""
+    write_parallel_plan(repo, cap=2)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    assert start(repo, 4).returncode == 0
+    refused = start(repo, 7)
+    assert refused.returncode == 1 and "allows 2 at once" in refused.stdout
+
+    (repo / STEPS / "04-row4.md").unlink()
+    (repo / "docs" / "plan" / "README.md").write_text("# Plan\n")
+    alone = start(repo, 4)
+    assert alone.returncode == 1 and "states no line 'Rows in work at once" in alone.stdout
+
+
+@pytest.mark.adversarial
+def test_check_refuses_rows_in_work_that_overlap_or_pass_the_cap(repo: Path) -> None:
+    """Records that reached the checkout another way are checked against the same limits."""
+    plan = write_parallel_plan(repo)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    text = plan.read_text()
+    plan.write_text(text.replace("`src/method_a/settings`", "`src/other`"))
+    assert start(repo, 6).returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+    plan.write_text(text)
+    overlap = tool("step_record.py", repo, "check")
+    assert overlap.returncode == 1
+    assert "06-row6.md are in work at once" in overlap.stderr
+    assert "both change src/method_a" in overlap.stderr
+
+    plan.write_text(text.replace("`src/method_a/settings`", "`src/other`"))
+    (repo / "docs" / "plan" / "README.md").write_text("# Plan\n\nRows in work at once: 1\n")
+    capped = tool("step_record.py", repo, "check")
+    assert capped.returncode == 1 and "allows 1" in capped.stderr
+
+
+@pytest.mark.adversarial
+def test_a_contradicted_result_holds_up_only_the_rows_that_wait_for_it(repo: Path) -> None:
+    """Row 5 waits for row 3's contradicted result; row 7, which does not, starts (5.8)."""
+    write_parallel_plan(repo)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    assert start(repo, 4).returncode == 0
+    conclude(repo, 3, "contradicted")
+    assert start(repo, 7).returncode == 0
+    conclude(repo, 4, "confirmed")
+    held = start(repo, 5)
+    assert held.returncode == 1, held.stdout
+    assert "row 5 waits for row 3" in held.stdout and "contradicted" in held.stdout
+    assert "row 4" not in held.stdout
+    text = report.RunReport(repo).render()
+    assert "Step 03 is contradicted. Row 5 waits until you have read it" in text
+
+    replace(repo / STEPS / "03-row3.md", "Verdict: contradicted", "Verdict: confirmed")
+    assert start(repo, 5).returncode == 0
+
+
+@pytest.mark.adversarial
+def test_a_plan_without_touches_keeps_one_row_at_a_time(repo: Path) -> None:
+    """Without the column, a stated cap changes nothing: one record holds up the next."""
+    write_kinds_plan(repo)
+    (repo / "docs" / "plan" / "README.md").write_text("# Plan\n\nRows in work at once: 3\n")
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1
+    assert "one step runs at a time" in refused.stdout.lower()
+    assert "one row is in work at a time" in tool("step_record.py", repo, "ready").stdout
+
+
+@pytest.mark.adversarial
+def test_a_row_in_work_in_another_worktree_counts_against_this_checkout(repo: Path) -> None:
+    """A parallel row works in its own worktree, and the others still see its record (5.1)."""
+    write_parallel_plan(repo)
+    finish_setup(repo)
+    git(repo, "add", "--", "docs")
+    git(repo, "commit", "-qm", "plan and setup")
+    other = repo.parent / f"{repo.name}-row3"
+    git(repo, "worktree", "add", "-q", "-b", "step/3-row3", str(other))
+    assert start(other, 3).returncode == 0
+    assert not (repo / STEPS / "03-row3.md").exists()
+
+    refused = start(repo, 6)
+    assert refused.returncode == 1, refused.stdout
+    assert "in the worktree" in refused.stdout and "both change src/method_a" in refused.stdout
+    assert start(repo, 4).returncode == 0
+
+    conclude(other, 3, "confirmed")
+    stale = (other / STEPS / "03-row3.md").read_text()
+    (repo / STEPS / "03-row3.md").write_text(stale)
+    replace(repo / STEPS / "03-row3.md", "## Result\n\n10 of 12 within 0.5.\n", "## Result\n")
+    assert start(repo, 6).returncode == 0
+
+
+def test_the_pages_name_the_rows_that_a_waiting_result_holds_up(repo: Path) -> None:
+    """The plan page shows each row's folders and which rows a contradicted result holds."""
+    lines: list[str] = []
+    for line in OVERVIEW_PLAN.replace("Status: draft", "Status: approved 2026-12-01").split("\n"):
+        found = re.match(r"^\| (\d) \| The ", line)
+        header = bool(lines) and lines[-1].startswith("| # | Step |")
+        if line.startswith("| # | Step |") or header:
+            head, last, _ = line.rsplit("|", 2)
+            cell = " Touches " if line.startswith("| #") else " --- "
+            line = f"{head}|{cell}|{last}|"
+        elif found:
+            head, last, _ = line.rsplit("|", 2)
+            line = f"{head}| `src/r{found.group(1)}` |{last}|"
+        lines.append(line)
+    plan = "\n".join(lines)
+    page = plan_map_repo(repo, plan)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    record = LOCKED_RECORD.replace("Verdict: confirmed", "Verdict: contradicted")
+    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr + built.stdout
+    text = html.unescape(page.read_text())
+    assert "its verdict is contradicted, so steps 2, 3 wait for it" in text
+    assert "`src/r2`" in text

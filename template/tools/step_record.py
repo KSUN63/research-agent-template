@@ -27,6 +27,9 @@ Usage
 ``python3 tools/step_record.py done 1``
     The agent closes the record of a setup row once its Result holds the output of the
     done-condition command (sequencing.md 5.8).
+``python3 tools/step_record.py ready``
+    List the rows in work, in this checkout and in every other worktree of the repository,
+    and the rows that may start now beside them (sequencing.md 5.1).
 ``python3 tools/step_record.py check [--staged | --base origin/main]``
     Check the format and the locks. With a git option, also check that no committed
     registration and no closed record was changed. Used by pre-commit and by CI.
@@ -81,9 +84,16 @@ PLAN_FILE = "docs/plan/PLAN.md"
 # A registration that an approved plan row locks carries this line (sequencing.md 5.8).
 PLAN_LOCK = re.compile(r"^Locked to plan row (\d+), ([0-9a-f]{16})\.?[ \t]*$", re.MULTILINE)
 PLAN_PART = "#### "
-# A record that waits only for a person to accept a confirmed result does not hold up the
-# next step (sequencing.md 5.8). Any other verdict does, because the plan may have to change.
+# A record in one of these states is a row in work: it counts against the cap of rows that
+# run at once (sequencing.md 5.1). A record that waits for a person to accept its result is
+# not in work. A `confirmed` one holds up nothing, and a `contradicted` or `undecided` one
+# holds up the rows that list its row under Blocked by (5.8).
 IN_WORK = ("open", "awaiting analysis")
+# The order in which a record moves on, so that of two copies the later one is known.
+STATE_ORDER = ("draft", "open", "awaiting analysis", "awaiting acceptance", "closed")
+# The line of docs/plan/README.md that states how many rows may be in work at once.
+CAP_FILE = "docs/plan/README.md"
+CAP_LINE = re.compile(r"^Rows in work at once:[ \t]*`?(\d+)`?", re.MULTILINE)
 
 FORMAT = """\
 # Step {number}: {title}
@@ -356,11 +366,19 @@ class StepRecord:
         return block is not None and plan_hash(block) == lock[1]
 
     @property
-    def holds_up_work(self) -> bool:
-        """Return whether this record stops the next step from starting (5.8).
+    def running(self) -> bool:
+        """Return whether the row of this record is in work: approved, without a full analysis."""
+        return self.state in IN_WORK
 
-        A record waiting only for a person to accept a ``confirmed`` result does not. Any
-        other verdict does, because the result may change the rows that follow.
+    @property
+    def holds_up_work(self) -> bool:
+        """Return whether this record holds up other work (5.8).
+
+        A record in work does, and so does one whose ``contradicted`` or ``undecided`` result
+        waits for a person. A record waiting only for a person to accept a ``confirmed``
+        result does not. In a plan without a Touches column every such record holds up the
+        next step; in a plan with one, a waiting result holds up only the rows that list its
+        row under Blocked by (``Parallel``).
         """
         if self.state in IN_WORK:
             return True
@@ -558,8 +576,52 @@ class StepRecords:
         return [StepRecord.read(p) for p in paths]
 
     def in_work(self) -> list[StepRecord]:
-        """Return the records that stop the next step from starting (5.8)."""
+        """Return the records that hold up other work (5.8): in work, or a result to read."""
         return [r for r in self.all() if r.holds_up_work]
+
+    def worktrees(self) -> list[Path]:
+        """Return the other worktrees of this repository, or none when git cannot list them."""
+        try:
+            done = subprocess.run(
+                ["git", "worktree", "list", "--porcelain"],
+                cwd=self.root,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            return []
+        if done.returncode != 0:
+            return []
+        here = self.root.resolve()
+        found = []
+        for line in done.stdout.splitlines():
+            if line.startswith("worktree "):
+                path = Path(line[len("worktree ") :]).resolve()
+                if path != here and (path / FOLDER).is_dir():
+                    found.append(path)
+        return found
+
+    def running(self, everywhere: bool = False) -> list[tuple[StepRecord, str]]:
+        """Return each record in work with where it is: ``here`` or the path of a worktree.
+
+        With *everywhere*, the records of every other worktree of the repository count too,
+        because a parallel row works in a worktree of its own (5.1) and its record is not in
+        this checkout until its branch is merged. Of two copies of one record, the one whose
+        state is furthest on counts, because a record only moves on.
+        """
+        places: list[tuple[str, list[StepRecord]]] = [("here", self.all())]
+        if everywhere:
+            places += [(str(path), StepRecords(path).all()) for path in self.worktrees()]
+        latest: dict[str, tuple[StepRecord, str]] = {}
+        for where, found in places:
+            for record in found:
+                held = latest.get(record.name)
+                if held is None or _order(record) > _order(held[0]):
+                    latest[record.name] = (record, where)
+        return sorted(
+            (pair for pair in latest.values() if pair[0].running), key=lambda p: p[0].name
+        )
 
     def find(self, number: int) -> StepRecord:
         """Return the record of step *number*.
@@ -594,13 +656,131 @@ class StepRecords:
                     "that row has changed. The expectation stays as it was approved; a "
                     "correction is a dated entry under Amendments"
                 )
-        in_work = [r.name for r in records if r.holds_up_work]
-        if len(in_work) > 1:
-            found.append(
-                f"{FOLDER}/: {len(in_work)} records hold up the next step "
-                f"({', '.join(in_work)}). One step is in work at a time"
-            )
+        found += Parallel(self).problems()
         return found
+
+
+def _order(record: StepRecord) -> int:
+    """Return how far on the state of *record* is, so that the later of two copies wins."""
+    state = record.state
+    return STATE_ORDER.index(state) if state in STATE_ORDER else -1
+
+
+def rows_cap(root: Path) -> int | None:
+    """Return how many rows ``docs/plan/README.md`` allows in work at once, or ``None``."""
+    path = root / CAP_FILE
+    if not path.is_file():
+        return None
+    found = CAP_LINE.search(path.read_text(encoding="utf-8", errors="replace"))
+    return int(found.group(1)) if found and int(found.group(1)) > 0 else None
+
+
+class Parallel:
+    """Whether a row may start beside the rows already in work (sequencing.md 5.1, 5.8).
+
+    A plan whose Steps table has no Touches column keeps one step at a time: no record may
+    start while another holds up work. In a plan with the column, a row may start when it
+    is ready (every row in its Blocked by is settled), when fewer rows than the cap of
+    ``docs/plan/README.md`` are in work, and when its Touches cell shares no folder with
+    that of any row in work. A missing cap line allows one row. A ``contradicted`` or
+    ``undecided`` result then holds up only the rows that wait for it, through readiness.
+    """
+
+    def __init__(self, records: StepRecords) -> None:
+        self.records = records
+        self.table = None
+        try:
+            import plan_steps
+        except ImportError:
+            return
+        table = plan_steps.StepsTable.load(records.root)
+        table.attach(records.all())
+        self.table = table
+        self.shared = plan_steps.shared_folders
+
+    @property
+    def enabled(self) -> bool:
+        """Return whether the plan allows rows in parallel, through its Touches column."""
+        return self.table is not None and self.table.touches_column
+
+    @property
+    def cap(self) -> int:
+        """Return the number of rows that may be in work at once; one without the column."""
+        return (rows_cap(self.records.root) or 1) if self.enabled else 1
+
+    def _row(self, number: int) -> object | None:
+        table = self.table
+        return None if table is None else table.rows.get(number) or table.counted.get(number)
+
+    def reasons(self, number: int) -> list[str]:
+        """Return each reason why row *number* may not start now, or none when it may."""
+        if not self.enabled:
+            return [f"{r.name} is {r.state}" for r in self.records.in_work() if r.number != number]
+        row = self._row(number)
+        if row is None:
+            return [
+                f"row {number} is not a row of the Steps table, so neither the rows it waits "
+                "for nor the folders it changes are known"
+            ]
+        found = []
+        rows = self.table.rows  # type: ignore[union-attr]
+        for blocker in row.waits_for(rows):  # type: ignore[attr-defined]
+            label = rows[blocker].label if blocker in rows else f"row {blocker} is not in the plan"
+            found.append(f"row {number} waits for row {blocker} ({label})")
+        others = [(r, w) for r, w in self.records.running(everywhere=True) if r.number != number]
+        if len(others) >= self.cap:
+            listed = ", ".join(f"{r.name} ({_place(w)})" for r, w in others)
+            unstated = "; it states no line 'Rows in work at once: <n>', so one row runs at a time"
+            found.append(
+                f"{len(others)} row(s) are in work ({listed}), and {CAP_FILE} allows "
+                f"{self.cap} at once" + ("" if rows_cap(self.records.root) else unstated)
+            )
+        for record, where in others:
+            other = self._row(record.number)
+            touches = other.touches if other is not None else None  # type: ignore[attr-defined]
+            shared = self.shared(row.touches, touches)  # type: ignore[attr-defined]
+            if shared:
+                found.append(
+                    f"row {number} and row {record.number} ({record.name}, {_place(where)}) "
+                    f"both change {', '.join(shared)}"
+                )
+        return found
+
+    def problems(self) -> list[str]:
+        """Return why the records in work in this checkout break the cap or overlap."""
+        if not self.enabled:
+            held = [r.name for r in self.records.in_work()]
+            if len(held) <= 1:
+                return []
+            return [
+                f"{FOLDER}/: {len(held)} records hold up the next step ({', '.join(held)}). "
+                "One step is in work at a time, because the plan has no Touches column"
+            ]
+        running = [r for r, _ in self.records.running()]
+        found = []
+        if len(running) > self.cap:
+            found.append(
+                f"{FOLDER}/: {len(running)} records are in work "
+                f"({', '.join(r.name for r in running)}), and {CAP_FILE} allows {self.cap}"
+            )
+        for index, first in enumerate(running):
+            for second in running[index + 1 :]:
+                one, two = self._row(first.number), self._row(second.number)
+                shared = self.shared(
+                    one.touches if one is not None else None,  # type: ignore[attr-defined]
+                    two.touches if two is not None else None,  # type: ignore[attr-defined]
+                )
+                if shared:
+                    found.append(
+                        f"{FOLDER}/: {first.name} and {second.name} are in work at once and "
+                        f"their rows both change {', '.join(shared)}"
+                    )
+        return found
+
+
+def _place(where: str) -> str:
+    """Return where a record in work is, in words."""
+    return "in this checkout" if where == "here" else f"in the worktree {where}"
 
 
 class History:
@@ -736,9 +916,13 @@ def cmd_new(
         print(f"{FOLDER}/{file_name} was created. Its registration is written before the work.")
         return 0
 
-    held = [f"{r.name} is {r.state}" for r in records.in_work()]
-    if held:
+    parallel = Parallel(records)
+    held = parallel.reasons(number)
+    if held and not parallel.enabled:
         print("FAIL a record is in work, and one step runs at a time:\n  " + "\n  ".join(held))
+        return 1
+    if held:
+        print(f"FAIL row {number} cannot start now:\n  " + "\n  ".join(held))
         return 1
     row = plan_table_row(records.root, number)
     kind = row.kind if row is not None else ""  # type: ignore[attr-defined]
@@ -776,11 +960,41 @@ def cmd_status(records: StepRecords) -> int:
         verdict = f"  verdict: {record.verdict}" if record.verdict else ""
         kind = "  (setup)" if record.kind == "setup" else ""
         print(f"  {record.number:02d}  {record.state:<20}{record.name}{verdict}{kind}")
-    in_work = records.in_work()
+    in_work = records.running()
+    held = [r for r in records.in_work() if not r.running]
+    if in_work:
+        print("In work: " + ", ".join(r.name for r, _ in in_work))
+    else:
+        print("No record is approved and open, so the step gate denies edits in the code folders.")
+    if held:
+        print("A result to read first: " + ", ".join(f"{r.name} ({r.verdict})" for r in held))
+    return 0
+
+
+def cmd_ready(records: StepRecords) -> int:
+    """Print the rows in work everywhere, and the ready rows that may start beside them."""
+    parallel = Parallel(records)
+    table = parallel.table
+    running = records.running(everywhere=True)
+    if not parallel.enabled:
+        print("The plan has no Touches column, so one row is in work at a time.")
+    print(f"Rows in work: {len(running)} of at most {parallel.cap}.")
+    for record, where in running:
+        print(f"  {record.name} is {record.state}, {_place(where)}")
+    rows = table.ready_rows() if table is not None else []
+    if not rows:
+        print("No row is ready: each open row waits for a row that is not settled.")
+        return 0
+    print("Ready rows, in plan order:")
+    for row in rows:
+        reasons = parallel.reasons(row.number)
+        touches = row.touches
+        where = "folders not stated" if touches is None else ", ".join(touches) or "no folder"
+        verdict = "may start now" if not reasons else "waits: " + "; ".join(reasons)
+        print(f"  row {row.number} ({where}): {verdict}")
     print(
-        f"In work: {in_work[0].name}"
-        if in_work
-        else "No record is approved and open, so the step gate denies edits in the code folders."
+        "Start one row at a time, each in its own worktree, and run this again after each "
+        "`new --from-plan`, because a started row changes what the others may do."
     )
     return 0
 
@@ -792,7 +1006,7 @@ def cmd_approve(records: StepRecords, number: int, by: str) -> int:
     except LookupError as exc:
         print(f"FAIL {exc}")
         return 1
-    blockers = [f"{r.name} is {r.state}" for r in records.in_work()]
+    blockers = Parallel(records).reasons(number) if record.state == "draft" else []
     if record.state != "draft":
         blockers.append(f"{record.name} is {record.state}; only a draft is approved")
     if record.unfinished_parts():
@@ -844,7 +1058,10 @@ def cmd_approve_plan(root: Path, by: str) -> int:
         name = line.split(":", 1)[0]
         changed.append(f"{name}: {lines[name]}" if name in lines else line)
     path.write_text("\n".join(changed) + body, encoding="utf-8")
-    print(f"{PLAN_FILE} is approved. The steps that it registers may start, one at a time.")
+    print(
+        f"{PLAN_FILE} is approved. Its ready steps may start; "
+        "`python3 tools/step_record.py ready` lists them."
+    )
     return 0
 
 
@@ -960,6 +1177,7 @@ def main() -> int:
     )
 
     sub.add_parser("status", help="list every record with its state")
+    sub.add_parser("ready", help="list the rows in work and the rows that may start now")
     done = sub.add_parser("done", help="close the record of a setup row; the agent runs this")
     done.add_argument("number", type=int, help="the number of the plan row")
 
@@ -983,6 +1201,8 @@ def main() -> int:
         return cmd_new(records, args.number, args.name, args.title, args.from_plan)
     if args.command == "status":
         return cmd_status(records)
+    if args.command == "ready":
+        return cmd_ready(records)
     if args.command == "approve" and args.number == "plan":
         return cmd_approve_plan(records.root, args.by)
     if args.command == "approve":

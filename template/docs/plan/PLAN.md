@@ -58,10 +58,10 @@ One row per step. A step is one sentence with a done-condition that is a command
 expected result (`docs/rules/change-scope.md` 3.3). An agent edits only the row of its
 own step.
 
-| # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | CI runs the CI-safe subset and fails on a broken commit | `python3 tools/local_ci.py` passes, and `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it | setup | — | the workflow itself | none | open | — | — |
-| 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | exploratory | standard | `not-verified` | `not-verified` | open | — | 1 |
+| # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Touches | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | CI runs the CI-safe subset and fails on a broken commit | `python3 tools/local_ci.py` passes, and `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it | setup | — | the workflow itself | none | open | — | `.github`, `docs/plan/ci.md` | — |
+| 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | exploratory | standard | `not-verified` | `not-verified` | open | — | `not-verified` | 1 |
 
 The **Kind** of a row sets its process, and the user approves it with the plan
 (`docs/rules/change-scope.md` 3.2). A **setup** row builds what later rows run on, such as
@@ -69,6 +69,13 @@ the environment, CI or a data import, and reports no number. An **exploratory** 
 method or a setting to learn what later rows should do. A **reportable** row produces a
 number that the end goal reports, or a check that guards one. The Tier of a setup row reads
 `—`, because its kind fixes its process.
+
+The **Touches** cell lists the folders or files that a row changes, or `none`, and the user
+approves it with the plan. A row is ready when every row in its **Blocked by** cell is
+settled. Ready rows whose Touches cells do not overlap may run at the same time, each in its
+own worktree, up to the cap in `docs/plan/README.md` (`docs/rules/sequencing.md` 5.1). A
+cell that reads `not-verified` overlaps every folder, so its row runs alone.
+`python3 tools/step_record.py ready` lists the rows that may start now.
 
 Row 1 is a setup row, so it states no registration. Once the user has approved this plan,
 `python3 tools/step_record.py new 1 ci --from-plan` creates its short record, and the agent

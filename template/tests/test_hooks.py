@@ -452,6 +452,36 @@ def write_plan(project: Path, status: str = "approved") -> Path:
     return path
 
 
+PARALLEL_STEPS = """\
+## Steps
+
+| # | Step | Done when | Kind | Tier | Status | Touches | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 | The scorer runs | `pytest` passes | exploratory | standard | in progress | `src/pkg/a` | — |
+| 4 | The next unit runs | `pytest` passes | exploratory | standard | open | `src/pkg/b` | — |
+
+"""
+
+
+def test_the_step_gate_and_check_accept_two_rows_in_work_at_once(working: Path) -> None:
+    """Two rows whose folders differ are in work together, and neither gate objects (5.1)."""
+    approve(working)
+    tools = working / "tools"
+    (tools / "plan_steps.py").write_text((TOOLS / "plan_steps.py").read_text())
+    (working / "docs" / "plan" / "README.md").write_text("# Plan\n\nRows in work at once: 3\n")
+    plan = working / "docs" / "plan" / "PLAN.md"
+    plan.write_text(f"# Global plan\n\nStatus: approved\n\n{PARALLEL_STEPS}{PLAN_ROW}")
+    started = step_tool(working, "new", "4", "later", "--from-plan")
+    assert started.returncode == 0, started.stdout
+    assert "In work: 03-scorer.md, 04-later.md" in step_tool(working, "status").stdout
+    assert step_tool(working, "check").returncode == 0
+    assert phase_gate(working, "src/pkg/b/new.py") == ""
+
+    plan.write_text(plan.read_text().replace("`src/pkg/b`", "`src/pkg`"))
+    overlap = step_tool(working, "check")
+    assert overlap.returncode == 1 and "both change src/pkg" in overlap.stderr
+
+
 def new_record_event(project: Path, text: str) -> dict[str, object]:
     return {
         "tool_name": "Write",

@@ -41,7 +41,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_steps import PLAN, StepRow, StepsTable
 from runs import LOG_PATH, UNKNOWN, Run, RunLog, RunsError
-from step_record import StepRecord, StepRecords
+from step_record import StepRecord, StepRecords, rows_cap
 
 ATTEMPTS = Path("memory/attempts.jsonl")
 OUT = Path("docs/notebook/index.html")
@@ -144,6 +144,7 @@ class ResearchMap:
         self._names: dict[str, list[str]] | None = None
         self.problems: list[str] = []
         self.planned = 0
+        self.parallel = False
         self.goal = self._goal()
         self.steps = self._steps()
         self.effort = ""
@@ -183,8 +184,12 @@ class ResearchMap:
         for number, row in shown.items():
             node = self._node(row)
             blockers = [f"step-{n}" for n in row.blocked_by if n in shown]
-            node.after = blockers or ([f"step-{max(steps)}"] if steps else [])
+            # In a plan with a Touches column, rows without a blocker may run side by side
+            # (sequencing.md 5.1), so the map does not draw them one after another.
+            chained = [] if table.touches_column else [f"step-{max(steps)}"] if steps else []
+            node.after = blockers or chained
             steps[number] = node
+        self.parallel = table.touches_column
         return steps
 
     def _node(self, row: StepRow) -> Node:
@@ -227,9 +232,11 @@ class ResearchMap:
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         section = text.split("\n## Budget\n", 1)[-1].split("\n## ", 1)[0]
         found = LIMIT.search(section)
+        cap = rows_cap(self.root) if self.parallel else None
+        rows = f" At most {cap} rows are in work at once." if cap else ""
         if found is None or UNKNOWN in found.group(1):
-            return "No budget is recorded."
-        return f"The budget is: {found.group(1).strip().rstrip('.')}."
+            return "No budget is recorded." + rows
+        return f"The budget is: {found.group(1).strip().rstrip('.')}.{rows}"
 
     def _run(self, run: Run) -> Node:
         node = Node(f"run-{run.id}", "run", f"{run.id}. {run.purpose}", run.state)

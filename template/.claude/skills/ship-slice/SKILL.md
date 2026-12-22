@@ -46,8 +46,13 @@ git diff --stat
    git add -- <path> <path>
    git commit -m "<type>(<scope>): <summary>"
    ```
+   A parallel row (5.1) already has its branch in its own worktree, so commit there and skip
+   `git switch`. Its pull request holds only the folders of its Touches cell, its own step
+   record and its own cells of the plan (`change-scope.md` 3.4).
    `git add -A`, `git add .` and `git commit -a` are denied in `.claude/settings.json`.
-7. **Update the plan in the same commit** — the status of the row, the branch.
+7. **Update the plan in the same commit** — the status of the row, the branch. Change only
+   this row's cells. When another row's pull request changed `PLAN.md` first, rebase onto it
+   and keep the cells of both rows.
 8. **Write the pull request text** from `.github/pull_request_template.md`. The section
    "Not done, not run" is required.
 
@@ -75,5 +80,6 @@ record the compare URL in the global plan, and state so. Never improvise credent
 - [ ] Step record closed: the registration is unchanged, and the analysis is accepted
 - [ ] `memory/PROJECT.md` updated and staged; machine details are in `.local/notes.md` only
 - [ ] Staged by explicit path; plan updated in the same commit
+- [ ] A parallel row changed only the folders of its Touches cell
 - [ ] No frozen value changed, or the decision log has the entry
 - [ ] No data file, no run output

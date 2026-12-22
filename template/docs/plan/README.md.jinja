@@ -57,6 +57,12 @@ gives it, and every run counts against it. Accounts and partitions are in the un
 
 Limit: `not-verified`
 
+Rows in work at once: 3
+
+The line above is how many rows of the plan may be in work at the same time, each in its own
+worktree (`docs/rules/sequencing.md` 5.1). Every row in work spends from the limit above.
+`tools/step_record.py` reads the line, and without it one row runs at a time.
+
 ## Goal and parts
 
 The goal in the user's own words, the result that would show it wrong, and the parts that

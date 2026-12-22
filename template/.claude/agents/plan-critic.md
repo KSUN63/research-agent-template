@@ -43,7 +43,11 @@ nobody could check.
    or that changes the code computing such a number, is a CRITICAL comment, because a setup
    row is closed by the agent without a review. Row 1 and an adopted folder's row 0 are
    setup rows.
-8. **Resources and decisions.** A row that needs a scheduler, an accelerator or a data file
+8. **The Touches cells.** Every row lists the folders or files that it changes. A folder that
+   the row's done-condition or registration clearly changes, and that its cell leaves out,
+   is a MAJOR comment, because two rows could then run at once on the same files
+   (`sequencing.md` 5.1).
+9. **Resources and decisions.** A row that needs a scheduler, an accelerator or a data file
    names the resource and who submits the job. A choice that only the user can make is
    under **Open decisions**, not settled by a default inside a row.
 

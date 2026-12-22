@@ -1,0 +1,18 @@
+no readiness: exit 1, 2 test(s) failed
+    fails: test_from_plan_refuses_a_row_that_is_not_ready
+    fails: test_a_contradicted_result_holds_up_only_the_rows_that_wait_for_it
+no overlap: exit 1, 2 test(s) failed
+    fails: test_from_plan_refuses_a_row_whose_folders_overlap_a_row_in_work
+    fails: test_a_row_in_work_in_another_worktree_counts_against_this_checkout
+no cap: exit 1, 1 test(s) failed
+    fails: test_from_plan_refuses_a_row_past_the_cap
+check ignores parallel limits: exit 1, 2 test(s) failed
+    fails: test_check_refuses_rows_in_work_that_overlap_or_pass_the_cap
+    fails: test_the_step_gate_and_check_accept_two_rows_in_work_at_once
+column ignored: exit 1, 1 test(s) failed
+    fails: test_a_plan_without_touches_keeps_one_row_at_a_time
+worktrees ignored: exit 1, 1 test(s) failed
+    fails: test_a_row_in_work_in_another_worktree_counts_against_this_checkout
+waiting verdict settles: exit 1, 1 test(s) failed
+    fails: test_a_contradicted_result_holds_up_only_the_rows_that_wait_for_it
+7 of 7 mutations were caught.

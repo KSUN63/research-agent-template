@@ -17,6 +17,11 @@ in CI, so a refusal over a cell that changes no word of the report would block e
 A table line inside an HTML comment or a fenced code block is not a row, because Markdown
 does not show it as one.
 
+The reader also says which rows may start (``docs/rules/sequencing.md`` 5.1). A row is
+ready when every row in its ``Blocked by`` cell is settled, and two ready rows may run at the
+same time when the folders in their ``Touches`` cells do not overlap. The Touches column is
+optional, so a plan written before it existed still reads, and keeps one row at a time.
+
 Standard library only, because the tools run under the system ``python3``.
 """
 
@@ -37,6 +42,9 @@ RESTARTS = re.compile(r"^\s*\**Restarts row (\d+)\b", re.IGNORECASE)
 COLUMNS = ("#", "step", "done when", "tier", "status", "blocked by")
 NO_BLOCKER = ("", "—", "-", "none")
 WIDEST_RANGE = 500
+# A Touches cell that names no folder at all, as opposed to one that is not filled in yet.
+NO_FOLDER = ("none",)
+UNSTATED = ("", "—", "-", "not-verified", "todo")
 CELL_BREAK = re.compile(r"(?<!\\)\|")
 EN_DASH = chr(0x2013)
 ROW_LIST = re.compile(rf"^(\d+)(?:\s*[-{EN_DASH}]\s*(\d+))?$")
@@ -200,6 +208,57 @@ def part_text(text: str, heading: str) -> str:
     return joined(found.group(1)) if found else ""
 
 
+def folders(cell: str) -> tuple[str, ...] | None:
+    """Return the folders that a Touches cell lists, or ``None`` when it lists none yet.
+
+    Folders are separated by commas, semicolons or spaces, and backticks are ignored.
+    ``none`` is an empty list: the row changes no folder beyond its own record and plan
+    cells. An empty or ``not-verified`` cell gives ``None``, which overlaps every folder, so
+    a row whose folders are not stated runs alone. ``.`` stands for the whole repository.
+    """
+    plain = cell.replace("`", "").replace("*", "").strip()
+    if plain.lower() in UNSTATED:
+        return None
+    if plain.lower() in NO_FOLDER:
+        return ()
+    found = []
+    for token in re.split(r"[,;\s]+", plain):
+        token = token.strip()
+        if not token:
+            continue
+        while token.startswith("./"):
+            token = token[2:]
+        token = token.rstrip("/")
+        found.append("" if token in (".", "") else token)
+    return tuple(found) if found else None
+
+
+def shared_folders(first: tuple[str, ...] | None, second: tuple[str, ...] | None) -> list[str]:
+    """Return the folders that two Touches cells share; an unstated cell shares everything.
+
+    A folder overlaps another when it is the same folder or lies inside it, so ``src`` and
+    ``src/model`` overlap and ``src/a`` and ``src/ab`` do not.
+    """
+    if first is None or second is None:
+        return ["every folder, because a Touches cell is not filled in"]
+    shared = []
+    for one in first:
+        for other in second:
+            inside = (
+                one == other
+                or not one
+                or not other
+                or other.startswith(one + "/")
+                or one.startswith(other + "/")
+            )
+            if inside:
+                widest = min((one, other), key=len)
+                name = widest or "the whole repository"
+                if name not in shared:
+                    shared.append(name)
+    return shared
+
+
 @dataclass
 class Table:
     """One Markdown table of a plan section, read by the names of its columns."""
@@ -265,6 +324,8 @@ class StepRow:
     budget: str = ""
     # The Kind cell, or "" in a plan written before the column existed (change-scope.md 3.2).
     kind: str = ""
+    # The folders that the Touches cell lists; ``None`` when the cell or the column is absent.
+    touches: tuple[str, ...] | None = None
     expected: str = ""
     registered: bool = False
     record: StepRecord | None = None
@@ -294,6 +355,39 @@ class StepRow:
         if self.status == "closed" and self.record.state != "closed":
             return "in progress"
         return self.status
+
+    @property
+    def settled(self) -> bool:
+        """Return whether the rows that list this one under Blocked by may start.
+
+        A row is settled when its record is closed, or waits only for a person to accept a
+        ``confirmed`` result (5.8), or, for a row without a record, when the plan marks it
+        closed. A dead end, a dropped row and a ``contradicted`` or ``undecided`` result that
+        nobody has read are not settled, so they hold up the rows that wait for them and no
+        other row.
+        """
+        record = self.record
+        if record is None:
+            return self.status == "closed"
+        if record.reaches_goal == "no":
+            return False
+        if record.state == "closed":
+            return True
+        return record.state == "awaiting acceptance" and record.verdict == "confirmed"
+
+    def waits_for(self, rows: dict[int, StepRow]) -> list[int]:
+        """Return the rows of its Blocked by cell that are not settled yet, or not in *rows*."""
+        return [n for n in self.blocked_by if n not in rows or not rows[n].settled]
+
+    def ready(self, rows: dict[int, StepRow]) -> bool:
+        """Return whether this row may start now, as far as the plan and its records say.
+
+        It is ready when it is neither closed nor dropped, has no step record yet, and every
+        row that it waits for is settled. Whether it may start beside the rows in work is a
+        question of the cap and the Touches cells, which ``step_record.py`` answers.
+        """
+        open_row = self.status in ("open", "in progress")
+        return open_row and self.record is None and not self.waits_for(rows)
 
     @property
     def restarts(self) -> int | None:
@@ -355,6 +449,8 @@ class StepsTable:
         self.report_problems: list[str] = []
         self.named_lines: set[int] = set()
         self.header: list[str] = []
+        # Whether the table has a Touches column, which allows rows in parallel (5.1).
+        self.touches_column = False
         self.rows: dict[int, StepRow] = {}
         self.counted: dict[int, StepRow] = {}
         self.faulty: set[int] = set()
@@ -471,6 +567,8 @@ class StepsTable:
         complete = -1 not in at.values()
         budget = table.column("resource", [])
         kind = table.column("kind", [])
+        touches = table.column("touches", [])
+        self.touches_column = touches >= 0
         for line, row_cells in table.rows:
             cell = {name: row_cells[index] if index >= 0 else "" for name, index in at.items()}
             row = self._row(line, cell, complete, kinds.get(line) == "own")
@@ -478,6 +576,8 @@ class StepsTable:
                 row.budget = row_cells[budget] if budget >= 0 else ""
                 if kind >= 0:
                     row.kind = self._kind(row, row_cells[kind])
+                if touches >= 0:
+                    row.touches = folders(row_cells[touches])
         if complete and not self.rows:
             self._note(f"{PLAN} '## Steps' holds no row.", report=False)
         for row in self.rows.values():
@@ -664,6 +764,14 @@ class StepsTable:
                 )
             return []
         return numbers
+
+    def ready_rows(self) -> list[StepRow]:
+        """Return the rows that may start now, in row order, before the cap is applied."""
+        return [row for _, row in sorted(self.rows.items()) if row.ready(self.rows)]
+
+    def waiting_on(self, number: int) -> list[int]:
+        """Return the rows that list row *number* under Blocked by, in row order."""
+        return [n for n, row in sorted(self.rows.items()) if number in row.blocked_by]
 
     def attach(self, records: list[StepRecord]) -> list[str]:
         """Give each row its step record, and return why each other record has no place.
