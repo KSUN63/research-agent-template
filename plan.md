@@ -53,7 +53,7 @@ These come from the user. An agent does not change them.
 | The personal settings, with a one-line install (`python3 tools/auto_mode.py`) | Built; tested, and tried once in a terminal |
 | The dispatcher rule, with a cap of 3 by default | Built; three agents at once in the live trial |
 | One worktree and branch for each ticket | Built; seen in the live trial |
-| A ticket that waits for a Slurm job pauses | Built; tested with a stand-in for `squeue` only |
+| A ticket that waits for a Slurm job pauses | Built; seen live with a real Slurm scheduler (task 1.3) |
 | A stop becomes a question, and the answer wakes the same ticket | Built; seen in the live trial |
 | A follow-up reopens the ticket | Built; seen in the live trial |
 | A handoff note as each ticket ends | Built; `end` refuses without it |
@@ -64,7 +64,7 @@ What is left:
 | --- | --- | --- | --- |
 | 1.1 | Run a goal for several hours in VS Code's integrated terminal, on the user's machine | `diagnostics/long-runs/` states the hours, the turns, whether a compaction or a usage limit was met, and what the run did then | The user |
 | 1.2 | Try `/goal` and `watch` in the panel of the VS Code extension, whose documentation does not name `/goal` | `docs/long-runs.md` states what works there | The user |
-| 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success | A machine with Slurm |
+| 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success. **Done, and waits for its merge into `dev`:** `diagnostics/scheduler-wait/` | — |
 | 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code. **Done, and waits for its merge into `dev`:** `diagnostics/scientific-rows/`. The lead of the trial accepted the records in the role of the user | — |
 | 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed. **State: done on the branch `trial/goal-after-waits`, awaits merge.** With `claude -p`, the answer alone reached `RUN DONE`, because background work started the later turns. With nothing in the background the run stood still until the line was pasted, and the guide says so. The interactive form was not tried | — |
 
@@ -179,6 +179,7 @@ that were already built are left out.
 | L19 | `/reevaluate` states what the acceptance of a dead end lets start, from the tools and not from a guess. In both runs of the trial of 3.5 the session said that the flagged row would probably start, and the tools hold it. Look at the same time at a flagged row that does not wait for the dead end: the flag is text, and nothing was seen to hold such a row | Task 3.5 |
 | L20 | `guard_checks.py` reads a `>` inside a quoted text as a redirect. While a row is in work it denies `git commit -m` with a message that ends in `<name@host>`, as an attribution line does | Task 3.6 |
 | L21 | Six defects that the trial of scientific rows met. First: `guard_checks.py` refuses a commit whose `-m` message ends with an address in angle brackets, and the `reviewed-state` of a review record is the hash of nothing once the code is committed. The others are in the table of `diagnostics/scientific-rows/README.md` | Task 1.4 |
+| L22 | A ticket that submits a job: its brief does not list `memory/runs.jsonl`, where rule 6.12 wants the run, so one agent registered its run and another did not. It does not say where the log of the job goes either, and `tickets.py end` refuses while it lies untracked in the row's folder | Task 1.3 |
 
 ## Open decisions
 
