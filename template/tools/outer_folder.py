@@ -45,6 +45,7 @@ AGENTS = (
     "plain-reader",
     "plan-critic",
     "roadmap-critic",
+    "row-worker",
 )
 MARK = "<!-- Written by tools/outer_folder.py of a research project. Do not edit it here. -->"
 SAFE_NAME = re.compile(r"[\w.-][\w. -]*(/[\w.-][\w. -]*)*")
@@ -87,8 +88,7 @@ goes into the project (`PROJECT/docs/rules/memory-and-data.md` 6.10).
 AGENT = """---
 name: {name}
 description: {description}
-tools: {tools}
----
+{limits}---
 
 {mark}
 
@@ -100,7 +100,7 @@ instructions are in that project, not here.
    project, that folder is `PROJECT`. Otherwise, reply that you need the project folder, and stop.
 2. **Read** `PROJECT/.claude/agents/{name}.md` and follow the text below its front matter as your
    instructions. Each path in it is a path in the project.
-3. Use only the tools of its `tools` line, and write no file that it does not allow.
+3. Use only the tools of its `tools` line, if it has one, and write no file that it does not allow.
 """
 
 
@@ -183,12 +183,14 @@ class OuterFolder:
         text = source.read_text(encoding="utf-8") if source.is_file() else ""
         fields = {
             key: re.search(rf"^{key}: (.+)$", text, flags=re.MULTILINE)
-            for key in ("description", "tools")
+            for key in ("description", "tools", "background")
         }
-        if any(found is None for found in fields.values()):
-            raise OuterFolderError(f"the project has no agent {name} with a description and tools")
-        values = {key: found.group(1) for key, found in fields.items() if found is not None}
-        return AGENT.format(name=name, mark=MARK, **values)
+        described = fields.pop("description")
+        if described is None:
+            raise OuterFolderError(f"the project has no agent {name} with a description")
+        # An agent without a `tools` line has every tool, there and here.
+        limits = "".join(f"{found.group(0)}\n" for found in fields.values() if found is not None)
+        return AGENT.format(name=name, mark=MARK, description=described.group(1), limits=limits)
 
     # -- what the outer folder holds ------------------------------------------------------
 

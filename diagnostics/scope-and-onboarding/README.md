@@ -2,8 +2,8 @@
 
 This is the round of 2026-12-03 before the port of `sar-explore`. It built a task queue that
 keeps each step at its planned size, an onboarding that asks the user about the goal before
-anything is planned, and a path for an existing folder. `docs/releases/v0.0.2-plan.md`, section 9, lists
-the rows (E1 to E3).
+anything is planned, and a path for an existing folder. Section 9 of the
+v0.0.2 plan, which is now only in git history, lists the rows (E1 to E3).
 
 ## What was built
 

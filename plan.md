@@ -1,0 +1,169 @@
+# Plan
+
+This is the only plan of this repository. An agent that starts work here reads it first, after
+`CLAUDE.md`. It replaces the two release plans in `docs/releases/`, which are removed. Their
+open items are below, and their text is in git
+(`git show e7653f8:docs/releases/v0.1.0-plan.md`, and the same for `v0.0.2-plan.md`).
+A README in `diagnostics/` is a record of what was tried. It is never a plan.
+
+State on 2026-12-28. "Checked" below means that the present files were read on that day.
+
+## The goal
+
+A person gives one Claude Code session a goal. The session works for a long time on one
+subscription, dispatches agents by rule, shows with evidence whether the project works, and
+can say for each piece of work how it serves the person's end goal.
+
+## What is decided
+
+These come from the user. An agent does not change them.
+
+1. **Order:** change 1, the run loop and the dispatcher; change 2, the verify command; change 3,
+   tickets under a row with a chain to the goal.
+2. **The end goal is the user's.** A finding that points away from it is flagged. An agent never
+   drops a row.
+3. **A pilot result is evidence, not a decision.**
+4. **Each ticket states how much it matters when the work is broken down.** *Marginal*: the fast
+   check, no review, straight to `dev`. *Important*: the full suite, the review and the chain to
+   the goal.
+5. **The full suite runs when a ticket closes or the project completes**, not at every turn.
+6. **Three or four agents at once** is the practical cap.
+7. **The first setting to serve is Claude Code in VS Code on the user's own machine.** The
+   template stays general across environments.
+
+## How to pick up a task
+
+- Take a task whose **Waits for** is empty or done, in the order of this file. Say in your pull
+  request which task it is.
+- Follow `CLAUDE.md`: a branch from the latest `dev`, a generality entry before a change under
+  `template/`, a pull request into `dev`, no merge and no change of `main` unless the user asks.
+- Update the task's state here in the same pull request. A new idea goes into **Later**, not into
+  your diff.
+- A question that only the user can answer goes into **Open decisions**.
+
+## Change 1: the run loop and the dispatcher
+
+**State: built, in pull request #30.** The rule is `sequencing.md` 5.12 in
+`template/docs/rules/`, the tool is `template/tools/tickets.py`, the guide is
+`template/docs/long-runs.md`, and the trial is `diagnostics/long-runs/`.
+
+| Part | State |
+| --- | --- |
+| `/goal` with auto mode and a budget of turns and hours | Built; each verdict seen in the live trial |
+| The personal settings, with a one-line install (`python3 tools/auto_mode.py`) | Built; tested, and tried once in a terminal |
+| The dispatcher rule, with a cap of 3 by default | Built; three agents at once in the live trial |
+| One worktree and branch for each ticket | Built; seen in the live trial |
+| A ticket that waits for a Slurm job pauses | Built; tested with a stand-in for `squeue` only |
+| A stop becomes a question, and the answer wakes the same ticket | Built; seen in the live trial |
+| A follow-up reopens the ticket | Built; seen in the live trial |
+| A handoff note as each ticket ends | Built; `end` refuses without it |
+
+What is left:
+
+| Task | What to do | Done when | Waits for |
+| --- | --- | --- | --- |
+| 1.1 | Run a goal for several hours in VS Code's integrated terminal, on the user's machine | `diagnostics/long-runs/` states the hours, the turns, whether a compaction or a usage limit was met, and what the run did then | The user |
+| 1.2 | Try `/goal` and `watch` in the panel of the VS Code extension, whose documentation does not name `/goal` | `docs/long-runs.md` states what works there | The user |
+| 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success | A machine with Slurm |
+| 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code | — |
+| 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed | — |
+
+## Change 2: the verify command
+
+**State: built, in pull request #31.** One command, `python3 tools/verify.py`, answers "does the
+project work?" with evidence and an exit code of 0 or 1. `--fast` runs at the end of a turn that
+changed the work, through a Stop hook. The full form runs before a step is closed. Committed
+checks are locked while a row is in work. The record is `diagnostics/verify/`.
+
+| Task | What to do | Done when | Waits for |
+| --- | --- | --- | --- |
+| 2.1 | Join it with the worktrees of change 1. `guard_checks.py` and `verify_gate.py` judge the lead's checkout, and a ticket's work lies in its own | A test edits a committed check in a ticket's worktree and is denied, and a ticket whose fast form fails cannot end | — |
+| 2.2 | See the new hooks in a live run | `diagnostics/verify/` states what a session did when the gate blocked it | 2.1 |
+| 2.3 | `tickets.py end` runs the form that the ticket's importance asks for, and refuses when it fails. `tickets.py check` asks for the full form before it prints `RUN DONE` | A test for each form, and one in which a failing full form keeps the run open | 2.1 and 3.1 |
+
+## Change 3: tickets under a row, with a chain to the goal
+
+**State: only the texts of 3.5 and 3.6 are written.** Today one ticket is one row of the plan. A row that is too large for one
+agent cannot be split without a new plan row and a new approval, and a row says how it helps the
+goal in one short line.
+
+**What it looks like** (a proposal). A row holds tickets, such as 3.1 and 3.2. Each has one
+done-condition, the folders that it touches, its importance, and what it waits for. The row closes
+when its tickets have ended and its own done-condition passes. The registration stays with the
+row, so tickets add no approval.
+
+**The chain** has three parts, as U3 in section 4 of `diagnostics/humanize-book-study/README.md`
+proposed: what the ticket produces, which ticket, row or part of the goal uses it, and what would
+be lost without it. Followed upward, it ends at the user's own words for the end goal.
+
+| Task | What to do | Done when | Waits for |
+| --- | --- | --- | --- |
+| 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal` | Decision 1 |
+| 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended | 3.1 |
+| 3.3 | Write the chain at breakdown, and check it | `tickets.py` refuses an important ticket whose chain names nothing that exists or does not reach the goal, and prints the chain when asked how the ticket helps | 3.2 |
+| 3.4 | `marginal`: the fast check, no review, merge. `important`: the full suite, the review, the chain | A live run with one ticket of each. The marginal one starts no reviewer, and the important one cannot end without one | 2.3, 3.3 and decision 2 |
+| 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Not yet seen in a live run | — |
+| 3.6 | A pilot's result is evidence, not a decision | Written into `change-scope.md` 3.2, in #30. Not yet seen in a live run | — |
+
+## Release v0.1.0
+
+The release happens only when the user asks for it in their own words. It holds what is merged
+into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), parallel rows
+(#28), the re-anchor after a compaction (#26), the scripted trial project (#29), the run loop
+(#30) and the verify command (#31), and then the changes above that are merged by that time.
+
+1. Run `tests/test_generate.py` on `dev`.
+2. Write `docs/releases/v0.1.0.md`: the changes, the notes below, and which live trials ran.
+3. Merge `dev` into `main`, tag it, and update the README commands that name a tag.
+
+**What a project that runs `copier update` must know**
+
+- `.claude/rules/` is removed and `docs/rules/` is added. A project's own edits to its rules carry
+  over only through the usual merge of the update.
+- A plan without the Kind and Touches columns keeps working. Every row counts as reportable, and
+  one row is in work at a time.
+- Existing step records keep their hashes.
+
+**Known limits**
+
+- No tool can tell whether a row is honestly a setup row, or whether a Touches cell leaves out a
+  folder. The plan critic and the user's approval are the check.
+- Rows in work on another machine are not counted against the cap, and two starts at the same
+  instant could both pass it.
+- After a second compaction the hook asks for a handoff, and nothing forces it. With several
+  records in work, the hook shows all of them.
+- A session that hands off in the middle of a step may be blocked once by the Stop gate.
+- Nothing checks that an agent read a rule before the work that it governs.
+
+## Later
+
+Open items of the earlier plans and of the study. None is needed by the three changes, and items
+that were already built are left out.
+
+| Item | What is missing | From |
+| --- | --- | --- |
+| L1 | A claims check: `tools/memory.py` accepts a cited path or commit that does not exist, and `step_record.py` accepts a verdict that its own result contradicts. Start with the checks whose failures are certain | v0.0.2, G2 to G4 |
+| L2 | An end to review rounds: at most two, unless a finding is critical | v0.0.2, D1; study, L6 |
+| L3 | A reviewer does not run the end-goal computation before its step is locked | v0.0.2, D3 |
+| L4 | A run log that opens with its command and ends with its exit code | v0.0.2, D2 |
+| L5 | Automatic tests of the README commands as written, and of adding the template to an existing folder | v0.0.2, A1 and B3 |
+| L6 | `docs/plan/frozen/example.yaml` holds example keys that fit no project | v0.0.2, A3 |
+| L7 | `feedback.py revise` keeps the old topic of a note, and `.copier-answers.yml` keeps the old end goal | v0.0.2, section 10 |
+| L8 | A log of open thoughts, and permanent preferences that become project rules | v0.0.2, G1 and G5 |
+| L9 | A status for each entry of the Proposed steps table | v0.0.2, D5 |
+| L10 | `/register-step` commits the draft record before any code of the step | v0.0.2, D4 |
+| L11 | A hook that stops a job submission or a full test suite that the plan does not allow | Study, L4 |
+| L12 | A reviewer from a different model for reportable rows, when one is available | Study, L2 |
+| L13 | A failed attempt is evidence, not a ban | Study, L7 |
+| L14 | A long run is compared with its expectation while it runs | Study, L8 |
+| L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
+
+## Open decisions
+
+Only the user can take these. An answer is written here with its date.
+
+| # | Question | Recommendation | Blocks | Answer |
+| --- | --- | --- | --- | --- |
+| 1 | How does importance relate to the tiers and kinds that the template already has? | Importance is chosen for each ticket and replaces the choice between the trivial and the standard tier. Load-bearing stays, as the important work that also needs a second review and a person. The kind stays with the row and decides the locked expectation | 3.1 | — |
+| 2 | "Straight to `dev`": may an agent merge a marginal ticket without a person? The rules now let an agent merge only when the user says so | Yes in a generated project, once the user has approved a breakdown that marks the ticket as marginal. In this repository the rule of `CLAUDE.md` stays | 3.4 | — |
+| 3 | May logs and outputs of old rounds in `diagnostics/` be removed? They are records, and no plan depends on them | Keep each README, and remove the logs and outputs of the rounds that are released. Git keeps them | Nothing | — |

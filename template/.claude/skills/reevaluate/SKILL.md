@@ -77,7 +77,7 @@ and `tools/step_record.py check` fails in pre-commit and in CI.
 ## 3. Consequence for the plan
 
 Read `docs/plan/PLAN.md` again. For each remaining step, decide whether the result leaves it
-as it is, changes it, removes it, or requires a new step before it. Write the outcome in the
+as it is, changes it, takes away its reason, or requires a new step before it. Write the outcome in the
 section **Consequence for the plan** as a table:
 
 | Plan row | Proposal | Reason, from the analysis above |
@@ -88,7 +88,9 @@ section **Consequence for the plan** as a table:
 
 Check the connections as well as the rows. When this step is a dead end, every remaining
 row that waits for it, directly or through other rows, has lost its way to the goal; propose
-for each one whether it is restarted, reached another way, or dropped. Read the closed
+for each one whether it is restarted or reached another way. When neither holds, flag the row:
+state that it no longer reaches the goal, with the evidence, and leave it in the plan. The goal
+is the user's, so only the user drops a row. Read the closed
 records again too. This result may show that an earlier finished step no longer leads to the
 goal, or leads to it again. Then add a dated entry under that record's **Amendments** with
 the line `Reaches the end goal: no, because ...` or `yes, because ...`, and name it to the

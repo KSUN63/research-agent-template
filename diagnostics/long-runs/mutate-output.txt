@@ -1,0 +1,21 @@
+caught  the cap
+caught  the overlap inside one dispatch
+caught  the overlap with a reopened row
+caught  the committed plan at start
+caught  the budget at start
+caught  the budget in the verdict
+caught  the end of the loop when only the user can go on
+caught  the merge permission
+caught  the person who merges a load-bearing row
+caught  the merge of an ended row
+caught  a scheduler that does not answer
+caught  the wait at wake
+caught  the handoff note
+caught  the settled record at end
+caught  the commit at end
+caught  a worktree in the frozen guard
+caught  a worktree in the record guard
+caught  a worktree in the phase gate
+caught  the end of a reopened ticket
+caught  the first reopening
+20 of 20 mutations caught

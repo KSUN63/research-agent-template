@@ -261,14 +261,13 @@ happened there. Its plan and code stay in the copy and are not part of this repo
 
 ### What the example taught the template
 
-Section 10 of `docs/releases/v0.0.2-plan.md` lists the defects that the example found, among
-them: the gates on `src/` do not watch a package elsewhere, such as the project's own package; no report
+The example found several defects of the template, among them: the gates on `src/` do not watch a package elsewhere, such as the project's own package; no report
 was ever produced; and evidence that points to nothing was accepted. The feedback notes of
 the copy also recorded two preferences: stop at the done-condition instead of building
 more, and approve at plan time rather than at each step. The template changes for both,
 together with `tools/report.py` for the missing report, were merged into `main` on
-2026-12-11. The first run of a locked plan then found four more defects, which section 13 of
-the same plan records as fixed.
+2026-12-11. The first run of a locked plan then found four more defects, which are fixed too
+(`diagnostics/run-findings/`).
 
 ### To continue the example
 

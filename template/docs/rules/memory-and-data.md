@@ -215,6 +215,7 @@ memory, and the SessionStart hook lists those that exist:
 | `docs/plan/exploration.md` | What the user's own material holds for each line of work, found during setup |
 | `docs/plan/adoption.md` | For an existing folder: the user's path filled in with what the folder holds, the goal and roadmap as found, the critique, what was agreed |
 | `docs/plan/PLAN.md`, `docs/plan/steps/` | The plan and the step records |
+| `docs/plan/handoffs/` | One note per row that ran as a ticket: what was decided and why, and what failed (5.12) |
 | `docs/plan/queue.md` | Work that no current step needs |
 | `memory/PROJECT.md`, `memory/attempts.jsonl` | What the project established, and what was tried |
 | `memory/feedback.jsonl` | What the user said about how to work (6.9) |
