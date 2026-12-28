@@ -3,6 +3,11 @@
 This repository is a Copier template. Everything under `template/` is copied into every
 project that is generated from it, so it must hold for any project.
 
+## The plan
+
+`plan.md` is the only plan of this repository. Read it before you choose or start work, and
+update the state of your task there in the same pull request.
+
 ## Branches: every change goes to `dev`, and `main` holds the releases
 
 Only two branches stay on GitHub. `dev` collects the changes for the next version, and

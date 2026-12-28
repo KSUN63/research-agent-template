@@ -23,7 +23,15 @@ Auto mode lets the session act without a permission prompt for each command, aft
 check of each action. Its settings belong in **your own** file, `~/.claude/settings.json`.
 Claude Code ignores `autoMode`, and the values `auto` and `bypassPermissions` of `defaultMode`,
 in a project's `.claude/settings.json` and `.claude/settings.local.json`, so that a repository
-cannot give itself these rights. This template therefore cannot ship them.
+cannot give itself these rights. You install it once for each machine, in a terminal in the
+project folder:
+
+```bash
+python3 tools/auto_mode.py
+```
+
+It shows the change, asks you, keeps your other settings, and saves the earlier file beside the
+new one. `--allow "<sentence>"` adds a line to `autoMode.environment`. The full form is:
 
 ```json
 {
@@ -77,6 +85,18 @@ claude -p "$(python3 tools/tickets.py goal)" --permission-mode auto \
 
 Choose the interactive form when jobs wait in a queue for hours. A `claude -p` session limits a
 background command to about 10 minutes unless told otherwise, so each long wait costs more turns there.
+
+## In VS Code
+
+The extension and the terminal share your personal settings, the hooks and the history of
+conversations. As of December 2026, these points differ:
+
+| Point | What to do |
+| --- | --- |
+| The documentation of `/goal` names `claude -p`, the desktop app and Remote Control, and not the panel of the extension | Start the run in VS Code's integrated terminal: `claude`, then paste the line. The extension does not bring the `claude` command, so install the command-line version |
+| The setting `claudeCode.initialPermissionMode` comes before your personal settings and does not accept `auto` | Leave it unset |
+| You want to continue the conversation in the other place | End it in the first place, because one conversation that is open in two places can mix up its messages. `claude --resume` in the project folder lists the conversations of both |
+| The computer sleeps, or VS Code is closed | The documentation does not say that a run goes on. Keep the computer awake, and use `claude --continue` afterwards |
 
 ## While it runs
 

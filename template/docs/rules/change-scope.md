@@ -58,6 +58,11 @@ scoring function, belongs to an exploratory or reportable row, where it is revie
 Tier of a setup row reads `—`. A plan written before the Kind column existed treats every
 row as reportable, which is the process that it had.
 
+**The result of a pilot is evidence, not a decision.** A pilot is a small first run, such as a
+short simulation, one plate of compounds or a model trained on part of the data. Its result may
+change a proposal, with its size stated. By itself it closes no question, drops no approach
+and removes no row.
+
 ## 3.3 — cutting a task into steps
 
 - The first step of a feature is one unit that runs from input to ledger row, with every
