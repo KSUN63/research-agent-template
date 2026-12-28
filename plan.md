@@ -43,7 +43,7 @@ These come from the user. An agent does not change them.
 
 ## Change 1: the run loop and the dispatcher
 
-**State: built, in pull request #30.** The rule is `sequencing.md` 5.12 in
+**State: built, and merged into `dev` (#30).** The rule is `sequencing.md` 5.12 in
 `template/docs/rules/`, the tool is `template/tools/tickets.py`, the guide is
 `template/docs/long-runs.md`, and the trial is `diagnostics/long-runs/`.
 
@@ -70,7 +70,7 @@ What is left:
 
 ## Change 2: the verify command
 
-**State: built, in pull request #31.** One command, `python3 tools/verify.py`, answers "does the
+**State: built, and merged into `dev` (#31).** One command, `python3 tools/verify.py`, answers "does the
 project work?" with evidence and an exit code of 0 or 1. `--fast` runs at the end of a turn that
 changed the work, through a Stop hook. The full form runs before a step is closed. Committed
 checks are locked while a row is in work. The record is `diagnostics/verify/`.
@@ -98,12 +98,18 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
-| 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal` | Decision 1 |
+| 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown, in place of the trivial and standard tiers. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal`. `change-scope.md` 3.2 and the skills no longer name a trivial or standard tier | — |
 | 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended | 3.1 |
 | 3.3 | Write the chain at breakdown, and check it | `tickets.py` refuses an important ticket whose chain names nothing that exists or does not reach the goal, and prints the chain when asked how the ticket helps | 3.2 |
-| 3.4 | `marginal`: the fast check, no review, merge. `important`: the full suite, the review, the chain | A live run with one ticket of each. The marginal one starts no reviewer, and the important one cannot end without one | 2.3, 3.3 and decision 2 |
+| 3.4 | `marginal`: the fast check, no review, and the agent may merge it once the user has approved the breakdown. `important`: the full suite, the review, the chain | A live run with one ticket of each. The marginal one starts no reviewer, and the important one cannot end without one. A test refuses the merge of a marginal ticket whose breakdown is not approved | 2.3 and 3.3 |
 | 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Not yet seen in a live run | — |
 | 3.6 | A pilot's result is evidence, not a decision | Written into `change-scope.md` 3.2, in #30. Not yet seen in a live run | — |
+
+## Upkeep of this repository
+
+| Task | What to do | Done when | Waits for |
+| --- | --- | --- | --- |
+| 4.1 | Remove the logs and outputs of the released rounds in `diagnostics/`: the `.txt`, `.log` and `.out` files of the folders that the tag `v0.0.2` holds. Keep each README, the scripts, and `diagnostics/generality/log.jsonl`, which the hook reads | None of those files is left, and no README points to a file that is gone. Where one did, it names the tag that holds the file | — |
 
 ## Release v0.1.0
 
@@ -160,10 +166,13 @@ that were already built are left out.
 
 ## Open decisions
 
-Only the user can take these. An answer is written here with its date.
+Only the user can take these. A new question goes here, and its answer moves to the table below
+it with its date. **None is open.**
 
-| # | Question | Recommendation | Blocks | Answer |
+**Decided**
+
+| # | Question | Answer | Date | Task |
 | --- | --- | --- | --- | --- |
-| 1 | How does importance relate to the tiers and kinds that the template already has? | Importance is chosen for each ticket and replaces the choice between the trivial and the standard tier. Load-bearing stays, as the important work that also needs a second review and a person. The kind stays with the row and decides the locked expectation | 3.1 | — |
-| 2 | "Straight to `dev`": may an agent merge a marginal ticket without a person? The rules now let an agent merge only when the user says so | Yes in a generated project, once the user has approved a breakdown that marks the ticket as marginal. In this repository the rule of `CLAUDE.md` stays | 3.4 | — |
-| 3 | May logs and outputs of old rounds in `diagnostics/` be removed? They are records, and no plan depends on them | Keep each README, and remove the logs and outputs of the rounds that are released. Git keeps them | Nothing | — |
+| 1 | How does importance relate to the tiers and kinds that the template already has? | Marginal and important replace the trivial and the standard tier. Load-bearing stays, as the important work that also needs a second review and a person. The kind stays with the row and decides the locked expectation | 2026-12-27 | 3.1 |
+| 2 | May an agent merge a marginal ticket without a person? | Yes in a generated project, once the user has approved the breakdown that marks the ticket as marginal. Never in this repository, where the rule of `CLAUDE.md` stays | 2026-12-27 | 3.4 |
+| 3 | May the logs and outputs of released rounds in `diagnostics/` be removed? | Yes. Each README stays, and git keeps the rest | 2026-12-27 | 4.1 |
