@@ -353,10 +353,18 @@ def _tickets() -> Any:
     return tickets
 
 
-def reopened(root: Path) -> bool:
-    """Return whether the ticket of the worktree *root* is reopened and in work (5.12)."""
+def reopened(root: Path) -> str:
+    """Return the record of the ticket in *root* that is reopened and in work (5.12), or ``""``."""
     module = _tickets()
-    return module is not None and bool(module.Tickets(root).reopened_in(root))
+    return "" if module is None else str(module.Tickets(root).reopened_in(root))
+
+
+def has_ticket(root: Path) -> bool:
+    """Return whether the checkout *root* is the worktree of a ticket (5.12)."""
+    module = _tickets()
+    return module is not None and any(
+        t.folder.resolve() == root for t in module.Tickets(root).all()
+    )
 
 
 def run_summary(root: Path) -> str | None:

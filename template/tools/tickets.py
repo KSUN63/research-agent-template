@@ -44,7 +44,8 @@ Usage, by the agent of a ticket
 ``python3 tools/tickets.py ask 3 "<question>"``
     Write the question under **Open decisions**, and end the turn.
 ``python3 tools/tickets.py end 3``
-    Close the ticket. Refuses while its record, its handoff note or its commit is missing.
+    Close the ticket. Refuses while its record, its handoff note or its commit is missing,
+    and while ``tools/verify.py --fast`` fails in its worktree.
 """
 
 from __future__ import annotations
@@ -443,12 +444,12 @@ class Tickets:
             "(sequencing.md 5.12)."
         )
 
-    def reopened_in(self, folder: Path) -> bool:
-        """Return whether the ticket whose worktree is *folder* is reopened and in work."""
-        return any(
-            t.reopened and t.state != ENDED and t.folder.resolve() == folder.resolve()
-            for t in self.all()
-        )
+    def reopened_in(self, folder: Path) -> str:
+        """Return the record of the ticket in *folder* that is reopened and in work, or ``""``."""
+        for t in self.all():
+            if t.reopened and t.state != ENDED and t.folder.resolve() == folder.resolve():
+                return t.stem
+        return ""
 
     # -- the commands of the lead ------------------------------------------------------
 
@@ -690,7 +691,7 @@ class Tickets:
         return ticket
 
     def end(self, row: int) -> Ticket:
-        """Close a ticket whose result, handoff note and commit all exist."""
+        """Close a ticket whose result, note and commit exist and whose work passes the check."""
         ticket = self.find(row, WORKING)
         missing = []
         try:
@@ -703,11 +704,31 @@ class Tickets:
         status = git(ticket.folder, "status", "--porcelain")
         if status.returncode != 0 or status.stdout.strip():
             missing.append(f"changes are not committed:\n{status.stdout or status.stderr}")
+        if not missing:  # the check judges the files on disk, which are now the commit
+            missing += self._unverified(ticket)
         if missing:
             raise TicketError(f"row {row} does not end yet:\n  " + "\n  ".join(missing))
         ticket.state = ENDED
         self.save(ticket)
         return ticket
+
+    @staticmethod
+    def _unverified(ticket: Ticket) -> list[str]:
+        """Return why the project in the ticket's worktree is not shown to work, or none.
+
+        A check that cannot run has shown nothing, so it holds the ticket open too.
+        """
+        command = [sys.executable, str(ticket.folder / "tools" / "verify.py"), "--fast"]
+        done = subprocess.run(
+            command, cwd=ticket.folder, capture_output=True, text=True, check=False
+        )
+        if done.returncode == 0:
+            return []
+        said = (done.stdout + done.stderr)[-6000:].strip()
+        return [
+            "`python3 tools/verify.py --fast` fails in the worktree. Correct the cause, and not "
+            f"the check:\n{said}"
+        ]
 
 
 def handoff_gaps(path: Path) -> list[str]:

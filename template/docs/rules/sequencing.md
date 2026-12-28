@@ -478,6 +478,8 @@ another because nobody told it to dispatch. Both are decided here instead of by 
 
 **A ticket** is one row in work: its worktree, its branch, its step record, its handoff note and
 the one agent that owns it. `tools/tickets.py` keeps the tickets, and every row of a run is one.
+A ticket ends only when `python3 tools/verify.py --fast` passes in its worktree (4.10). The gate
+at the end of a turn judges the lead on its own checkout, and never on the work of a ticket.
 
 ### The loop
 

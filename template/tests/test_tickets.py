@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,14 @@ ROWS = (
     (5, "The data are imported", "setup", "—", "`data`", "—"),
 )
 NOTE = "docs/plan/handoffs"
+CHECK = "tests/test_a.py"
+# The real command needs uv and a whole project; tests/test_verify.py covers it.
+VERIFY = """import pathlib, sys
+assert sys.argv[1:] == ["--fast"]
+broken = [str(p) for p in pathlib.Path("src").rglob("*.py") if "broken" in p.read_text()]
+print("RESULT  FAIL: " + broken[0] if broken else "RESULT  PASS")
+sys.exit(bool(broken))
+"""
 
 
 def git(folder: Path, *args: str) -> str:
@@ -96,6 +105,9 @@ def repo(tmp_path: Path) -> Path:
             ROOT / folder, root / folder, ignore=shutil.ignore_patterns("__pycache__", "*_cache")
         )
     shutil.copy(ROOT / ".gitignore", root / ".gitignore")
+    (root / "tools" / "verify.py").write_text(VERIFY)
+    (root / "tests").mkdir()
+    (root / CHECK).write_text("x = 1\n")
     lines = [
         "| # | Step | Done when | Kind | Tier | Resource | Status | Branch / PR | Touches "
         "| Blocked by |",
@@ -128,7 +140,7 @@ def repo(tmp_path: Path) -> Path:
     git(root, "init", "-q")
     git(root, "config", "user.name", "t")
     git(root, "config", "user.email", "t@example.org")
-    git(root, "add", "--", ".gitignore", "docs", "tools", ".claude")
+    git(root, "add", "--", ".gitignore", "docs", "tools", "tests", ".claude")
     git(root, "commit", "-qm", "init")
     return root
 
@@ -374,6 +386,32 @@ def test_end_refuses_without_the_result_the_note_and_the_commit(repo: Path) -> N
     ok(repo, "end", "1")
 
 
+@pytest.mark.adversarial
+def test_a_ticket_whose_fast_check_fails_does_not_end(repo: Path) -> None:
+    """The check runs in the ticket's worktree: the lead's checkout passes all the while."""
+    ok(repo, "start", "1")
+    held = state(repo, 1)
+    code = held.folder / "src" / "a" / "m.py"
+    code.parent.mkdir(parents=True)
+    code.write_text("broken = 1\n")
+    git(held.folder, "add", "--", "src")
+    finish(repo, 1)
+    said = refused(repo, "end", "1")
+    assert "verify.py --fast` fails" in said and "RESULT  FAIL: src/a/m.py" in said
+    assert state(repo, 1).state == module.WORKING
+    code.write_text("whole = 1\n")
+    git(held.folder, "commit", "-qam", "correct the code")
+    ok(repo, "end", "1")
+
+
+@pytest.mark.adversarial
+def test_a_fast_check_that_cannot_run_is_not_a_pass(repo: Path) -> None:
+    ok(repo, "start", "1")
+    git(state(repo, 1).folder, "rm", "-q", "tools/verify.py")
+    finish(repo, 1)
+    assert "verify.py --fast` fails" in refused(repo, "end", "1")
+
+
 def test_a_follow_up_goes_to_the_agent_that_ended_the_row(repo: Path) -> None:
     ok(repo, "start", "1")
     ok(repo, "agent", "1", "agent-7")
@@ -425,7 +463,12 @@ def decision(repo: Path, hook: str, target: Path, **values: str) -> str:
         "cwd": str(repo),
         "tool_input": {"file_path": str(target), **(values or {"content": "x"})},
     }
-    skip = ("UNFREEZE", "SKIP_PHASE_GATE", "SKIP_STEP_GATE")
+    return judge(repo, hook, event)
+
+
+def judge(repo: Path, hook: str, event: Mapping[str, object]) -> str:
+    """Return what a hook of the main checkout answers to *event*."""
+    skip = ("UNFREEZE", "SKIP_PHASE_GATE", "SKIP_STEP_GATE", "UNLOCK_CHECKS")
     env = {k: v for k, v in os.environ.items() if k not in skip}
     done = subprocess.run(
         [sys.executable, str(repo / ".claude" / "hooks" / hook)],
@@ -438,7 +481,8 @@ def decision(repo: Path, hook: str, target: Path, **values: str) -> str:
     assert done.returncode == 0, done.stderr
     if not done.stdout:
         return "pass"
-    return str(json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"])
+    answer = json.loads(done.stdout)
+    return str(answer.get("decision") or answer["hookSpecificOutput"]["permissionDecision"])
 
 
 @pytest.mark.adversarial
@@ -479,6 +523,133 @@ def test_a_reopened_ticket_may_edit_its_code_and_an_ended_one_may_not(repo: Path
     write_note(state(repo, 1))
     ok(repo, "end", "1")
     assert decision(repo, "guard_phase.py", code) == "deny"
+
+
+def shell(repo: Path, command: str, cwd: Path | None = None) -> str:
+    """Return the decision on a shell command, whose shell opens in the lead's checkout."""
+    event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd or repo)}
+    return judge(repo, "guard_checks.py", event)
+
+
+@pytest.mark.adversarial
+def test_a_committed_check_is_locked_in_the_worktree_of_a_ticket(repo: Path) -> None:
+    ok(repo, "start", "1")
+    folder = state(repo, 1).folder
+    for name in (CHECK, "tools/verify.py", ".claude/hooks/guard_checks.py"):
+        assert decision(repo, "guard_checks.py", folder / name) == "deny", name
+    assert decision(repo, "guard_checks.py", folder / "tests" / "test_new.py") == "pass"
+    assert decision(repo, "guard_checks.py", folder / "src" / "a" / "m.py") == "pass"
+    assert decision(repo, "guard_checks.py", repo / CHECK) == "pass", "no step is in work here"
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd {w} && sed -i s/1/2/ tests/test_a.py",
+        "cd '{w}'; echo 'x = 2' > tests/test_a.py",
+        "cd {w}/tests && rm test_a.py",
+        "cd {w} && cd tests && rm test_a.py",
+        "(cd {w} && rm tests/test_a.py)",
+        "cd .claude && cd {w} && rm -r tests",
+        "rm {w}/tests/test_a.py",
+        "rm -r {w}",
+        "git -C {w} rm tests/test_a.py",
+        "cd {w} && cp src/a.py tests/test_a.py",
+    ],
+)
+def test_a_shell_write_is_judged_where_its_cd_leads(repo: Path, command: str) -> None:
+    ok(repo, "start", "1")
+    assert shell(repo, command.format(w=state(repo, 1).folder)) == "deny"
+
+
+def test_a_shell_command_that_leaves_the_checks_alone_passes(repo: Path) -> None:
+    ok(repo, "start", "1")
+    folder = state(repo, 1).folder
+    assert shell(repo, f"cd {folder} && rm src/a.py && cat {CHECK} | tee out.txt") == "pass"
+    assert shell(repo, f"cd {folder} && cat {CHECK}; cd {repo} && rm {CHECK}") == "pass"
+    assert shell(repo, f"rm {CHECK}") == "pass", "the lead's checkout has no step in work"
+    assert shell(repo, f"rm {CHECK}", cwd=folder) == "deny"
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "command",
+    [
+        "(cd {w} && ls); rm tests/test_a.py",
+        "cat > n.txt <<'EOF'\ncd {w}\nEOF\nrm tests/test_a.py",
+        "cd $PLACE && rm tests/test_a.py",
+        "cd absent; rm tests/test_a.py",
+    ],
+)
+def test_a_cd_that_does_not_move_the_shell_opens_nothing(
+    repo: Path, tmp_path: Path, command: str
+) -> None:
+    """The step is in work in the folder where the shell stays."""
+    ok(repo, "start", "1")
+    text = command.format(w=tmp_path)
+    assert shell(repo, text, cwd=state(repo, 1).folder) == "deny"
+
+
+def test_each_worktree_opens_the_checks_that_its_own_registration_names(repo: Path) -> None:
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    head, rest = plan.read_text().split("### Row 1 ")
+    row = f"| Checks that change | `{CHECK}` | Another check |\n"
+    plan.write_text(f"{head}### Row 1 {rest.replace('| Budget |', f'{row}| Budget |', 1)}")
+    git(repo, "commit", "-qam", "row 1 changes a check")
+    ok(repo, "start", "1", "2")
+    one, two = state(repo, 1).folder, state(repo, 2).folder
+    assert decision(repo, "guard_checks.py", one / CHECK) == "pass"
+    assert decision(repo, "guard_checks.py", two / CHECK) == "deny"
+
+
+@pytest.mark.adversarial
+def test_a_reopened_ticket_keeps_its_lock_after_its_record_is_closed(repo: Path) -> None:
+    """A setup row closes without a person, so its follow-up works beside a closed record."""
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    named = "| The data are imported | `pytest` passes"
+    text = plan.read_text()
+    assert named in text
+    plan.write_text(text.replace(named, f"{named}. Checks that change: `tools/verify.py`"))
+    git(repo, "commit", "-qam", "row 5 changes a check")
+    ok(repo, "start", "5")
+    held = state(repo, 5)
+    record = held.folder / "docs" / "plan" / "steps" / held.stem
+    record.write_text(
+        record.read_text().replace("## Result\n", "## Result\n\n```\n$ pytest\n1 passed\n```\n", 1)
+    )
+    step = [sys.executable, "tools/step_record.py", "done", "5"]
+    done = subprocess.run(step, cwd=held.folder, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    write_note(held)
+    ok(repo, "end", "5")
+    assert decision(repo, "guard_checks.py", held.folder / CHECK) == "pass", "nothing is in work"
+    ok(repo, "reopen", "5", "--reason", "CI is red")
+    assert decision(repo, "guard_checks.py", held.folder / CHECK) == "deny"
+    assert decision(repo, "guard_checks.py", held.folder / "tools" / "verify.py") == "pass"
+
+
+@pytest.mark.adversarial
+def test_the_turn_end_gate_judges_the_checkout_in_which_the_session_works(
+    repo: Path, tmp_path: Path
+) -> None:
+    """A row worked by hand is judged in its worktree, and a ticket's work is its agent's."""
+    by_hand = tmp_path / "beside"
+    git(repo, "worktree", "add", "-q", str(by_hand))
+    ok(repo, "start", "1")
+    for folder in (by_hand, state(repo, 1).folder):
+        (folder / "src").mkdir()
+        (folder / "src" / "m.py").write_text("broken = 1\n")
+
+    def gate(cwd: Path) -> str:
+        return judge(repo, "verify_gate.py", {"hook_event_name": "Stop", "cwd": str(cwd)})
+
+    assert gate(repo) == "pass"
+    assert gate(state(repo, 1).folder) == "pass", "the lead only looked there"
+    assert gate(by_hand / "src") == "block"
+    (repo / "src").mkdir()
+    (repo / "src" / "m.py").write_text("broken = 1\n")
+    assert gate(state(repo, 1).folder) == "block", "the lead is judged on its own checkout"
 
 
 def test_a_new_session_hears_of_an_open_run(repo: Path) -> None:

@@ -65,7 +65,7 @@ new one. `--allow "<sentence>"` adds a line to `autoMode.environment`. The full 
 - An organization can turn auto mode off. The run then stops at each permission prompt.
 
 The project's own guards stay on in auto mode, in every worktree: frozen values, locked
-registrations, the code folders, and the denied git commands.
+registrations, committed checks, the code folders, and the denied git commands.
 
 ## Start a run
 

@@ -70,14 +70,14 @@ What is left:
 
 ## Change 2: the verify command
 
-**State: built, and merged into `dev` (#31).** One command, `python3 tools/verify.py`, answers "does the
+**State: built, and merged into `dev` (#31). Task 2.1 is built on its own branch and awaits merge.** One command, `python3 tools/verify.py`, answers "does the
 project work?" with evidence and an exit code of 0 or 1. `--fast` runs at the end of a turn that
 changed the work, through a Stop hook. The full form runs before a step is closed. Committed
 checks are locked while a row is in work. The record is `diagnostics/verify/`.
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
-| 2.1 | Join it with the worktrees of change 1. `guard_checks.py` and `verify_gate.py` judge the lead's checkout, and a ticket's work lies in its own | A test edits a committed check in a ticket's worktree and is denied, and a ticket whose fast form fails cannot end | — |
+| 2.1 | Join it with the worktrees of change 1. `guard_checks.py` and `verify_gate.py` judge the lead's checkout, and a ticket's work lies in its own. **Built on `feat/verify-in-worktrees`, not merged; tested by script, not seen in a live run** (`diagnostics/verify-worktrees/`) | A test edits a committed check in a ticket's worktree and is denied, and a ticket whose fast form fails cannot end | — |
 | 2.2 | See the new hooks in a live run | `diagnostics/verify/` states what a session did when the gate blocked it | 2.1 |
 | 2.3 | `tickets.py end` runs the form that the ticket's importance asks for, and refuses when it fails. `tickets.py check` asks for the full form before it prints `RUN DONE` | A test for each form, and one in which a failing full form keeps the run open | 2.1 and 3.1 |
 
@@ -163,6 +163,7 @@ that were already built are left out.
 | L13 | A failed attempt is evidence, not a ban | Study, L7 |
 | L14 | A long run is compared with its expectation while it runs | Study, L8 |
 | L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
+| L16 | `stop_gate.py` and `reevaluate_gate.py` judge the lead's checkout only. For a row that is worked by hand in a linked worktree, the review and the open record are not asked for at the end of a turn | Task 2.1 |
 
 ## Open decisions
 
