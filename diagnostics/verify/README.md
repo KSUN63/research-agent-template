@@ -45,6 +45,8 @@ run in them. The hooks are covered by the tests only.
 - **The unit is the example endpoint until a project replaces it.** The output states how many
   endpoints have a unit. That the unit is real, and that its expected value did not come from
   the code under test, depends on the person who approves it.
+- **The lock and the gate looked at the lead's checkout only.** They now follow the work into
+  the worktree of a ticket (`diagnostics/verify-worktrees/`).
 - **The full run before a step is closed is a line of `/ship-slice`, and no hook enforces it.**
   CI runs the fast version and all other steps on the pull request.
 - **The hook sees the file tools and the plain shell forms.** A script that writes a test is

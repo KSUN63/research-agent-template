@@ -10,9 +10,16 @@ The approved registration may name checks in the row ``Checks that change`` of i
 part; those are open during the step. A person who needs another edit starts the session with
 ``UNLOCK_CHECKS=1`` and records the decision in ``docs/plan/README.md``.
 
+A file is judged in the checkout that holds it: the last commit there says which checks are
+committed, and the step records there say whether a step is in work and what it may change.
+The agent of a ticket works in a worktree of its own while its shell opens in the lead's
+checkout, so a relative path is read after the ``cd`` of its command. A ticket that was
+reopened for a follow-up (``sequencing.md`` 5.12) keeps its lock, although its record is settled.
+
 This guard fails closed, as ``guard_frozen.py`` does. It sees the file tools and the plain
-shell forms only. ``tools/check_locks.py`` reads the diff in ``tools/verify.py``, pre-commit
-and CI, and that check holds for every way of writing a file.
+shell forms only, and it follows a ``cd`` only into a folder that is written out.
+``tools/check_locks.py`` reads the diff in ``tools/verify.py``, pre-commit and CI, and that
+check holds for every way of writing a file.
 """
 
 from __future__ import annotations
@@ -21,14 +28,21 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _common import BadEvent, emit, project_dir, read_event
+from _common import (
+    BadEvent,
+    emit,
+    holding_checkout,
+    project_dir,
+    read_event,
+    reopened,
+)
 
 WRITERS = {"rm", "mv", "cp", "tee", "truncate", "patch", "dd", "ln", "install", "rsync"}
 IN_PLACE = re.compile(r"^-[a-zA-Z]*i")
 REDIRECT = re.compile(r">+[ \t]*([^\s;&|]+)")
+CD = re.compile(r"""[\s({]*cd[ \t]+("[^"]*"|'[^']*'|[^\s)]+)""")
 
 
 def block(reason: str) -> None:
@@ -36,14 +50,28 @@ def block(reason: str) -> None:
     raise SystemExit(2)
 
 
-def written_paths(command: str) -> list[str]:
-    """Return the words of a shell command that a plain writer may change."""
-    found = REDIRECT.findall(command)
+def written_paths(command: str, start: Path) -> list[Path]:
+    """Return the paths that a plain writer in a shell command may change.
+
+    The shell opens in *start*, and a ``cd`` moves the parts after it. In a subshell or a
+    here-document it may not reach them, so there a path is read against both folders.
+    """
+    written: list[Path] = []
+    here = start
     for part in re.split(r"&&|\|\||[;|\n]", command):
-        words = [w.strip("'\"") for w in REDIRECT.sub(" ", part).split()]
-        if not words:
+        moved = CD.match(part)
+        if moved:
+            to = here / Path(moved.group(1).strip("'\"")).expanduser()
+            here = to if to.is_dir() else here
             continue
-        program = words[0]
+        found = REDIRECT.findall(part)
+        words = [w.strip("'\"()") for w in REDIRECT.sub(" ", part).split()]
+        words = [w for w in words if w]
+        folder = here
+        if words[:2] == ["git", "-C"] and len(words) > 2:
+            folder = here / words[2]
+            words = ["git", *words[3:]]
+        program = words[0] if words else ""
         if program == "cp":
             found += words[-1:]  # the other words are read
         elif (
@@ -52,23 +80,34 @@ def written_paths(command: str) -> list[str]:
             or (program in ("sed", "perl") and any(IN_PLACE.match(w) for w in words[1:]))
         ):
             found += words[1:]
-    return [w.strip("'\"") for w in found]
+        folders = [folder, start] if "(" in command or "<<" in command else [folder]
+        written += [f / Path(w.strip("'\"()")).expanduser() for w in found for f in folders]
+    return written
 
 
-def locked(locks: Any, root: Path, folder: Path, raw: str) -> str | None:
-    """Return the locked path that a write to *raw* would change, or ``None``."""
+def locked(project: Path, target: Path) -> str | None:
+    """Return the locked path that a write to *target* would change, or ``None``."""
     import check_locks
+    import step_record
 
-    target = Path(raw) if Path(raw).is_absolute() else folder / raw
+    # A folder is judged with its content, also when it is the root of a worktree.
+    root = holding_checkout(project, target / "x" if target.is_dir() else target)
+    locks = check_locks.Locks(root)
     try:
         rel = target.resolve().relative_to(root).as_posix()
     except ValueError:
         return None  # outside the project
+    follow_up = reopened(root)
+    if not (follow_up or locks.in_force()) or not locks.resolves("HEAD"):
+        return None
     names = [rel]
     if target.is_dir():  # a folder that is removed or replaced takes its checks with it
         listing = locks.git("ls-tree", "-r", "--name-only", "HEAD", "--", rel)
         names = listing.splitlines()
     allowed = locks.open_declarations()
+    for record in step_record.StepRecords(root).all():
+        if record.name == follow_up:  # settled, and its agreement holds for the follow-up
+            allowed |= check_locks.declared_by(record)
     for name in names:
         if (
             check_locks.is_check(name)
@@ -91,24 +130,20 @@ def main() -> None:
     if not (root / "tools" / "check_locks.py").is_file():
         return  # a project without the tool has no locks to keep
     sys.path.insert(0, str(root / "tools"))
-    import check_locks
+    folder = Path(event.get("cwd") or root)
 
     if event.get("tool_name") == "Bash":
         command = tool_input.get("command")
         if not isinstance(command, str):
             block("guard_checks received a Bash call with no command text, so it blocks.")
-        targets = written_paths(command)
+        targets = written_paths(command, folder)
     else:
         raw = tool_input.get("file_path", tool_input.get("notebook_path"))
         if not isinstance(raw, str) or not raw:
             block("guard_checks received a file tool call with no path, so it blocks.")
-        targets = [raw]
+        targets = [folder / raw]
 
-    locks = check_locks.Locks(root)
-    if not targets or not locks.in_force() or not locks.resolves("HEAD"):
-        return
-    folder = Path(event.get("cwd") or root)
-    hit = next((h for h in (locked(locks, root, folder, t) for t in targets) if h), None)
+    hit = next((h for h in (locked(root, t) for t in dict.fromkeys(targets)) if h), None)
     if hit is None:
         return
     if os.environ.get("UNLOCK_CHECKS") == "1":

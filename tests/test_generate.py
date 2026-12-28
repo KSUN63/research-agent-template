@@ -463,3 +463,38 @@ def test_one_command_proves_a_clean_copy_and_fails_on_a_broken_one(tmp_path: Pat
         assert done.returncode == 1, done.stdout + done.stderr
         assert f"FAIL  {check}\n  expected " in done.stdout
         assert done.stdout.splitlines()[-1].startswith("RESULT  FAIL")
+
+
+def test_a_ticket_ends_only_when_the_real_verify_command_passes(tmp_path: Path) -> None:
+    """``tickets.py end`` meets the command as it is generated, in a worktree with no environment.
+
+    The tests that a generated project ships use a stand-in for the command.
+    """
+    root = tmp_path / "project"
+    assert copier(root, package_name="verify_me").returncode == 0
+    trial = TrialProject(root)
+    assert run(root, "git", "init", "-q", "-b", "main").returncode == 0
+    assert run(root, "uv", "lock").returncode == 0
+    (root / "docs" / "plan" / "PLAN.md").write_text(trial_plan())
+    trial.commit("init")
+    started = run(root, "python3", "tools/tickets.py", "start", "1")
+    assert started.returncode == 0, started.stdout + started.stderr
+    folder = next((root / ".claude" / "worktrees").iterdir())
+    record = next((folder / trial.steps).glob("01-*.md"))
+    trial.root = folder
+    closed = trial.close_setup(1, record.stem.removeprefix("01-"))
+    assert closed.returncode == 0, closed.stdout + closed.stderr
+    note = folder / "docs" / "plan" / "handoffs" / record.name
+    note.write_text(note.read_text().replace("TODO", "Nothing failed."))
+
+    break_the_code(folder)
+    trial.commit("a row that breaks the code")
+    refused = run(folder, "python3", "tools/tickets.py", "end", "1")
+    assert refused.returncode == 1 and "FAIL  unit" in refused.stderr, refused.stderr
+
+    endpoints = folder / "src" / "verify_me" / "endpoints.py"
+    edit(endpoints, "abs(measured + reference)", "abs(measured - reference)")
+    trial.commit("correct the code")
+    ended = run(folder, "python3", "tools/tickets.py", "end", "1")
+    assert ended.returncode == 0, ended.stdout + ended.stderr
+    assert run(folder, "git", "status", "--porcelain").stdout == ""

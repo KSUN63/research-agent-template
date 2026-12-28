@@ -6,6 +6,13 @@ of the plan differ from the last commit. It runs once per state of those files. 
 blocks the end of the turn once, with the output; when the same state returns, the turn ends
 and a message says that the state still fails, so that a person decides.
 
+The gate judges the checkout in which the session works, by its working folder, because a
+row that is worked by hand may lie in a linked worktree. The worktree of a ticket is the
+exception: its agent owns the unfinished work there, and ``tools/tickets.py end`` runs the
+same check before the ticket ends. The lead is therefore judged on its own checkout, wherever
+its shell stands. Claude Code runs no Stop hook as a subagent finishes, so the agent of a
+ticket may pause or ask while the check fails.
+
 When the check cannot run, for example because ``uv`` is absent, the turn ends and a message
 states that the result is not-verified. CI runs the same checks for every author.
 """
@@ -15,6 +22,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _common import (
@@ -23,6 +31,8 @@ from _common import (
     changed_under,
     emit,
     git,
+    has_ticket,
+    holding_checkout,
     phase,
     project_dir,
     read_event,
@@ -49,12 +59,19 @@ WATCHED = (
 TIMEOUT = 240
 
 
+def judged_checkout(event: dict[str, Any]) -> Path:
+    """Return the checkout whose work the end of this turn is judged on."""
+    root = project_dir(event)
+    folder = holding_checkout(root, Path(event.get("cwd") or root) / "x")
+    return root if folder != root and has_ticket(folder) else folder
+
+
 def main() -> None:
     try:
         event = read_event()
     except BadEvent:
         event = {}
-    root = project_dir(event)
+    root = judged_checkout(event)
     if event.get("stop_hook_active") or not (root / "tools" / "verify.py").is_file():
         return
     head = git(root, "rev-parse", "HEAD")

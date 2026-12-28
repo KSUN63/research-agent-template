@@ -37,12 +37,14 @@ Your turn ends with exactly one of these commands, run in the worktree:
 | A submitted job, or another process that outlives your turn, has to finish first | `python3 tools/tickets.py pause <row> --job <id>`, or `--until "<command that exits 0 when it is over>"` |
 | One of the three edges of 5.10 | `python3 tools/tickets.py ask <row> "<the question, with your recommendation>"`, then commit the plan |
 | A result that is `contradicted` or `undecided`, which the user reads before it is shipped (5.8) | The same `ask`, with the finding and the `step_record.py accept` command that the user runs in your worktree |
-| The row is finished and committed | `python3 tools/tickets.py end <row>` |
+| The row is finished and committed | `python3 tools/tickets.py end <row>`, which runs `python3 tools/verify.py --fast` in your worktree. Give it several minutes |
 
 Never wait in a loop, with `sleep`, or by asking a scheduler again and again. A paused ticket costs
 nothing, and the lead wakes you with the same conversation. Never answer your own question.
 
-When `end` refuses, it prints what is missing: supply it, and do not work around it. Your last
+When `end` refuses, it prints what is missing or which check fails: supply it or correct the
+cause, and do not work around it. A committed check is locked in your worktree too
+(`docs/rules/working-method.md` 4.10); when the check itself is wrong, `ask`. Your last
 message is at most five lines: the row, what the result is, what is `not-verified`, and the
 branch.
 
