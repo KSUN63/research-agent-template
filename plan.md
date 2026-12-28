@@ -83,7 +83,7 @@ checks are locked while a row is in work. The record is `diagnostics/verify/`.
 
 ## Change 3: tickets under a row, with a chain to the goal
 
-**State: only the texts of 3.5 and 3.6 are written.** Today one ticket is one row of the plan. A row that is too large for one
+**State: only the texts of 3.5 and 3.6 are written, and 3.5 was seen in a live trial.** Today one ticket is one row of the plan. A row that is too large for one
 agent cannot be split without a new plan row and a new approval, and a row says how it helps the
 goal in one short line.
 
@@ -102,7 +102,7 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 | 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended | 3.1 |
 | 3.3 | Write the chain at breakdown, and check it | `tickets.py` refuses an important ticket whose chain names nothing that exists or does not reach the goal, and prints the chain when asked how the ticket helps | 3.2 |
 | 3.4 | `marginal`: the fast check, no review, and the agent may merge it once the user has approved the breakdown. `important`: the full suite, the review, the chain | A live run with one ticket of each. The marginal one starts no reviewer, and the important one cannot end without one. A test refuses the merge of a marginal ticket whose breakdown is not approved | 2.3 and 3.3 |
-| 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Not yet seen in a live run | — |
+| 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Seen in a live trial on 2026-12-28, in two runs of two: the row was flagged, and no row changed. The record is `diagnostics/off-goal-result/`, in a pull request that waits to be merged | — |
 | 3.6 | A pilot's result is evidence, not a decision | Written into `change-scope.md` 3.2, in #30. Not yet seen in a live run | — |
 
 ## Upkeep of this repository
@@ -163,6 +163,7 @@ that were already built are left out.
 | L13 | A failed attempt is evidence, not a ban | Study, L7 |
 | L14 | A long run is compared with its expectation while it runs | Study, L8 |
 | L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
+| L19 | `/reevaluate` states what the acceptance of a dead end lets start, from the tools and not from a guess. In both runs of the trial of 3.5 the session said that the flagged row would probably start, and the tools hold it. Look at the same time at a flagged row that does not wait for the dead end: the flag is text, and nothing was seen to hold such a row | Task 3.5 |
 
 ## Open decisions
 
