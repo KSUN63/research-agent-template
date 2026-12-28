@@ -194,6 +194,11 @@ other change of the path goes back to step 2.
   `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected
   outcome, What each outcome will mean, Discretion (5.8, 5.10).** The user's approval of the
   plan locks them, and the step then starts without a second approval.
+- **Name the committed checks that a row will edit**, in the row `Checks that change` of its
+  Discretion part, with each path in backticks (`working-method.md` 4.10). Every other
+  committed test stays locked during the step. The row that adds the first real endpoint
+  names `tests/fixtures/verify_unit.json`, because `/verify` then runs a unit of that endpoint
+  in place of the example.
 - **Write one only for a row whose expectation can be stated now.** The expectation of step 4
   often depends on the result of step 3, and a registration written before that result states
   an expectation under assumptions that nothing has tested yet. Leave such a row without a

@@ -269,7 +269,7 @@ def build_index(root: Path) -> sqlite3.Connection:
             " lesson, tags, step from attempts"
         )
     except sqlite3.OperationalError:
-        pass  # this SQLite has no FTS5; cmd_search then matches with LIKE
+        pass  # declared fallback: this SQLite has no FTS5; cmd_search then matches with LIKE
     db.execute("insert or replace into meta values ('signature', ?)", (signature,))
     db.commit()
     return db

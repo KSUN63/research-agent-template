@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hold lint, format and type findings to a committed baseline that may only fall.
+"""Hold lint, format, rule and type findings to a committed baseline that may only fall.
 
 A folder that adopts the template usually has findings that the plain checks refuse, so CI
 would fail on the first push and keep failing until every finding is fixed. This tool lets
@@ -9,7 +9,19 @@ that differs from it. A new finding fails. A count that falls also fails, until 
 writes the lower count back, so the baseline never holds room for a finding to return.
 Known failing tests are held in the same file by ``tests/known_failures.py``.
 
-Each gate reads the JSON output of its tool, never the text meant for people, because a
+The gate ``rules`` counts what the working rules forbid most often and what a parser can
+see, in the files that ruff would check:
+
+- ``swallowed-error``: an exception is caught and nothing happens, with ``except`` or with
+  ``contextlib.suppress`` (Rule 1 part 5: a fallback is a defect until declared);
+- ``fallback-number``: an exception is caught and a number is returned in its place;
+- ``test-without-check``: a test that asserts nothing (4.6: a check that cannot fail);
+- ``skipped-test``: a skip or an expected failure inside a test module (3.5).
+
+A caught error that is meant to be ignored is declared where it happens, with a comment
+``# declared fallback: <reason>`` in the handler or on the line of the ``suppress``.
+
+Each other gate reads the JSON output of its tool, never the text meant for people, because a
 parser of text can count zero findings without notice when a new tool version changes the
 wording. A tool that exits with a failure and lists no finding is refused for the same
 reason. When ``.baseline.json`` is absent every count is zero, and the gates refuse every
@@ -19,22 +31,29 @@ Run it with the project interpreter, which has ruff and mypy: ``uv run python to
 
 Usage
 -----
-``uv run python tools/baseline.py check [paths ...] [--only lint,format,types]``
-    Compare the findings with the baseline. With paths, compare only those files; pre-commit
-    passes the staged files. Used by CI and pre-commit.
+``uv run python tools/baseline.py [--only <gates>] check [paths ...]``
+    Compare the findings with the baseline. The gates are lint, format, rules and types. With
+    paths, compare only those files; pre-commit passes the staged files. Used by CI and
+    pre-commit.
 ``uv run python tools/baseline.py update``
     Write back the counts that fell. Refuses, and writes nothing, when any count rose.
 ``uv run python tools/baseline.py init [--failing-tests <file>]``
     Record the first baseline. Refuses when ``.baseline.json`` exists. The file of failing
-    tests is written by ``pytest --known-failures-out <file>``.
+    tests is written by ``pytest --known-failures-out <file>``. When a new version of the
+    template adds a gate, ``--only <gate> init`` records that one section, once.
+``python3 tools/baseline.py ratchet [--base <ref>]``
+    Refuse a ``.baseline.json`` whose counts rose since the last commit, or since the merge
+    base with ``<ref>``, so that nobody makes room for a finding by editing the file.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -43,7 +62,7 @@ from typing import Any
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_NAME = ".baseline.json"
-SECTIONS = ("lint", "format", "types", "tests")
+SECTIONS = ("lint", "format", "rules", "types", "tests")
 UPDATE_HINT = "Run `uv run python tools/baseline.py update` and commit .baseline.json."
 
 Counts = dict[str, dict[str, int]]
@@ -210,7 +229,152 @@ class Mypy(Gate):
         return findings
 
 
-GATES: dict[str, type[Gate]] = {"lint": RuffLint, "format": RuffFormat, "types": Mypy}
+class RuleReader:
+    """The findings of the gate ``rules`` in one Python file."""
+
+    DECLARED = re.compile(r"#\s*declared fallback:\s*\S")
+    SKIPS = ("skip", "skipif", "skipIf", "skipUnless", "importorskip", "xfail")
+    CHECKERS = ("raises", "warns", "fail", "deprecated_call")
+
+    def __init__(self, path: str, text: str) -> None:
+        self.path = path
+        self.lines = text.splitlines()
+        self.tree = ast.parse(text)
+        name = Path(path).name
+        self.is_test = name.startswith("test_") or name.endswith("_test.py")
+
+    def findings(self) -> list[Finding]:
+        """Return every finding, in the order of the lines."""
+        found = [*self._errors(), *(self._tests() if self.is_test else [])]
+        return sorted(found, key=lambda f: (f.line, f.code))
+
+    def _finding(self, node: ast.AST, code: str, message: str) -> Finding:
+        return Finding(self.path, code, getattr(node, "lineno", 0), message)
+
+    def _declared(self, first: int, last: int) -> bool:
+        return any(self.DECLARED.search(line) for line in self.lines[first - 1 : last])
+
+    def _errors(self) -> list[Finding]:
+        found = []
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.ExceptHandler):
+                if self._declared(node.lineno, node.end_lineno or node.lineno):
+                    continue
+                if all(self._does_nothing(statement) for statement in node.body):
+                    found.append(self._finding(node, "swallowed-error", "the error is ignored"))
+                for inner in ast.walk(node):
+                    if isinstance(inner, ast.Return) and self._is_number(inner.value):
+                        text = "a number is returned in place of the error"
+                        found.append(self._finding(inner, "fallback-number", text))
+            elif isinstance(node, (ast.With, ast.AsyncWith)):
+                calls = [i.context_expr for i in node.items if isinstance(i.context_expr, ast.Call)]
+                if any(self._name(call.func) == "suppress" for call in calls) and not (
+                    self._declared(node.lineno, node.body[0].lineno)
+                ):
+                    found.append(self._finding(node, "swallowed-error", "the error is ignored"))
+        return found
+
+    @staticmethod
+    def _does_nothing(node: ast.stmt) -> bool:
+        return isinstance(node, (ast.Pass, ast.Continue)) or (
+            isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+        )
+
+    @classmethod
+    def _is_number(cls, node: ast.expr | None) -> bool:
+        """Return whether *node* is a floating-point constant.
+
+        An integer is left out, because a command returns its exit code from a handler.
+        """
+        if isinstance(node, ast.UnaryOp):
+            return cls._is_number(node.operand)
+        if isinstance(node, ast.Constant):
+            return isinstance(node.value, float)
+        if isinstance(node, ast.Call) and cls._name(node.func) == "float":
+            return all(isinstance(a, ast.Constant) for a in node.args)
+        return isinstance(node, ast.Attribute) and node.attr in ("nan", "inf")
+
+    @staticmethod
+    def _name(node: ast.expr) -> str:
+        """Return the last part of a name such as ``pytest.raises``."""
+        if isinstance(node, ast.Attribute):
+            return node.attr
+        return node.id if isinstance(node, ast.Name) else ""
+
+    def _tests(self) -> list[Finding]:
+        functions = [
+            n for n in ast.walk(self.tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        ]
+        # A helper of the module that checks something counts, also through another helper.
+        checking: set[str] = set()
+        grew = True
+        while grew:
+            now = {f.name for f in functions if self._checks(f, checking)}
+            grew = now != checking
+            checking = now
+        found = [
+            self._finding(f, "test-without-check", f"{f.name} asserts nothing")
+            for f in functions
+            if f.name.startswith("test") and f.name not in checking
+        ]
+        for node in ast.walk(self.tree):
+            if isinstance(node, ast.Attribute) and node.attr in self.SKIPS:
+                owner = self._name(node.value)
+                if owner in ("pytest", "mark", "unittest"):
+                    text = f"{owner}.{node.attr} hides a test that does not run"
+                    found.append(self._finding(node, "skipped-test", text))
+        return found
+
+    def _checks(self, function: ast.AST, helpers: set[str]) -> bool:
+        for node in ast.walk(function):
+            if isinstance(node, ast.Assert) and not isinstance(node.test, ast.Constant):
+                return True
+            if isinstance(node, ast.Call):
+                name = self._name(node.func)
+                if name.startswith("assert") or name in self.CHECKERS or name in helpers:
+                    return True
+        return False
+
+
+class Rules(Gate):
+    """The rules that the template repeats most and that a parser can see."""
+
+    name = "rules"
+
+    def command(self, paths: list[str]) -> list[str]:
+        """Return the ruff command that lists the files, so that both read the same ones."""
+        options = ["--show-files", "--force-exclude"]
+        return [sys.executable, "-m", "ruff", "check", *options, *(paths or ["."])]
+
+    def run(self, paths: list[str]) -> list[Finding]:
+        """Read every Python file that ruff would check."""
+        command = self.command(paths)
+        done = subprocess.run(command, cwd=self.root, capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            raise BaselineError(f"rules: ruff could not list the files\n{done.stderr[:800]}")
+        return self.parse(done.stdout)
+
+    def parse(self, stdout: str) -> list[Finding]:
+        """Read the findings of each listed file; a file that does not parse is a finding."""
+        findings: list[Finding] = []
+        for line in sorted(set(stdout.splitlines())):
+            if not line.endswith(".py"):
+                continue
+            path = self.relative(line)
+            try:
+                text = (self.root / path).read_text(encoding="utf-8")
+                findings += RuleReader(path, text).findings()
+            except (SyntaxError, ValueError) as error:
+                findings.append(Finding(path, "unreadable", 0, str(error)))
+        return findings
+
+
+GATES: dict[str, type[Gate]] = {
+    "lint": RuffLint,
+    "format": RuffFormat,
+    "rules": Rules,
+    "types": Mypy,
+}
 
 
 def load_json_list(name: str, stdout: str) -> list[dict[str, Any]]:
@@ -229,16 +393,18 @@ def load_json_list(name: str, stdout: str) -> list[dict[str, Any]]:
 class Baseline:
     """The committed file ``.baseline.json``: counts per gate, and known failing tests."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, text: str | None = None) -> None:
+        """Read the file at *path*, or *text* when an earlier version of it is given."""
         self.path = path
         self.counts: dict[str, Counts] = {gate: {} for gate in GATES}
         self.tests: dict[str, str] = {}
-        if path.exists():
-            self._read()
+        self.recorded: set[str] = set()  # the gates that the file has a section for
+        if text is not None or path.exists():
+            self._read(text)
 
-    def _read(self) -> None:
+    def _read(self, text: str | None) -> None:
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(self.path.read_text(encoding="utf-8") if text is None else text)
         except (OSError, json.JSONDecodeError) as error:
             raise BaselineError(f"{self.path.name} cannot be read: {error}") from error
         if not isinstance(data, dict):
@@ -246,6 +412,7 @@ class Baseline:
         unknown = sorted(set(data) - set(SECTIONS))
         if unknown:
             raise BaselineError(f"{self.path.name} has unknown sections: {', '.join(unknown)}")
+        self.recorded = set(data) & set(GATES)
         for gate in GATES:
             self.counts[gate] = self._read_counts(gate, data.get(gate, {}))
         tests = data.get("tests", {})
@@ -267,7 +434,7 @@ class Baseline:
 
     def save(self) -> None:
         """Write the file with sorted keys, so that its diff shows only what changed."""
-        data: dict[str, object] = {gate: self.counts[gate] for gate in GATES}
+        data: dict[str, object] = {g: self.counts[g] for g in GATES if g in self.recorded}
         data["tests"] = self.tests
         text = json.dumps(data, indent=2, sort_keys=True)
         self.path.write_text(text + "\n", encoding="utf-8")
@@ -324,6 +491,12 @@ class BaselineTool:
             result = compare(gate, self.baseline.counts[gate], count(found), scope or None)
             listed = sum(n for codes in self.baseline.counts[gate].values() for n in codes.values())
             print(f"{gate}: {len(found)} findings, {listed} in the baseline")
+            if result.rises and self.baseline.path.exists() and gate not in self.baseline.recorded:
+                print(
+                    f"  {BASELINE_NAME} has no section {gate}. When these findings are older than "
+                    f"the gate, record them once: `tools/baseline.py --only {gate} init`.",
+                    file=sys.stderr,
+                )
             for path, code, old, new in result.rises:
                 failed = True
                 print(f"  FAIL {path} {code}: {new}, baseline {old}", file=sys.stderr)
@@ -356,13 +529,15 @@ class BaselineTool:
         for gate, (result, found) in results.items():
             fell += len(result.falls)
             self.baseline.counts[gate] = count(found)
+        self.baseline.recorded |= set(self.gates)
         self.baseline.save()
         print(f"{fell} counts fell and were written to {BASELINE_NAME}")
         return 0
 
     def init(self, failing_tests: Path | None) -> int:
-        """Record the first baseline."""
-        if self.baseline.path.exists():
+        """Record the first baseline, or the first section of a gate that is new."""
+        full = set(self.gates) == set(GATES)
+        if self.baseline.path.exists() and (full or self.baseline.recorded & set(self.gates)):
             print(
                 f"FAIL {BASELINE_NAME} exists. A baseline is recorded once; `update` lowers it.",
                 file=sys.stderr,
@@ -376,8 +551,42 @@ class BaselineTool:
             reason = f"failing when the baseline was recorded on {today}; cause not-verified"
             self.baseline.tests = {node: reason for node in read_failing_tests(failing_tests)}
             print(f"tests: {len(self.baseline.tests)} known failing tests recorded")
+        self.baseline.recorded |= set(self.gates)
         self.baseline.save()
         return 0
+
+    def _git(self, *args: str) -> str:
+        done = subprocess.run(
+            ["git", *args], cwd=self.root, capture_output=True, text=True, check=False
+        )
+        if done.returncode != 0:
+            raise BaselineError(f"git {args[0]} failed: {done.stderr.strip()}")
+        return done.stdout
+
+    def ratchet(self, base: str | None) -> int:
+        """Refuse counts, sections and known failing tests that rose since the committed file.
+
+        A section that is recorded for the first time is allowed, and so is a first baseline.
+        """
+        ref = "HEAD" if base is None else self._git("merge-base", base, "HEAD").strip()
+        first = base is None and not self._git("rev-list", "-n1", "--all").strip()
+        held = not first and bool(self._git("ls-tree", ref, "--", BASELINE_NAME).strip())
+        text = self._git("show", f"{ref}:{BASELINE_NAME}") if held else "{}"
+        before = Baseline(self.baseline.path, text)
+        problems = []
+        for gate in sorted(before.recorded):
+            if gate not in self.baseline.recorded and before.counts[gate]:
+                problems.append(f"{gate}: the section was removed while it held findings")
+            result = compare(gate, before.counts[gate], self.baseline.counts[gate], None)
+            for path, code, old, new in result.rises:
+                problems.append(f"{gate} {path} {code}: raised from {old} to {new}")
+        if held:
+            for node in sorted(set(self.baseline.tests) - set(before.tests)):
+                problems.append(f"tests: {node} was added to the known failures")
+        print(f"{BASELINE_NAME}: {len(problems)} entries rose since the committed version")
+        for problem in problems:
+            print(f"  FAIL {problem}. The baseline only falls.", file=sys.stderr)
+        return 1 if problems else 0
 
 
 def read_failing_tests(path: Path) -> list[str]:
@@ -402,6 +611,8 @@ def main() -> int:
     sub.add_parser("update", help="write back the counts that fell")
     init = sub.add_parser("init", help="record the first baseline")
     init.add_argument("--failing-tests", type=Path)
+    ratchet = sub.add_parser("ratchet", help="refuse a baseline whose counts rose")
+    ratchet.add_argument("--base", help="compare with the merge base of this ref")
     args = ap.parse_args()
 
     gates = [g.strip() for g in args.only.split(",") if g.strip()]
@@ -414,6 +625,8 @@ def main() -> int:
             return tool.check(args.paths)
         if args.command == "update":
             return tool.update()
+        if args.command == "ratchet":
+            return tool.ratchet(args.base)
         return tool.init(args.failing_tests)
     except BaselineError as error:
         print(f"FAIL {error}", file=sys.stderr)

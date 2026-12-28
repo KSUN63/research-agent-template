@@ -73,21 +73,23 @@ def clip(text: str, limit: int, where: str) -> str:
     return f"{text[:keep].rstrip()}\n[{cut} more characters are not shown here; see {where}.]"
 
 
-def failed_attempts(root: Path) -> tuple[int, list[dict[str, Any]]]:
-    """Return how many attempts are recorded, and those that did not work and were not
-    corrected by a later entry, oldest first."""
+def failed_attempts(root: Path) -> tuple[int, int, list[dict[str, Any]]]:
+    """Return how many attempts are recorded, how many lines cannot be read, and the attempts
+    that did not work and were not corrected by a later entry, oldest first."""
     log = root / ATTEMPTS
     entries = []
+    unreadable = 0
     for raw in log.read_text(errors="replace").splitlines() if log.is_file() else []:
         try:
             entry = json.loads(raw)
         except json.JSONDecodeError:
+            unreadable += 1
             continue
         if isinstance(entry, dict):
             entries.append(entry)
     superseded = {e.get("supersedes") for e in entries}
     failed = [e for e in entries if e.get("outcome") != "worked" and e.get("id") not in superseded]
-    return len(entries), failed
+    return len(entries), unreadable, failed
 
 
 def attempt_line(entry: dict[str, Any]) -> str:
@@ -194,7 +196,7 @@ class Reanchor:
 
     def attempts(self) -> str:
         """Return the five most recent attempts that did not work."""
-        _total, failed = failed_attempts(self.root)
+        _total, _unreadable, failed = failed_attempts(self.root)
         if not failed:
             return f"{ATTEMPTS} holds no attempt that did not work."
         lines = "\n".join(attempt_line(e) for e in failed[-5:])
@@ -344,8 +346,10 @@ def main() -> None:
         )
 
     if (root / ATTEMPTS).is_file():
-        total, not_worked = failed_attempts(root)
+        total, unreadable, not_worked = failed_attempts(root)
         summary = f"{ATTEMPTS} holds {total} recorded attempts"
+        if unreadable:
+            summary += f" and {unreadable} lines that cannot be read"
         if not_worked:
             summary += f"; {len(not_worked)} did not work. The most recent of those:\n"
             summary += "\n".join(attempt_line(e) for e in not_worked[-5:])
