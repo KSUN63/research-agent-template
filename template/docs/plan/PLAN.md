@@ -58,17 +58,22 @@ One row per step. A step is one sentence with a done-condition that is a command
 expected result (`docs/rules/change-scope.md` 3.3). An agent edits only the row of its
 own step.
 
-| # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Touches | Blocked by |
+| # | Step | Done when | Kind | Importance | Tests | Resource | Status | Branch / PR | Touches | Blocked by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | CI runs the CI-safe subset and fails on a broken commit | `python3 tools/local_ci.py` passes, and `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it. Checks that change: `.github/workflows/` | setup | — | the workflow itself | none | open | — | `.github`, `docs/plan/ci.md` | — |
-| 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | exploratory | standard | `not-verified` | `not-verified` | open | — | `not-verified` | 1 |
+| 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | exploratory | important | `not-verified` | `not-verified` | open | — | `not-verified` | 1 |
 
 The **Kind** of a row sets its process, and the user approves it with the plan
 (`docs/rules/change-scope.md` 3.2). A **setup** row builds what later rows run on, such as
 the environment, CI or a data import, and reports no number. An **exploratory** row tries a
 method or a setting to learn what later rows should do. A **reportable** row produces a
-number that the end goal reports, or a check that guards one. The Tier of a setup row reads
-`—`, because its kind fixes its process.
+number that the end goal reports, or a check that guards one.
+
+The **Importance** of a row says how much an error in it would matter, and the user approves
+it with the plan. A **marginal** row gets the quick checks and no review. An **important** row
+gets a review, and `important, load-bearing` a second one and a person's approval. A cell that
+reads `—` means important. A reportable row is never marginal. The kind of a setup row fixes its
+stages, whatever its importance.
 
 The **Touches** cell lists the folders or files that a row changes, or `none`, and the user
 approves it with the plan. A row is ready when every row in its **Blocked by** cell is
@@ -92,9 +97,9 @@ reads `none` where the step spends nothing that can be measured, and the Discret
 the step record then states that the done-condition bounds the step (`sequencing.md` 5.10).
 No figure is invented for a step whose cost nobody has measured.
 
-Each step in the standard and load-bearing tiers has a step record in `docs/plan/steps/`,
-written when its work is about to start (`docs/rules/sequencing.md` 5.8). The record
-states the expectation before the work and the analysis after it.
+Each step has a step record in `docs/plan/steps/`, whatever its importance, written when its
+work is about to start (`docs/rules/sequencing.md` 5.8). The record states the expectation
+before the work and the analysis after it.
 
 ## Proposed steps
 

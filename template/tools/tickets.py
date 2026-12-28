@@ -330,7 +330,7 @@ class Tickets:
         """Return whether the user allowed the lead to merge this row (session zero, 3.2)."""
         path = self.root / step_record.CAP_FILE
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        return bool(MAY_MERGE.search(text)) and row is not None and row.tier != "load-bearing"
+        return bool(MAY_MERGE.search(text)) and row is not None and not row.load_bearing
 
     # -- what comes next ---------------------------------------------------------------
 
@@ -530,6 +530,7 @@ class Tickets:
         touches = ", ".join(row.touches or ()) or "no folder besides its own records"
         return (
             f"You own the ticket of row {ticket.row}: {row.step}. Done when: {row.done_when}. "
+            f"Importance: {row.importance_label} (change-scope.md 3.2). "
             f"Budget: {row.budget or 'not stated'}. Work only in the worktree {ticket.worktree} "
             f"(branch {ticket.branch}): start each command with `cd {shlex.quote(ticket.worktree)}"
             f" &&` and give each file tool a path below it. Change only {touches}, the record "

@@ -26,37 +26,58 @@ is tested. Rule 5 states the order of the work; this rule states its size.
 - A time-boxed exploration is a **spike**. The result of a spike is an entry in
   `memory/attempts.jsonl` (Rule 6). The code of a spike is not merged.
 
-## 3.2 — three tiers
+## 3.2 — how much a change matters
 
-The required process depends on the consequence of an error in the change. State the tier
-in the local plan and in the pull request. When two tiers seem to apply, choose the higher.
+The required process depends on the consequence of an error in the change. Each row of the
+plan states its **importance** in the Importance column when the work is broken down, and the
+user approves it with the plan. The pull request repeats it. A row that states none is
+important, and so is one in doubt.
 
-| Tier | Change | Required before merge |
+| Importance | Change | Required before merge |
 | --- | --- | --- |
-| **Trivial** | Comment, docstring, formatting, typo, a rename inside one file | Lint. No contract, no review record, no attempt entry, no step record. |
-| **Standard** | Behavior of one module or one endpoint | An approved step record before the work (5.8). Contract, tests (3.5), battery for an endpoint, one independent review, gap table, attempt entry, the accepted analysis in the step record, one pull request. |
-| **Load-bearing** | A number that the end goal reports; a frozen value; the ledger schema; a check that guards a reported result (a frozen-value check, the validation of a scorer, a hook, `selftest.py`, a tool in `tools/`) | Everything in Standard, a second review from a different angle (4.4), a run against real inputs before the word "working" is used, and approval of the pull request by a person. |
+| **marginal** | An error in it would be seen soon, cost little and reach no result: the style of a plot, a message, a page of documentation, a helper that no result uses | Lint, tests (3.5) and `python3 tools/verify.py --fast`. The step record that the kind asks for, the attempt entry, one pull request. No contract, no battery, no review, no gap table. |
+| **important** | Anything else, such as the behavior of one module or one endpoint | An approved step record before the work (5.8). Contract, tests (3.5), battery for an endpoint, one independent review, gap table, attempt entry, the accepted analysis in the step record, one pull request. |
+| **important, load-bearing** | A number that the end goal reports; a frozen value; the ledger schema; a check that guards a reported result (a frozen-value check, the validation of a scorer, a hook, a CI workflow, `selftest.py`, a tool in `tools/`) | Everything that important work needs, a second review from a different angle (4.4), a run against real inputs before the word "working" is used, and approval of the pull request by a person. |
 
-A change is never placed in a lower tier to avoid a stage. A stage that does not apply is
+A correction that is no row of its own, such as a comment, a docstring, formatting, a typo or
+a rename inside one file, is marginal. It needs lint only: no step record and no attempt entry.
+
+**A row is refused as marginal** when it is reportable, when it states no kind, when it is also
+marked load-bearing, when its Touches cell states no folder or a path outside the repository, or
+when that cell reaches, in any letter case or through `..`,
+`docs/plan/frozen/`, `tools/`, `contracts/selftest.py`, `.claude/hooks/`,
+`.claude/settings.json` or `.github/workflows/`. Such a row does not start, and neither does a
+row whose Importance cell holds any other word. The plan map names the row and is not drawn. The
+ledger schema, and a scorer in the code folders, have no path that is the same in every project,
+so no tool finds a marginal row that changes one. The plan critic and the user's approval are
+the check.
+
+The approval locks the choice. A row that becomes marginal after its record was made breaks
+the lock of that record. A row may become important at any time.
+
+A change is never called marginal to avoid a stage. A stage that does not apply is
 recorded as "not applicable" with one line of reason.
+
+A plan written before the Importance column existed states a Tier instead and keeps
+working: every row counts as important, and a load-bearing row stays load-bearing.
 
 ### The kind of a row
 
 Each row of the plan also states its **kind**, which the user approves with the plan. The
-tier sets how many reviews a change needs. The kind sets whether an expectation is locked
+importance sets how many reviews a change needs. The kind sets whether an expectation is locked
 before the work, where the agent stops, and who closes the row (`sequencing.md` 5.8, 5.10).
 
 | Kind | What the row does | Locked expectation | Where the agent stops | Review | Who closes it |
 | --- | --- | --- | --- | --- | --- |
 | **setup** | Builds what later rows run on: the environment, CI, a data import, a job script | No; the done-condition is the whole expectation | The budget is spent, or a change would touch what the row does not own | Lint. CI is still seen to go red once (4.6) | The agent, with `step_record.py done`, when the done-condition passes |
-| **exploratory** | Tries a method, a first metric or a setting, to learn what later rows should do | Yes, through the plan's approval | The budget is spent, or a change would touch what the row does not own. A false assumption is recorded and the run goes on | As its tier requires | The user, by accepting the record |
-| **reportable** | Produces a number that the end goal reports, or a check that guards one | Yes | At all three edges of 5.10 | As its tier requires | The user, by accepting the record |
+| **exploratory** | Tries a method, a first metric or a setting, to learn what later rows should do | Yes, through the plan's approval | The budget is spent, or a change would touch what the row does not own. A false assumption is recorded and the run goes on | As its importance requires | The user, by accepting the record |
+| **reportable** | Produces a number that the end goal reports, or a check that guards one | Yes | At all three edges of 5.10 | As its importance requires; it is never marginal | The user, by accepting the record |
 
 **A setup row never writes a number that the end goal reports, and it never changes the code
-that computes one.** Such code, such as a featurizer, a force-field parameter file or a
-scoring function, belongs to an exploratory or reportable row, where it is reviewed. The
-Tier of a setup row reads `—`. A plan written before the Kind column existed treats every
-row as reportable, which is the process that it had.
+that computes one.** Such code, such as a featurizer, a force-field parameter file or a scoring
+function, belongs to an exploratory or reportable row, where it is reviewed. The Importance of a
+setup row may read `—`, because its kind fixes its stages. A plan written before the Kind column
+existed treats every row as reportable, which is the process that it had.
 
 **The result of a pilot is evidence, not a decision.** A pilot is a small first run, such as a
 short simulation, one plate of compounds or a model trained on part of the data. Its result may
@@ -74,14 +95,15 @@ and removes no row.
   joined by `&&` stops at the first failure, so it hides the state of every command after it.
 - Every row states its **kind**: setup, exploratory or reportable (3.2). When the kind is in
   doubt, choose the one with more process.
+- Every row states its **importance**: marginal, important, or `important, load-bearing`
+  (3.2). A cell that reads `—` means important.
 - Every row lists in its **Touches** cell the folders that it changes, such as `src/scorer`
   or `.github`, or `none`. Two rows whose folders do not overlap may run at the same time
   once both are ready (`sequencing.md` 5.1). A folder that is in doubt is listed.
-- Every exploratory or reportable row that reaches the standard or load-bearing tier states
-  its **registration**, as
-  a `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected
-  outcome, What each outcome will mean, and Discretion. The user's approval of the plan
-  locks all five, and the step then starts without a second approval (`sequencing.md` 5.8).
+- Every exploratory or reportable row states its **registration**, as a `### Row <n>` section
+  with five `#### ` parts: Investigation, Assumptions, Expected outcome, What each outcome will
+  mean, and Discretion. The user's approval of the plan locks all five, and the step then starts
+  without a second approval (`sequencing.md` 5.8).
 - Every step carries a **budget** in the `Resource` column of its row: the unit and the
   amount that the step may spend, such as minutes of processor time, node-hours or jobs. The
   budget is what ends an exploration that the done-condition has not ended, and the step

@@ -1,6 +1,6 @@
 ---
 name: plan-project
-description: Planning session. Draw the path to the end goal on the map and revise it with the user until they confirm it; then search prior work through subagents and turn the path into docs/plan/PLAN.md - ordered steps that each have a done-condition, a tier and a test plan - and obtain the user's approval. Use after /onboard and before any implementation, and whenever the plan must be revised. Writes no code under src/.
+description: Planning session. Draw the path to the end goal on the map and revise it with the user until they confirm it; then search prior work through subagents and turn the path into docs/plan/PLAN.md - ordered steps that each have a done-condition, an importance and a test plan - and obtain the user's approval. Use after /onboard and before any implementation, and whenever the plan must be revised. Writes no code under src/.
 allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, AskUserQuestion
 ---
 
@@ -137,7 +137,7 @@ other change of the path goes back to step 2.
 - Step 1 is tests and CI (5.2), including the proof that CI fails on a broken commit.
 - Step 2 is one unit that runs from input to ledger row, with every other part stubbed.
 - Each later step is one sentence, with a done-condition that is a command and its expected
-  result, a tier (3.2), and the tests that it needs (3.5).
+  result, its importance (3.2), and the tests that it needs (3.5).
 - For each step that needs a scheduler, an accelerator or a data file, state which resource
   from `.local/environment.json` it uses, the expected cost, and whether the user or the
   agent submits the job.
@@ -181,6 +181,11 @@ other change of the path goes back to step 2.
   number. A row whose done-condition states a number that the goal reports is reportable,
   and code that computes such a number is never setup. Name the kinds when you present the
   plan, because the kind decides where the agent stops and who closes the row.
+- **Give every row its importance** in the Importance column: `marginal`, `important`, or
+  `important, load-bearing` (`change-scope.md` 3.2). Write `marginal` only where an error would
+  be seen soon, cost little and reach no result. A reportable row is never marginal, and
+  neither is one that changes a check, a frozen value or the ledger schema. When you present the plan, name the
+  marginal rows, because nobody reviews them.
 - **Give every row its Touches cell**: the folders or files that it changes, or `none`
   (`change-scope.md` 3.3). Its own step record and its own cells of the plan are not listed.
   List a folder that is in doubt, because an overlap only makes two rows take turns. Two

@@ -83,7 +83,8 @@ checks are locked while a row is in work. The record is `diagnostics/verify/`.
 
 ## Change 3: tickets under a row, with a chain to the goal
 
-**State: only the texts of 3.5 and 3.6 are written.** Today one ticket is one row of the plan. A row that is too large for one
+**State: 3.1 is built on its branch and awaits the merge into `dev`. Of the rest, only the texts
+of 3.5 and 3.6 are written.** Today one ticket is one row of the plan. A row that is too large for one
 agent cannot be split without a new plan row and a new approval, and a row says how it helps the
 goal in one short line.
 
@@ -98,7 +99,7 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
-| 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown, in place of the trivial and standard tiers. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal`. `change-scope.md` 3.2 and the skills no longer name a trivial or standard tier | — |
+| 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown, in place of the trivial and standard tiers. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal`. `change-scope.md` 3.2 and the skills no longer name a trivial or standard tier. **Built on the branch `feat/ticket-importance`, awaits merge**; not yet seen in a live run | — |
 | 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended | 3.1 |
 | 3.3 | Write the chain at breakdown, and check it | `tickets.py` refuses an important ticket whose chain names nothing that exists or does not reach the goal, and prints the chain when asked how the ticket helps | 3.2 |
 | 3.4 | `marginal`: the fast check, no review, and the agent may merge it once the user has approved the breakdown. `important`: the full suite, the review, the chain | A live run with one ticket of each. The marginal one starts no reviewer, and the important one cannot end without one. A test refuses the merge of a marginal ticket whose breakdown is not approved | 2.3 and 3.3 |
@@ -132,12 +133,17 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
   over only through the usual merge of the update.
 - A plan without the Kind and Touches columns keeps working. Every row counts as reportable, and
   one row is in work at a time.
+- A plan with a Tier column and no Importance column keeps working. Every row counts as important,
+  none becomes marginal, and a load-bearing row stays load-bearing. A row marked trivial still needs
+  no step record.
 - Existing step records keep their hashes.
 
 **Known limits**
 
 - No tool can tell whether a row is honestly a setup row, or whether a Touches cell leaves out a
   folder. The plan critic and the user's approval are the check.
+- `marginal` is refused by the kind of the row and by the paths in its Touches cell. No tool can tell
+  that a marginal row changes the ledger schema or a scorer, whose paths differ between projects.
 - Rows in work on another machine are not counted against the cap, and two starts at the same
   instant could both pass it.
 - After a second compaction the hook asks for a handoff, and nothing forces it. With several
@@ -169,6 +175,7 @@ that were already built are left out.
 | L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
 | L16 | Task 4.1 again after v0.1.0 is tagged, for the output files of the `diagnostics/` folders that are newer than v0.0.2 | Task 4.1 |
 | L17 | `stop_gate.py` and `reevaluate_gate.py` judge the lead's checkout only. For a row that is worked by hand in a linked worktree, the review and the open record are not asked for at the end of a turn | Task 2.1 |
+| L18 | A check of what a marginal ticket really changed: today its Touches cell is judged, and its commits are not | Task 3.1 |
 
 ## Open decisions
 

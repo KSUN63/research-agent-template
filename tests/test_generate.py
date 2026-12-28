@@ -288,12 +288,12 @@ TRIAL_ROWS = (
 
 def trial_plan() -> str:
     """Return the approved plan of the trial project in design section 5.2 of the study."""
-    head = "| # | Step | Done when | Kind | Tier | Resource | Status | Branch / PR | Touches |"
-    lines = [head + " Blocked by |", "|" + " --- |" * 10]
+    head = "| # | Step | Done when | Kind | Importance | Resource | Status | Branch / PR "
+    lines = [head + "| Touches | Blocked by |", "|" + " --- |" * 10]
     for number, step, kind, folders, blocked in TRIAL_ROWS:
-        tier = "—" if kind == "setup" else "standard"
+        weight = "—" if kind == "setup" else "important"
         lines.append(
-            f"| {number} | {step} | `python3 -m pytest` passes | {kind} | {tier} | 10 minutes "
+            f"| {number} | {step} | `python3 -m pytest` passes | {kind} | {weight} | 10 minutes "
             f"| open | — | {folders} | {blocked} |"
         )
     registrations = "".join(

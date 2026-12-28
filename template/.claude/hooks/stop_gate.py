@@ -134,8 +134,9 @@ def main() -> None:
                 f"{len(changed)} files in {code.label()} differ from the last commit and no "
                 f"record in {REVIEWS}/ holds `reviewed-state: {state}`: {files}.\n\n"
                 "/review-component dispatches a reviewer that did not write the code, and "
-                "writes the record. A change in the trivial tier of Rule 3.2 (a comment, a "
-                "docstring, formatting) needs no review: state the tier and finish. This gate "
+                "writes the record. A marginal change (Rule 3.2: a row that the plan "
+                "marks marginal, or a comment, a docstring, formatting) needs no review: state "
+                "that it is marginal, and finish. This gate "
                 "does not block the same state twice."
             ),
         }
