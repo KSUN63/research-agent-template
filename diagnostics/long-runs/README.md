@@ -78,8 +78,8 @@ The guide `template/docs/long-runs.md` now says what the second paste is for.
 
 - The runs took minutes, not hours, on small setup rows. No usage limit was reached and no
   compaction happened.
-- No real scheduler was used. `squeue` is covered by a stand-in in the tests, and the wait of
-  the live trial was a shell condition.
+- No real scheduler was used in this trial: its wait was a shell condition, and the tests use a
+  stand-in for `squeue`. A later trial waited for two real Slurm jobs: `diagnostics/scheduler-wait/`.
 - No scientific row, review or load-bearing row was part of this trial. A later one ran an
   exploratory and a load-bearing reportable row with their reviews: `diagnostics/scientific-rows/`.
 - The trial was run once for each case, with one model.

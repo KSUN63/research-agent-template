@@ -53,7 +53,7 @@ These come from the user. An agent does not change them.
 | The personal settings, with a one-line install (`python3 tools/auto_mode.py`) | Built; tested, and tried once in a terminal |
 | The dispatcher rule, with a cap of 3 by default | Built; three agents at once in the live trial |
 | One worktree and branch for each ticket | Built; seen in the live trial |
-| A ticket that waits for a Slurm job pauses | Built; tested with a stand-in for `squeue` only |
+| A ticket that waits for a Slurm job pauses | Built; seen live with a real Slurm scheduler (task 1.3) |
 | A stop becomes a question, and the answer wakes the same ticket | Built; seen in the live trial |
 | A follow-up reopens the ticket | Built; seen in the live trial |
 | A handoff note as each ticket ends | Built; `end` refuses without it |
@@ -64,27 +64,27 @@ What is left:
 | --- | --- | --- | --- |
 | 1.1 | Run a goal for several hours in VS Code's integrated terminal, on the user's machine | `diagnostics/long-runs/` states the hours, the turns, whether a compaction or a usage limit was met, and what the run did then | The user |
 | 1.2 | Try `/goal` and `watch` in the panel of the VS Code extension, whose documentation does not name `/goal` | `docs/long-runs.md` states what works there | The user |
-| 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success | A machine with Slurm |
-| 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code. **Done, and waits for its merge into `dev`:** `diagnostics/scientific-rows/`. The lead of the trial accepted the records in the role of the user | — |
-| 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed. **State: done on the branch `trial/goal-after-waits`, awaits merge.** With `claude -p`, the answer alone reached `RUN DONE`, because background work started the later turns. With nothing in the background the run stood still until the line was pasted, and the guide says so. The interactive form was not tried | — |
+| 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success. **Done, #40:** `diagnostics/scheduler-wait/` | — |
+| 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code. **Done, #39:** `diagnostics/scientific-rows/`. The lead of the trial accepted the records in the role of the user | — |
+| 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed. **Done, #34.** With `claude -p`, the answer alone reached `RUN DONE`, because background work started the later turns. With nothing in the background the run stood still until the line was pasted, and the guide says so. The interactive form was not tried | — |
 
 ## Change 2: the verify command
 
-**State: built, and merged into `dev` (#31). Task 2.1 is built on its own branch and awaits merge.** One command, `python3 tools/verify.py`, answers "does the
+**State: built, and merged into `dev` (#31), with task 2.1 (#35).** One command, `python3 tools/verify.py`, answers "does the
 project work?" with evidence and an exit code of 0 or 1. `--fast` runs at the end of a turn that
 changed the work, through a Stop hook. The full form runs before a step is closed. Committed
 checks are locked while a row is in work. The record is `diagnostics/verify/`.
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
-| 2.1 | Join it with the worktrees of change 1. `guard_checks.py` and `verify_gate.py` judge the lead's checkout, and a ticket's work lies in its own. **Built on `feat/verify-in-worktrees`, not merged; tested by script, not seen in a live run** (`diagnostics/verify-worktrees/`) | A test edits a committed check in a ticket's worktree and is denied, and a ticket whose fast form fails cannot end | — |
+| 2.1 | Join it with the worktrees of change 1. `guard_checks.py` and `verify_gate.py` judge the lead's checkout, and a ticket's work lies in its own. **Done, #35; tested by script, not seen in a live run** (`diagnostics/verify-worktrees/`) | A test edits a committed check in a ticket's worktree and is denied, and a ticket whose fast form fails cannot end | — |
 | 2.2 | See the new hooks in a live run | `diagnostics/verify/` states what a session did when the gate blocked it | 2.1 |
 | 2.3 | `tickets.py end` runs the form that the ticket's importance asks for, and refuses when it fails. `tickets.py check` asks for the full form before it prints `RUN DONE` | A test for each form, and one in which a failing full form keeps the run open | 2.1 and 3.1 |
 
 ## Change 3: tickets under a row, with a chain to the goal
 
-**State: 3.1 is built on its branch and awaits the merge into `dev`. Of the rest, only the texts
-of 3.5 and 3.6 are written, and 3.5 was seen in a live trial.** Today one ticket is one row of the plan. A row that is too large for one
+**State: 3.1 is built and merged into `dev` (#36). Of the rest, only the texts of 3.5 and 3.6 are
+written, and each was tried live (#37, #38).** Today one ticket is one row of the plan. A row that is too large for one
 agent cannot be split without a new plan row and a new approval, and a row says how it helps the
 goal in one short line.
 
@@ -99,17 +99,16 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
-| 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown, in place of the trivial and standard tiers. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal`. `change-scope.md` 3.2 and the skills no longer name a trivial or standard tier. **Built on the branch `feat/ticket-importance`, awaits merge**; not yet seen in a live run | — |
+| 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown, in place of the trivial and standard tiers. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal`. `change-scope.md` 3.2 and the skills no longer name a trivial or standard tier. **Done, #36**; not yet seen in a live run | — |
 | 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended | 3.1 |
 | 3.3 | Write the chain at breakdown, and check it | `tickets.py` refuses an important ticket whose chain names nothing that exists or does not reach the goal, and prints the chain when asked how the ticket helps | 3.2 |
 | 3.4 | `marginal`: the fast check, no review, and the agent may merge it once the user has approved the breakdown. `important`: the full suite, the review, the chain | A live run with one ticket of each. The marginal one starts no reviewer, and the important one cannot end without one. A test refuses the merge of a marginal ticket whose breakdown is not approved | 2.3 and 3.3 |
-| 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Seen in a live trial on 2026-12-28, in two runs of two: the row was flagged, and no row changed. The record is `diagnostics/off-goal-result/`, in a pull request that waits to be merged | — |
-| 3.6 | A pilot's result is evidence, not a decision | Written into `change-scope.md` 3.2, in #30. Tried live on 2026-12-28, in two runs of two: the result was reported with its size, no later row changed, and no method was chosen. Neither session had read the sentence of 3.2, so its effect is not shown. The record is `diagnostics/pilot-as-evidence/`, on a branch that awaits merge | — |
+| 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Seen in a live trial on 2026-12-28, in two runs of two: the row was flagged, and no row changed. The record is `diagnostics/off-goal-result/` (#37) | — |
+| 3.6 | A pilot's result is evidence, not a decision | Written into `change-scope.md` 3.2, in #30. Tried live on 2026-12-28, in two runs of two: the result was reported with its size, no later row changed, and no method was chosen. Neither session had read the sentence of 3.2, so its effect is not shown. The record is `diagnostics/pilot-as-evidence/` (#38) | — |
 
 ## Upkeep of this repository
 
-**State: 4.1 is done on the branch `chore/diagnostics-logs`, and waits for its merge into
-`dev`.** It removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
+**State: 4.1 is done and merged into `dev` (#33).** It removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
 folders that are newer than the tag stay.
 
 | Task | What to do | Done when | Waits for |
@@ -179,6 +178,7 @@ that were already built are left out.
 | L19 | `/reevaluate` states what the acceptance of a dead end lets start, from the tools and not from a guess. In both runs of the trial of 3.5 the session said that the flagged row would probably start, and the tools hold it. Look at the same time at a flagged row that does not wait for the dead end: the flag is text, and nothing was seen to hold such a row | Task 3.5 |
 | L20 | `guard_checks.py` reads a `>` inside a quoted text as a redirect. While a row is in work it denies `git commit -m` with a message that ends in `<name@host>`, as an attribution line does | Task 3.6 |
 | L21 | Six defects that the trial of scientific rows met. First: `guard_checks.py` refuses a commit whose `-m` message ends with an address in angle brackets, and the `reviewed-state` of a review record is the hash of nothing once the code is committed. The others are in the table of `diagnostics/scientific-rows/README.md` | Task 1.4 |
+| L22 | A ticket that submits a job: its brief does not list `memory/runs.jsonl`, where rule 6.12 wants the run, so one agent registered its run and another did not. It does not say where the log of the job goes either, and `tickets.py end` refuses while it lies untracked in the row's folder | Task 1.3 |
 
 ## Open decisions
 
