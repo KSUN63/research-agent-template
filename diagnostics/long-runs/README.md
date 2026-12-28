@@ -47,7 +47,8 @@ three times, and as met at `RUN SPENT`.
   compaction happened.
 - No real scheduler was used. `squeue` is covered by a stand-in in the tests, and the wait of
   the live trial was a shell condition.
-- No scientific row, review or load-bearing row was part of the trial.
+- No scientific row, review or load-bearing row was part of this trial. A later one ran an
+  exploratory and a load-bearing reportable row with their reviews: `diagnostics/scientific-rows/`.
 - The trial was run once for each case, with one model.
 - The session was started with `claude -p`. The interactive form was not tried.
 

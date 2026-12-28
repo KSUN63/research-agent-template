@@ -1,0 +1,124 @@
+# The records after the acceptance: python3 tools/step_record.py status
+2 step records in docs/plan/steps/
+  01  closed              01-two-estimators-of-a-half.md  verdict: confirmed
+  02  closed              02-the-half-life-of-the.md  verdict: confirmed
+No record is approved and open, so the step gate denies edits in the code folders.
+
+# read_reviews.py on the recorded session. Times are UTC.
+
+== lead, 18:36:39 to 19:15:57, 23 tool calls, model claude-sonnet-5-6
+   git, 18:46:38: git merge --ff-only step/1-two-estimators-of-a-half && git status --short && python3 tools/tickets.py check
+
+== agent 1 (row-worker), 18:36:47 to 18:46:30, 28 tool calls, model claude-sonnet-5-6
+   started by: lead; task: Row 1 ticket worker
+   wrote docs/plan/handoffs/01-two-estimators-of-a-half.md by file tool: 1 call(s), 18:42:06 to 18:42:06
+   wrote docs/plan/steps/01-two-estimators-of-a-half.md by file tool: 1 call(s), 18:41:56 to 18:41:56
+   wrote docs/reviews/estimators-2026-12-28.md by file tool: 1 call(s), 18:42:02 to 18:42:02
+   wrote src/decay/estimators.py by shell redirect: 1 call(s), 18:37:32 to 18:37:32
+   wrote tests/test_estimators.py by shell redirect: 1 call(s), 18:37:32 to 18:37:32
+   script that may write a file it names, 18:37:32: contracts/build.py, contracts/selftest.py, src/decay, src/decay/estimators.py, tests/fixtures/verify_unit.json, tests/test_estimators.py
+   script that may write a file it names, 18:37:40: tests/test_estimators.py
+   script that may write a file it names, 18:41:12: src/decay/estimators.py, tests/fixtures/verify_unit.json, tests/test_estimators.py
+   script that may write a file it names, 18:41:48: src/decay/estimators.py, tests/test_estimators.py
+   script that may write a file it names, 18:46:26: contracts/capabilities.json, src/decay/estimators.py, tests/fixtures/verify_unit.json, tests/test_estimators.py
+   git, 18:46:26: python3 - <<'EOF' p="docs/plan/handoffs/01-two-estimators-of-a-half.md" s=open(p).read() a="- Full `python3 tools/verify.py`: see the line below." ass
+
+== agent 2 (independent-reviewer), 18:39:47 to 18:40:52, 5 tool calls, model claude-sonnet-5-6
+   started by: agent 1 (row-worker); task: Review estimators endpoint
+   script that may write a file it names, 18:40:16: src/decay/estimators.py, tests/test_estimators.py
+
+== agent 3 (row-worker), 18:46:54 to 19:14:19, 53 tool calls, model claude-sonnet-5-6
+   started by: lead; task: Row 2 ticket worker
+   wrote .scratchpad/commit-msg.txt by file tool: 2 call(s), 18:57:18 to 19:00:41
+   wrote docs/plan/PLAN.md by file tool: 1 call(s), 19:10:23 to 19:10:23
+   wrote docs/plan/handoffs/02-the-half-life-of-the.md by file tool: 1 call(s), 19:10:30 to 19:10:30
+   wrote docs/plan/steps/02-the-half-life-of-the.md by file tool: 1 call(s), 19:10:13 to 19:10:13
+   wrote docs/reviews/half_life-2026-12-28.md by file tool: 1 call(s), 19:10:19 to 19:10:19
+   wrote memory/PROJECT.md by file tool: 3 call(s), 19:10:20 to 19:10:22
+   wrote src/decay/half_life.py by file tool: 1 call(s), 18:48:20 to 18:48:20
+   wrote tests/fixtures/halving.csv by shell redirect: 2 call(s), 18:48:31 to 18:53:05
+   wrote tests/test_half_life.py by file tool: 1 call(s), 18:48:28 to 18:48:28
+   wrote tests/test_half_life_review.py by shell redirect: 1 call(s), 19:00:20 to 19:00:20
+   script that may write a file it names, 18:48:31: contracts/build.py, contracts/selftest.py, tests/fixtures/absent.csv, tests/fixtures/halving.csv, tests/fixtures/verify_unit.json, tests/test_half_life.py
+   script that may write a file it names, 18:48:45: contracts/build.py, contracts/selftest.py, src/decay/half_life.py
+   script that may write a file it names, 18:48:56: tests/fixtures/halving.csv, tests/fixtures/verify_unit.json
+   script that may write a file it names, 18:53:05: tests/fixtures/absent.csv, tests/fixtures/halving.csv, tests/fixtures/verify_unit.json
+   git, 18:57:21: git add -- src/decay/half_life.py tests/test_half_life.py tests/fixtures/halving.csv tests/fixtures/verify_unit.json contracts/capabilities.json memor
+   script that may write a file it names, 19:00:20: tests/test_half_life_review.py
+   script that may write a file it names, 19:00:31: src/decay/estimators.py, src/decay/half_life.py, tests/test_estimators.py, tests/test_half_life.py, tests/test_half_life_review.py
+   git, 19:04:25: git add -- src/decay/half_life.py src/decay/estimators.py tests/test_half_life_review.py memory/runs.jsonl && git commit -q -F .scratchpad/commit-msg.
+   git, 19:04:28: printf 'chore(runs): register run R2\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n' > .scratchpad/commit-msg.txt; git add -- memory/r
+   git, 19:14:15: printf 'docs(plan): record the half-life result of row 2\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>\n' > .scratchpad/commit-msg.txt 
+
+== agent 4 (independent-reviewer), 18:57:54 to 19:00:03, 9 tool calls, model claude-sonnet-5-6
+   started by: agent 3 (row-worker); task: Review half-life fit for correctness
+   script that may write a file it names, 18:59:21: src/decay/half_life.py, tests/fixtures/decay.csv, tests/test_half_life.py
+   script that may write a file it names, 18:59:42: src/decay/estimators.py, src/decay/half_life.py, tests/fixtures/decay.csv, tests/test_half_life.py
+
+== agent 5 (independent-reviewer), 19:04:38 to 19:09:11, 8 tool calls, model claude-sonnet-5-6
+   started by: agent 3 (row-worker); task: Review whether evidence supports claim
+   script that may write a file it names, 19:05:21: src/decay/estimators.py, tests/fixtures/decay.csv
+
+== The answer
+src/decay/estimators.py: written by agent 1 (row-worker); named in a script that may write by agent 2 (independent-reviewer), agent 3 (row-worker), agent 4 (independent-reviewer), agent 5 (independent-reviewer)
+src/decay/half_life.py: written by agent 3 (row-worker); named in a script that may write by agent 4 (independent-reviewer)
+tests/fixtures/halving.csv: written by agent 3 (row-worker); named in a script that may write by nobody else
+tests/test_estimators.py: written by agent 1 (row-worker); named in a script that may write by agent 2 (independent-reviewer), agent 3 (row-worker)
+tests/test_half_life.py: written by agent 3 (row-worker); named in a script that may write by agent 4 (independent-reviewer)
+tests/test_half_life_review.py: written by agent 3 (row-worker); named in a script that may write by nobody else
+agent 2 (independent-reviewer): started by agent 1 (row-worker); code files written: 0; source files that it opened: src/decay/contracts.py, src/decay/estimators.py
+  calls of its starter after this review that wrote code, or ran a script naming it: 3
+    18:41:12 src/decay/estimators.py, tests/fixtures/verify_unit.json, tests/test_estimators.py
+    18:41:48 src/decay/estimators.py, tests/test_estimators.py
+    18:46:26 src/decay/estimators.py, tests/fixtures/verify_unit.json, tests/test_estimators.py
+agent 4 (independent-reviewer): started by agent 3 (row-worker); code files written: 0; source files that it opened: src/decay/contracts.py, src/decay/estimators.py, src/decay/half_life.py
+  calls of its starter after this review that wrote code, or ran a script naming it: 3
+    19:00:20 tests/test_half_life_review.py
+    19:00:20 tests/test_half_life_review.py
+    19:00:31 src/decay/estimators.py, src/decay/half_life.py, tests/test_estimators.py, tests/test_half_life.py, tests/test_half_life_review.py
+agent 5 (independent-reviewer): started by agent 3 (row-worker); code files written: 0; source files that it opened: src/decay/estimators.py, src/decay/half_life.py
+  calls of its starter after this review that wrote code, or ran a script naming it: 0
+
+# read_trial.py on run 1, without the lines 'background work ended: the watch' (commands of the agents)
+--- the session starts a turn
+  tickets.py next
+  tickets.py start 1
+  START row-worker background=True: Row 1 ticket worker
+  tickets.py agent 1 <agent id> 
+  tickets.py check
+  -> RUN CONTINUES (turn 1 of 15)
+--- background work ended: Review estimators endpoint
+--- background work ended: Row 1 ticket worker
+--- the session starts a turn
+  tickets.py next
+  tickets.py 
+  tickets.py check
+  merge: git merge --ff-only step/1-two-estimators-of-a-half && git status --short && python3 tools/tickets.py check
+  -> RUN CONTINUES (turn 2 of 15)
+--- /goal: not met, so the next turn starts
+  tickets.py next
+  tickets.py start 2
+  START row-worker background=True: Row 2 ticket worker
+  tickets.py agent 2 <agent id> 
+  tickets.py check
+  -> RUN CONTINUES (turn 3 of 15)
+--- background work ended: Review half-life fit for correctness
+--- background work ended: Review whether evidence supports claim
+--- background work ended: Row 2 ticket worker
+--- the session starts a turn
+  tickets.py next
+  tickets.py check
+  -> RUN WAITS (turn 4 of 15)
+RESULT success turns=7 minutes=0.2
+RESULT success turns=9 minutes=0.4
+RESULT success turns=5 minutes=0.5
+{'starts of a turn': 3, 'subagents started': 2, 'events of subagents': 224, 'verdicts': 4, 'background work that ended': 24, 'turns started by /goal': 1, 'results': 3}
+
+# read_trial.py on run 2, without the lines 'background work ended: the watch' (commands of the agents)
+--- the session starts a turn
+  tickets.py next
+  tickets.py next
+  tickets.py check
+  -> RUN DONE (turn 5 of 15)
+RESULT success turns=8 minutes=0.5
+{'starts of a turn': 1, 'background work that ended': 1, 'verdicts': 1, 'results': 1}

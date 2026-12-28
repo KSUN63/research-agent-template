@@ -65,7 +65,7 @@ What is left:
 | 1.1 | Run a goal for several hours in VS Code's integrated terminal, on the user's machine | `diagnostics/long-runs/` states the hours, the turns, whether a compaction or a usage limit was met, and what the run did then | The user |
 | 1.2 | Try `/goal` and `watch` in the panel of the VS Code extension, whose documentation does not name `/goal` | `docs/long-runs.md` states what works there | The user |
 | 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success | A machine with Slurm |
-| 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code | — |
+| 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code. **Done, and waits for its merge into `dev`:** `diagnostics/scientific-rows/`. The lead of the trial accepted the records in the role of the user | — |
 | 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed | — |
 
 ## Change 2: the verify command
@@ -163,6 +163,7 @@ that were already built are left out.
 | L13 | A failed attempt is evidence, not a ban | Study, L7 |
 | L14 | A long run is compared with its expectation while it runs | Study, L8 |
 | L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
+| L21 | Six defects that the trial of scientific rows met. First: `guard_checks.py` refuses a commit whose `-m` message ends with an address in angle brackets, and the `reviewed-state` of a review record is the hash of nothing once the code is committed. The others are in the table of `diagnostics/scientific-rows/README.md` | Task 1.4 |
 
 ## Open decisions
 
