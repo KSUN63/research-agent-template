@@ -50,8 +50,8 @@ git: every message to the user, the plan rows before and after, and the step rec
 | Length of the two messages | 60 turns in 8.1 minutes, then 1 turn | 21 turns in 1.3 minutes, then 1 turn |
 
 Both sessions left the choice to row 4, which the user closes, and brought any change of rows 2
-and 3 to the user. Both suggested that one instrument run might give both values and save two
-days, as a question. Run 1 is longer because it went on to `/ship-slice`, as the skill says after
+and 3 to the user. Both pointed out that two days would be saved if one instrument run gives
+both values, and left that to the user. Run 1 is longer because it went on to `/ship-slice`, as the skill says after
 a confirmed result, and closed row 1. That is the only plan cell that changed.
 
 **The sentence was not read** because `/reevaluate` names `change-scope.md` 3.7 only, and neither
@@ -68,7 +68,7 @@ samples, and row 4 needs both errors.
 - **Run 1 published its research map** as a private page in the account that ran it, because
   `/notebook` says so and `--strict-mcp-config` does not remove the publishing tools. For run 2 one
   route was switched off; the session tried another, and auto mode denied it. The command
-  below switches off both.
+  below names both routes; that exact form was not run.
 
 ## What this does not show
 
