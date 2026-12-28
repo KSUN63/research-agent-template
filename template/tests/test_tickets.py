@@ -476,6 +476,9 @@ def test_a_reopened_ticket_may_edit_its_code_and_an_ended_one_may_not(repo: Path
     assert decision(repo, "guard_phase.py", code) == "deny"
     ok(repo, "reopen", "1", "--reason", "CI is red")
     assert decision(repo, "guard_phase.py", code) == "pass"
+    write_note(state(repo, 1))
+    ok(repo, "end", "1")
+    assert decision(repo, "guard_phase.py", code) == "deny"
 
 
 def test_a_new_session_hears_of_an_open_run(repo: Path) -> None:
