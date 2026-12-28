@@ -22,6 +22,10 @@ ready when every row in its ``Blocked by`` cell is settled, and two ready rows m
 same time when the folders in their ``Touches`` cells do not overlap. The Touches column is
 optional, so a plan written before it existed still reads, and keeps one row at a time.
 
+The Importance column states how much an error in the row would matter (``change-scope.md``
+3.2). It is optional too. A cell that states nothing, and every row of a plan without the
+column, is important, and only a cell that says ``marginal`` makes a row marginal.
+
 Standard library only, because the tools run under the system ``python3``.
 """
 
@@ -33,13 +37,32 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from step_record import KINDS, StepRecord
+from step_record import DEFAULT_KIND, KINDS, StepRecord
 
 PLAN = Path("docs/plan/PLAN.md")
 STATUSES = ("open", "in progress", "closed", "dropped")
 # A row that restarts an earlier one after the scope changed opens its Step cell this way.
 RESTARTS = re.compile(r"^\s*\**Restarts row (\d+)\b", re.IGNORECASE)
-COLUMNS = ("#", "step", "done when", "tier", "status", "blocked by")
+COLUMNS = ("#", "step", "done when", "status", "blocked by")
+MARGINAL, IMPORTANT, LOAD_BEARING = "marginal", "important", "load-bearing"
+# What an Importance cell may say. Load-bearing work is important work with more process, so
+# the word alone is enough; beside ``marginal`` it is a contradiction, which the row refuses.
+IMPORTANCES = {
+    frozenset({MARGINAL}): (MARGINAL, False),
+    frozenset({IMPORTANT}): (IMPORTANT, False),
+    frozenset({LOAD_BEARING}): (IMPORTANT, True),
+    frozenset({IMPORTANT, LOAD_BEARING}): (IMPORTANT, True),
+    frozenset({MARGINAL, LOAD_BEARING}): (MARGINAL, True),
+}
+# Paths of every project whose change is load-bearing (change-scope.md 3.2).
+LOAD_BEARING_PATHS = (
+    "docs/plan/frozen",
+    "tools",
+    "contracts/selftest.py",
+    ".claude/hooks",
+    ".claude/settings.json",
+    ".github/workflows",
+)
 NO_BLOCKER = ("", "—", "-", "none")
 WIDEST_RANGE = 500
 # A Touches cell that names no folder at all, as opposed to one that is not filled in yet.
@@ -259,6 +282,18 @@ def shared_folders(first: tuple[str, ...] | None, second: tuple[str, ...] | None
     return shared
 
 
+def importance(cell: str) -> tuple[str, bool] | None:
+    """Return the importance that a cell states and whether it says load-bearing.
+
+    An unstated cell is ``important``. ``None`` means that the cell says something else, and
+    the caller names it, so that no misspelling passes as ``marginal``.
+    """
+    plain = cell.replace("`", "").replace("*", "").strip().lower()
+    if plain in UNSTATED:
+        return IMPORTANT, False
+    return IMPORTANCES.get(frozenset(word for word in re.split(r"[,;\s]+", plain) if word))
+
+
 @dataclass
 class Table:
     """One Markdown table of a plan section, read by the names of its columns."""
@@ -318,7 +353,6 @@ class StepRow:
     line: int
     step: str
     done_when: str
-    tier: str
     status: str
     blocked_by: list[int] = field(default_factory=list)
     budget: str = ""
@@ -326,6 +360,13 @@ class StepRow:
     kind: str = ""
     # The folders that the Touches cell lists; ``None`` when the cell or the column is absent.
     touches: tuple[str, ...] | None = None
+    # The Tier cell of a plan written before the Importance column existed, or "".
+    tier: str = ""
+    # How much an error in the row would matter, and whether the row is load-bearing.
+    importance: str = IMPORTANT
+    load_bearing: bool = False
+    # Why the importance that the row states cannot hold, or "". Such a row does not start.
+    importance_problem: str = ""
     expected: str = ""
     registered: bool = False
     record: StepRecord | None = None
@@ -390,6 +431,42 @@ class StepRow:
         return open_row and self.record is None and not self.waits_for(rows)
 
     @property
+    def importance_label(self) -> str:
+        """Return the importance in words, such as ``important, load-bearing``."""
+        return f"{self.importance}, {LOAD_BEARING}" if self.load_bearing else self.importance
+
+    def set_importance(self, cell: str) -> None:
+        """Read the Importance cell, and say why it cannot hold when it cannot.
+
+        A cell that cannot be read gives the strictest reading: important and load-bearing.
+        The kind, the Touches cell and the Tier cell of the row are read before this one.
+        """
+        stated = importance(cell)
+        self.importance, load_bearing = stated or (IMPORTANT, True)
+        self.load_bearing = self.load_bearing or load_bearing
+        if stated is None:
+            self.importance_problem = (
+                f"row {self.number} has the importance '{cell}', which is not '{MARGINAL}', "
+                f"'{IMPORTANT}' or '{IMPORTANT}, {LOAD_BEARING}', so its process is not known"
+            )
+        elif self.importance == MARGINAL and (why := self._not_marginal()):
+            self.importance_problem = f"row {self.number} cannot be {MARGINAL}: {why}"
+
+    def _not_marginal(self) -> str:
+        """Return why this row cannot be a marginal one, or ``""``."""
+        if self.kind not in KINDS:
+            return f"it states no known kind, so it counts as {DEFAULT_KIND}"
+        if self.kind == DEFAULT_KIND:
+            return f"it is a {DEFAULT_KIND} row"
+        if self.load_bearing:
+            return f"it is marked {LOAD_BEARING}"
+        if self.touches is None:
+            return "its Touches cell states no folder, so it could change a load-bearing one"
+        if shared := shared_folders(self.touches, LOAD_BEARING_PATHS):
+            return f"it changes {', '.join(shared)}, which holds {LOAD_BEARING} files"
+        return ""
+
+    @property
     def restarts(self) -> int | None:
         """Return the row that this row restarts, from a step that opens "Restarts row <n>".
 
@@ -451,6 +528,8 @@ class StepsTable:
         self.header: list[str] = []
         # Whether the table has a Touches column, which allows rows in parallel (5.1).
         self.touches_column = False
+        # Whether the table has an Importance column, which replaces the Tier column (3.2).
+        self.importance_column = False
         self.rows: dict[int, StepRow] = {}
         self.counted: dict[int, StepRow] = {}
         self.faulty: set[int] = set()
@@ -568,7 +647,10 @@ class StepsTable:
         budget = table.column("resource", [])
         kind = table.column("kind", [])
         touches = table.column("touches", [])
+        tier = table.column("tier", [])
+        weight = table.column("importance", [])
         self.touches_column = touches >= 0
+        self.importance_column = weight >= 0
         for line, row_cells in table.rows:
             cell = {name: row_cells[index] if index >= 0 else "" for name, index in at.items()}
             row = self._row(line, cell, complete, kinds.get(line) == "own")
@@ -578,6 +660,11 @@ class StepsTable:
                     row.kind = self._kind(row, row_cells[kind])
                 if touches >= 0:
                     row.touches = folders(row_cells[touches])
+                if tier >= 0:
+                    row.tier = row_cells[tier]
+                    row.load_bearing = LOAD_BEARING in row.tier.lower()
+                if weight >= 0:
+                    self._importance(row, row_cells[weight])
         if complete and not self.rows:
             self._note(f"{PLAN} '## Steps' holds no row.", report=False)
         for row in self.rows.values():
@@ -723,7 +810,6 @@ class StepsTable:
             line=line,
             step=cell["step"],
             done_when=cell["done when"],
-            tier=cell["tier"],
             status=status,
             blocked_by=numbers,
             expected=part_text(registration.group(0), "Expected outcome") if registration else "",
@@ -746,6 +832,17 @@ class StepsTable:
                 line=row.line,
             )
         return value
+
+    def _importance(self, row: StepRow, cell: str) -> None:
+        """Give the row its importance, and name a cell that cannot hold.
+
+        The report states no importance, so the reason concerns only the pages. The row
+        itself does not start (``step_record.Parallel``).
+        """
+        row.set_importance(cell)
+        if row.importance_problem:
+            self.faulty.add(row.number)
+            self._note(f"{PLAN} line {row.line}: {row.importance_problem}.", report=False)
 
     def _blockers(self, where: str, number: int, cell: dict[str, str], page: bool) -> list[int]:
         """Return the rows that block this one; a problem in the cell concerns only the pages."""

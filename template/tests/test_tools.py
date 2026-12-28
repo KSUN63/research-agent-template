@@ -3178,6 +3178,131 @@ def test_the_report_lists_setup_rows_apart_from_the_results(repo: Path) -> None:
     assert "The plan holds 1 result rows" in text and "### Step 01" not in text
 
 
+# -- the importance of a row (change-scope.md 3.2) ------------------------------------------
+
+IMPORTANCE_ROW = """\
+## Steps
+
+| # | Step | Done when | Kind | Importance | Resource | Status | Touches | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 | The step runs | `pytest` passes | {kind} | {cell} | 30 minutes | open | {touches} | — |
+
+"""
+
+
+def write_importance_plan(
+    repo: Path, cell: str, kind: str = "exploratory", touches: str = "`src/plots`"
+) -> Path:
+    """Write an approved plan whose registered row 3 states *cell* as its importance."""
+    body = IMPORTANCE_ROW.format(cell=cell, kind=kind, touches=touches)
+    return write_plan(repo, body=body + PLAN_ROW)
+
+
+def steps_table(repo: Path) -> Any:
+    """Return the Steps table as every tool reads it."""
+    import plan_steps
+
+    return plan_steps.StepsTable.load(repo)
+
+
+@pytest.mark.parametrize(
+    ("cell", "label"),
+    [
+        ("marginal", "marginal"),
+        ("**Marginal**", "marginal"),
+        ("important", "important"),
+        ("important, load-bearing", "important, load-bearing"),
+        ("load-bearing", "important, load-bearing"),
+        ("—", "important"),
+        ("", "important"),
+        ("not-verified", "important"),
+    ],
+)
+def test_a_row_states_its_importance_and_a_missing_one_is_important(
+    repo: Path, cell: str, label: str
+) -> None:
+    """Each value is read, and a cell that states nothing gets the fuller process."""
+    write_importance_plan(repo, cell)
+    row = steps_table(repo).rows[3]
+    assert (row.importance_label, row.importance_problem) == (label, "")
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("cell", ["margnal", "not marginal", "marginal, important", "trivial"])
+def test_an_unknown_importance_is_named_and_never_read_as_marginal(repo: Path, cell: str) -> None:
+    """A word that nobody defined states no process, so the row waits for a correction."""
+    write_importance_plan(repo, cell)
+    table = steps_table(repo)
+    assert table.rows[3].importance == "important" and table.rows[3].load_bearing
+    assert any(f"the importance '{cell}'" in problem for problem in table.problems)
+    assert 3 in table.faulty
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1 and f"the importance '{cell}'" in refused.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("cell", "kind", "touches", "reason"),
+    [
+        ("marginal", "reportable", "`src/plots`", "it is a reportable row"),
+        ("marginal", "", "`src/plots`", "it states no known kind"),
+        ("marginal, load-bearing", "exploratory", "`src/plots`", "marked load-bearing"),
+        ("marginal", "exploratory", "`src/plots`, `tools/verify.py`", "it changes tools"),
+        ("marginal", "exploratory", "`docs`", "it changes docs"),
+        ("marginal", "setup", "`.github`", "it changes .github"),
+        ("marginal", "exploratory", "`.`", "it changes the whole repository"),
+        ("marginal", "exploratory", "not-verified", "states no folder"),
+    ],
+)
+def test_a_reportable_row_and_a_load_bearing_change_refuse_marginal(
+    repo: Path, cell: str, kind: str, touches: str, reason: str
+) -> None:
+    """Work that a reported number rests on is never the work that nobody reviews."""
+    write_importance_plan(repo, cell, kind, touches)
+    assert reason in steps_table(repo).rows[3].importance_problem
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1 and reason in refused.stdout
+    assert not (repo / RECORD).exists()
+    write_importance_plan(repo, "important", kind, touches)
+    assert steps_table(repo).rows[3].importance_problem == ""
+
+
+def test_a_plan_with_a_tier_column_reads_as_important_and_keeps_its_hashes(repo: Path) -> None:
+    """No old tier turns into marginal, and the lock is the hash of the row text alone."""
+    head = IMPORTANCE_ROW.replace("Importance", "Tier")
+    for tier, bearing in (("standard", False), ("trivial", False), ("load-bearing", True)):
+        body = head.format(cell=tier, kind="exploratory", touches="`src/plots`")
+        write_plan(repo, body=body + PLAN_ROW)
+        row = steps_table(repo).rows[3]
+        assert (row.importance, row.load_bearing) == ("important", bearing)
+        assert row.importance_problem == ""
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    block = step_record.plan_row(repo, 3)
+    assert block is not None
+    assert read_record(repo / RECORD).plan_lock == (3, step_record.plan_hash(block))
+    write_importance_plan(repo, "important, load-bearing")
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("kind", ["exploratory", "setup"])
+def test_a_row_cannot_be_made_marginal_after_its_record_was_locked(repo: Path, kind: str) -> None:
+    """The approval locks the importance downwards; more process is always allowed."""
+    write_importance_plan(repo, "important", kind)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+    write_importance_plan(repo, "marginal", kind)
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1 and "locked by row 3" in failed.stderr
+
+    (repo / RECORD).unlink()
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+    write_importance_plan(repo, "important", kind)
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
 # -- parallel rows: readiness, the cap and the Touches column (sequencing.md 5.1, 5.8) ------
 
 PARALLEL_STEPS = """\

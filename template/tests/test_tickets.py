@@ -41,10 +41,10 @@ As expected: go on. Contrary: stop.
 | Budget | 10 minutes | The bound is reached |
 """
 ROWS = (
-    (1, "Method A is measured", "exploratory", "standard", "`src/a`", "—"),
-    (2, "Method B is measured", "exploratory", "standard", "`src/b`", "—"),
-    (3, "The methods are compared", "reportable", "load-bearing", "`src/c`", "1, 2"),
-    (4, "Method A gets a setting", "exploratory", "standard", "`src/a/x`", "—"),
+    (1, "Method A is measured", "exploratory", "important", "`src/a`", "—"),
+    (2, "Method B is measured", "exploratory", "important", "`src/b`", "—"),
+    (3, "The methods are compared", "reportable", "important, load-bearing", "`src/c`", "1, 2"),
+    (4, "Method A gets a setting", "exploratory", "important", "`src/a/x`", "—"),
     (5, "The data are imported", "setup", "—", "`data`", "—"),
 )
 NOTE = "docs/plan/handoffs"
@@ -97,14 +97,14 @@ def repo(tmp_path: Path) -> Path:
         )
     shutil.copy(ROOT / ".gitignore", root / ".gitignore")
     lines = [
-        "| # | Step | Done when | Kind | Tier | Resource | Status | Branch / PR | Touches "
+        "| # | Step | Done when | Kind | Importance | Resource | Status | Branch / PR | Touches "
         "| Blocked by |",
         "|" + " --- |" * 10,
     ]
     lines += [
-        f"| {n} | {step} | `pytest` passes | {kind} | {tier} | 10 minutes | open | — | {touches} "
+        f"| {n} | {step} | `pytest` passes | {kind} | {weight} | 10 minutes | open | — | {touches} "
         f"| {blocked} |"
-        for n, step, kind, tier, touches, blocked in ROWS
+        for n, step, kind, weight, touches, blocked in ROWS
     ]
     plan = root / "docs" / "plan"
     (plan / "frozen").mkdir(parents=True)
@@ -262,22 +262,57 @@ def test_the_loop_goes_on_until_every_row_is_settled_and_merged(repo: Path) -> N
 
 @pytest.mark.adversarial
 def test_a_load_bearing_row_is_never_the_leads_to_merge(repo: Path) -> None:
-    """The user's yes covers the other tiers only (change-scope.md 3.2)."""
+    """The user's yes covers only the rows that are not load-bearing (change-scope.md 3.2)."""
     plan = repo / "docs" / "plan" / "PLAN.md"
     text = plan.read_text()
     plan.write_text(
         text.replace(
-            "exploratory | standard | 10 minutes | open | — | `src/a` |",
-            "exploratory | load-bearing | 10 minutes | open | — | `src/a` |",
+            "exploratory | important | 10 minutes | open | — | `src/a` |",
+            "exploratory | Load-bearing | 10 minutes | open | — | `src/a` |",
         )
     )
-    git(repo, "commit", "-qam", "tier")
+    git(repo, "commit", "-qam", "importance")
     allow_merge(repo)
     ok(repo, "goal", "Measure A.", "--rows", "1")
     ok(repo, "start", "1")
     finish(repo, 1)
     ok(repo, "end", "1")
     assert verdict(repo) == "RUN WAITS"
+
+
+def set_importance(repo: Path, row: int, cell: str) -> None:
+    """Write the Importance cell of one row and commit the plan."""
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    lines = plan.read_text().split("\n")
+    at = next(i for i, line in enumerate(lines) if line.startswith(f"| {row} |"))
+    cells = lines[at].split("|")
+    cells[5] = f" {cell} "
+    lines[at] = "|".join(cells)
+    plan.write_text("\n".join(lines))
+    git(repo, "commit", "-qam", "importance")
+
+
+def test_the_brief_states_the_importance_of_the_row(repo: Path) -> None:
+    """The agent of a ticket learns from its prompt which stages its row needs (3.2)."""
+    set_importance(repo, 1, "marginal")
+    set_importance(repo, 2, "—")
+    assert "Importance: marginal (" in ok(repo, "start", "1")
+    assert "Importance: important (" in ok(repo, "start", "2")
+
+
+@pytest.mark.adversarial
+def test_a_ticket_whose_importance_cannot_hold_does_not_start(repo: Path) -> None:
+    """A reportable row, a load-bearing one and a misspelling each stop before a worktree."""
+    for row, cell, reason in (
+        (3, "marginal", "it is a reportable row"),
+        (1, "marginal, load-bearing", "it is marked load-bearing"),
+        (2, "margnal", "has the importance 'margnal'"),
+    ):
+        set_importance(repo, row, cell)
+        assert reason in refused(repo, "start", str(row))
+    assert not (repo / ".claude" / "worktrees").exists()
+    ok(repo, "goal", "Measure.", "--rows", "2")
+    assert "has the importance 'margnal'" in ok(repo, "next")
 
 
 @pytest.mark.adversarial

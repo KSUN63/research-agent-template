@@ -104,10 +104,11 @@ a missing one.
 A step is closed when, in this order:
 
 1. its tests and its edge-case battery (4.3) pass, and `python3 tools/verify.py` ends with
-   `RESULT  PASS` in its full version (4.10);
-2. it has had an independent review (4.4);
-3. its gap analysis (4.5) is written, including what was specified, implemented, tested and
-   run, and the difference between them;
+   `RESULT  PASS` in its full version (4.10). A marginal step (3.2) needs its tests and the
+   version with `--fast`;
+2. it has had an independent review (4.4), unless it is marginal;
+3. its gap analysis (4.5) is written, unless it is marginal, including what was specified,
+   implemented, tested and run, and the difference between them;
 4. its step record holds the result, the analysis and the consequence for the plan, and a
    person accepted it, except that a `confirmed` record may be committed first and accepted
    with the others at the end of the run (5.8);
@@ -178,10 +179,10 @@ against the script that ran, not the one now on disk.**
 
 ## 5.8 — state the expectation before the work, analyze after it, then change the plan
 
-A result means something only against what was expected before it existed. An expectation
-that is written after the result agrees with the result every time. So every step in the
-standard and load-bearing tiers has a **step record** in `docs/plan/steps/`, and every record
-has the same format (`docs/plan/steps/README.md`).
+A result means something only against what was expected before it existed. An expectation that
+is written after the result agrees with the result every time. So every step has a **step
+record** in `docs/plan/steps/`, whatever its importance (3.2), and every record has the same
+format (`docs/plan/steps/README.md`).
 
 **The property that this protects is that a person fixed the expectation before the work,
 not that a person signed each step as it started.** Those are different requirements, and
@@ -278,9 +279,9 @@ the old row and its record are not reopened.
 such steps as not re-evaluated. Neither refuses the record, because records analyzed before
 the line existed lack it too. That the line is written is therefore **not enforced**.
 
-The trivial tier (3.2) needs no record. The lines `Status`, `Approved by`, `Registered` and
-`Plan reviewed by` of a record are set by a person through the tool, or by the plan's own
-approval on the first route; an agent sets none of them by editing the file.
+A correction that is no row of its own (3.2) needs no record. The lines `Status`, `Approved by`,
+`Registered` and `Plan reviewed by` of a record are set by a person through the tool, or by the
+plan's own approval on the first route; an agent sets none of them by editing the file.
 
 ## 5.9 — search what is published before a method is planned
 
@@ -505,7 +506,7 @@ run, and what belongs in personal settings, is in `docs/long-runs.md`.
 | It lists one row | The same, with one subagent. The lead keeps its context for the run |
 | Two or more searches or readings that do not need each other, such as the literature of two methods | One subagent for each, at most three at once |
 | Rows that share a folder, or a row that waits for another | Nothing. `next` holds them back |
-| A trivial change (3.2), a question to the user, a merge, a plan row's own cells | The lead does it itself |
+| A correction that is no row of its own (3.2), a question to the user, a merge, a plan row's own cells | The lead does it itself |
 
 **At most as many row agents run at once as `Rows in work at once:` in `docs/plan/README.md`
 states: three by default, and four is the practical limit.** They all spend from one subscription, and the lead reads

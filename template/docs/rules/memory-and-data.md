@@ -21,7 +21,7 @@ before the step ends.
 | An approach inside a step is abandoned for another | One entry, outcome `failed` or `abandoned` |
 | A spike ends (3.1) | One entry, any outcome |
 | A run gives a result that cannot be interpreted | One entry, outcome `inconclusive` |
-| A trivial-tier change (3.2) | No entry |
+| A correction that is no row of its own (3.2) | No entry |
 
 Code that does not work stays uncommitted (5.3). Its entry is committed. Commit the entry
 alone with the subject `memory: <summary>` when the code is discarded.

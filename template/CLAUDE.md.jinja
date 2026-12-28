@@ -66,14 +66,14 @@ is closed. Charts in a plan or an explanation are HTML, never ASCII art.
 Each phase is a separate session (5.0). A file carries the result to the next session; the
 conversation does not. The SessionStart hook states the present phase.
 
-**Implementation work starts with `/work`.** It reads the plan and the prior attempts, sets
-the tier of the step, and runs the stages that the tier requires (3.2). A trivial change, such
-as a comment, a docstring or formatting, needs lint only. The kind of the row sets where the
-agent stops. The agent closes a setup row when its done-condition passes. An exploratory row
-records a false assumption and goes on, and a reportable row stops at all three edges of 5.10.
-Ready rows that change different folders may run at once, each in its own worktree, up to the
-cap in `docs/plan/README.md` (5.1). A stop holds up its own row, and the questions are asked
-together at the end of the turn.
+**Implementation work starts with `/work`.** It reads the plan and the prior attempts, and runs
+the stages that the importance of the row requires (3.2): `marginal` needs no review, and
+`important`, which a row is when it states nothing, needs one. A comment, a docstring or
+formatting needs lint only. The kind of the row sets where the agent stops. The agent closes a
+setup row when its done-condition passes. An exploratory row records a false assumption and goes
+on, and a reportable row stops at all three edges of 5.10. Ready rows that change different
+folders may run at once, each in its own worktree, up to the cap in `docs/plan/README.md` (5.1).
+A stop holds up its own row, and the questions are asked together at the end of the turn.
 
 **Dispatch by rule, without being told (5.12).** `python3 tools/tickets.py next` lists the rows
 to dispatch: start one background `row-worker` subagent for each, all in one message, at most

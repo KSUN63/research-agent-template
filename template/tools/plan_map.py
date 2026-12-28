@@ -772,6 +772,12 @@ class MindMap:
             return "not stated, so this step runs alone"
         return ", ".join(f"`{folder or '.'}`" for folder in row.touches) or "no folder"
 
+    def _importance(self, row: StepRow) -> list[Any]:
+        """Return the importance of a row, or its tier in a plan that still states tiers."""
+        if row.tier and not self.overview.steps.importance_column:
+            return ["Tier", row.tier]
+        return ["Importance", row.importance_label]
+
     def _row_panel(self, row: StepRow) -> dict[str, Any]:
         plan = self.overview
         rows = plan.rows
@@ -791,7 +797,7 @@ class MindMap:
             ["Expected outcome", expected],
             ["Budget", row.budget or "not stated"],
             ["Kind", row.kind or "not stated"],
-            ["Tier", row.tier],
+            self._importance(row),
             ["Registration", self._registration(row)],
         ]
         if self.overview.steps.touches_column:

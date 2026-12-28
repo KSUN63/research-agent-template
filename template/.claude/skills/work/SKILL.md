@@ -1,6 +1,6 @@
 ---
 name: work
-description: Implementation session. Take the ready steps of the approved plan, start each ready row that may run beside the others in its own worktree, set its tier, and run it through the pipeline to closure. Use whenever asked to add, build, implement, extend or fix anything beyond a trivial change. This is the default entry point for implementation work.
+description: Implementation session. Take the ready steps of the approved plan, start each ready row that may run beside the others in its own worktree, and run it through the stages that its importance requires, to closure. Use whenever asked to add, build, implement, extend or fix anything beyond a comment, a docstring or formatting. This is the default entry point for implementation work.
 argument-hint: "[plan row or what to build]"
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task, Skill
 ---
@@ -75,10 +75,12 @@ cell in the plan.
   `docs/plan/prior-work.md` that the plan row cites, and `.local/notes.md` for what is known
   about this machine.
 
-## 4. State the step and its tier
+## 4. State the step and its importance
 
-One sentence, a done-condition that is a command with its expected result, and the tier
-(3.2). When the step does not fit the limits of one pull request (3.4), split it and update
+One sentence, a done-condition that is a command with its expected result, and the importance
+that its plan row states (3.2). A row that states none is important. Do not lower it; when the
+work turns out to matter more than the row says, use the stages of the higher one and say
+so. When the step does not fit the limits of one pull request (3.4), split it and update
 the plan before any code.
 
 For a step that needs a scheduler, an accelerator or a data file: run
@@ -124,11 +126,11 @@ and follow it, and say so in the handoff.
 
 ## 6. Run the step to closure
 
-| Tier | Stages |
+| Importance | Stages |
 | --- | --- |
-| Trivial | Edit, lint, commit on a branch. |
-| Standard | `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/reevaluate` → `/ship-slice`; the user accepts the record (5.8) |
-| Load-bearing | The Standard stages, a second review from a different angle, a run against real inputs, and approval of the pull request by a person. |
+| marginal | Implement with tests (3.5) → `python3 tools/verify.py --fast` → `/record-attempt` → `/reevaluate` → `/ship-slice`, which skips the review and the gap analysis; the user accepts the record (5.8) |
+| important | `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/reevaluate` → `/ship-slice`; the user accepts the record (5.8) |
+| important, load-bearing | The stages of important work, a second review from a different angle, a run against real inputs, and approval of the pull request by a person. |
 
 **Start no row that waits for an unsettled one.** A row waits for each row of its `Blocked
 by` cell until that row is committed with its analysis. When its verdict is `contradicted` or
