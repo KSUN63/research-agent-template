@@ -108,9 +108,17 @@ conversations. As of December 2026, these points differ:
 | Give more budget | `tickets.py goal "<goal>" --turns ... --hours ...` again, and paste the new line |
 
 The goal ends by itself with one of three verdicts. After `RUN DONE` there is a report in
-`docs/reports/`. After `RUN WAITS` there are questions, merges or records for you. Once you
-answered, `python3 tools/tickets.py goal` prints the line that sets the goal again, because a
-goal that has ended does not come back alone. After `RUN SPENT` the budget is used.
+`docs/reports/`. After `RUN WAITS` there are questions, merges or records for you. After
+`RUN SPENT` the budget is used.
+
+**After `RUN WAITS`, your answer alone can carry the run on. The goal line is the safeguard.**
+The goal has ended, and an answer does not set it again. The run still goes on while an agent or
+a `watch` works in the background, because the end of that work starts the next turn. When a
+turn ends with `RUN CONTINUES` and nothing works in the background, only a goal starts another
+turn. So answer first. For a run that you leave alone, also paste the line that
+`python3 tools/tickets.py goal` prints. You can paste it later too, when a run stands still: the
+tickets and the used budget are kept. This was seen with `claude -p`; the interactive form was
+not tried.
 
 **When the subscription reaches its usage limit**, the session cannot take another turn. Once
 the limit resets, `claude --continue` in the project folder brings back the conversation, and the

@@ -1,10 +1,13 @@
 """Generate a project with an approved four-row plan for the live trial of a long run.
 
-Usage: ``uv run --with copier python diagnostics/long-runs/make_trial.py <new folder>``
+Usage: ``uv run --with copier python diagnostics/long-runs/make_trial.py <new folder> [answer]``
 
 The rows are setup rows, so that the trial spends its time on the run and not on the pipeline
 of a scientific step. Row 2 waits for a background process that stands in for a batch job, row 3
 waits for rows 1 and 2, and row 4 needs a decision that only the user can take.
+
+With ``answer`` the plan has two rows only: one that needs that decision, and one that waits for
+it. It is the smallest run in which work is left after the user's answer.
 """
 
 import json
@@ -41,6 +44,15 @@ ROWS = (
         "—",
     ),
 )
+ANSWER_ROWS = (
+    ROWS[3],
+    (
+        "`tests/fixtures/label_upper.txt` holds the text of `tests/fixtures/label.txt` in capitals",
+        "`test -s tests/fixtures/label_upper.txt` passes",
+        "`tests/fixtures/label_upper.txt`",
+        "1",
+    ),
+)
 JOB_CODE = """import pathlib, time
 time.sleep(90)
 pathlib.Path("tests/fixtures/b.csv").write_text("name,value\\nx,1\\ny,2\\nz,3\\n")
@@ -64,6 +76,7 @@ def replace(path: Path, old: str, new: str) -> None:
 
 def main() -> None:
     project = Path(sys.argv[1]).resolve()
+    rows = ANSWER_ROWS if sys.argv[2:] == ["answer"] else ROWS
     answers = {
         "project_name": "Long run trial",
         "package_name": "trial",
@@ -79,7 +92,7 @@ def main() -> None:
              "Touches | Blocked by |", "|" + " --- |" * 11]
     glance = ["| Row | In plain words | Why it is needed | How it helps | Needed or optional |",
               "| --- | --- | --- | --- | --- |"]
-    for number, (step, done, touches, blocked) in enumerate(ROWS, start=1):
+    for number, (step, done, touches, blocked) in enumerate(rows, start=1):
         table.append(f"| {number} | {step} | {done} | setup | — | none | 5 minutes | open | — | "
                      f"{touches} | {blocked} |")
         glance.append(f"| {number} | Make part {number} | The table needs it | It is a part | needed |")
@@ -88,7 +101,7 @@ def main() -> None:
         "# Global plan\n\nStatus: approved\nApproved by: A. Author, 2026-12-28\n\n"
         "## At a glance\n\nTL;DR: Two tables are made and joined.\n\n" + "\n".join(glance)
         + "\n\n## Overview\n\n| Part | What it settles | Rows |\n| --- | --- | --- |\n"
-        "| Table | The joined table exists | 1-4 |\n\n## Steps\n\n" + "\n".join(table)
+        f"| Table | The joined table exists | 1-{len(rows)} |\n\n## Steps\n\n" + "\n".join(table)
         + "\n\n## Proposed steps\n\n| Proposed | By | Reason |\n| --- | --- | --- |\n"
         "\n## Open decisions\n\n| Decision | Blocks step | Needed by | Answer |\n"
         "| --- | --- | --- | --- |\n"

@@ -15,7 +15,7 @@ is ``out/<name>/docs/notebook/plan.html``.
 
 Usage, from the root of the repository::
 
-    python3 diagnostics/plan-map-tree/build_samples.py | tee diagnostics/plan-map-tree/output.txt
+    python3 diagnostics/plan-map-tree/build_samples.py
 """
 
 from __future__ import annotations

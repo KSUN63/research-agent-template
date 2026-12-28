@@ -32,14 +32,17 @@ clear, clickable and written in plain English.
 
 ## Files
 
+A name that starts with `v0.0.2:` is a file in that tag and no longer in this folder.
+`git show <name>` prints it.
+
 | File | What it holds |
 | --- | --- |
 | `probe.py` | Runs the three tools on seven plan variants and prints the rows that each reads |
-| `probe-before.txt` | The probe on the tools of `main` at 80f9a33 |
-| `probe-after.txt` | The probe on this branch |
-| `tests-before.txt` | The new tests run against the old tools: 14 failed, 3 passed |
-| `tests-after.txt` | `template/tests/test_tools.py` on this branch: 134 passed |
-| `clean-clone-tests.txt` | `tests/test_generate.py` (13 tests, which run the generated project's pytest, ruff and strict mypy) and `tests/test_generality.py` (12 tests) on a clean clone of 44452f3: 25 passed |
+| `v0.0.2:diagnostics/steps-reader/probe-before.txt` | The probe on the tools of `main` at 80f9a33 |
+| `v0.0.2:diagnostics/steps-reader/probe-after.txt` | The probe on this branch |
+| `v0.0.2:diagnostics/steps-reader/tests-before.txt` | The new tests run against the old tools: 14 failed, 3 passed |
+| `v0.0.2:diagnostics/steps-reader/tests-after.txt` | `template/tests/test_tools.py` on this branch: 134 passed |
+| `v0.0.2:diagnostics/steps-reader/clean-clone-tests.txt` | `tests/test_generate.py` (13 tests, which run the generated project's pytest, ruff and strict mypy) and `tests/test_generality.py` (12 tests) on a clean clone of 44452f3: 25 passed |
 | `sample-map.html` | A research map built from the test fixtures: one accepted row, one row waiting for acceptance, a short row and a misnamed record |
 
 Re-run the probe with `python3 diagnostics/steps-reader/probe.py template/tools`.

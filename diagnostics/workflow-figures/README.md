@@ -7,11 +7,11 @@ built here. They use the colors of the reasonedtx.com stylesheet, which were rea
 | File | Content |
 | --- | --- |
 | `build_figures.py` | Draws both figures with matplotlib and writes them to `out/`. Every label that must sit inside a box is measured after drawing, and the script fails when one overflows. A negative control first shows that the measurement finds a label that is too wide. |
-| `output.txt` | The recorded output of the last run. |
+| `git show v0.0.2:diagnostics/workflow-figures/output.txt` | The recorded output of the script, in the tag. |
 | `out/` | The figures of the last run, not tracked by git. Copy them to `docs/assets/` after a change. |
 
 ```bash
-uvx --with matplotlib --with pillow python diagnostics/workflow-figures/build_figures.py | tee diagnostics/workflow-figures/output.txt
+uvx --with matplotlib --with pillow python diagnostics/workflow-figures/build_figures.py
 cp diagnostics/workflow-figures/out/* docs/assets/
 ```
 

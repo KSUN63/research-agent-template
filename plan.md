@@ -66,7 +66,7 @@ What is left:
 | 1.2 | Try `/goal` and `watch` in the panel of the VS Code extension, whose documentation does not name `/goal` | `docs/long-runs.md` states what works there | The user |
 | 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success | A machine with Slurm |
 | 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code | — |
-| 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed | — |
+| 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed. **State: done on the branch `trial/goal-after-waits`, awaits merge.** With `claude -p`, the answer alone reached `RUN DONE`, because background work started the later turns. With nothing in the background the run stood still until the line was pasted, and the guide says so. The interactive form was not tried | — |
 
 ## Change 2: the verify command
 
@@ -106,6 +106,10 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 | 3.6 | A pilot's result is evidence, not a decision | Written into `change-scope.md` 3.2, in #30. Not yet seen in a live run | — |
 
 ## Upkeep of this repository
+
+**State: 4.1 is done on the branch `chore/diagnostics-logs`, and waits for its merge into
+`dev`.** It removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
+folders that are newer than the tag stay.
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
@@ -163,6 +167,7 @@ that were already built are left out.
 | L13 | A failed attempt is evidence, not a ban | Study, L7 |
 | L14 | A long run is compared with its expectation while it runs | Study, L8 |
 | L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
+| L16 | Task 4.1 again after v0.1.0 is tagged, for the output files of the `diagnostics/` folders that are newer than v0.0.2 | Task 4.1 |
 | L17 | `stop_gate.py` and `reevaluate_gate.py` judge the lead's checkout only. For a row that is worked by hand in a linked worktree, the review and the open record are not asked for at the end of a turn | Task 2.1 |
 
 ## Open decisions

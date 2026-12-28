@@ -1,0 +1,75 @@
+## Run A1: the goal line, until the question
+
+--- the session starts a turn
+  tickets.py next
+  tickets.py start 1
+  START row-worker background=True: Row 1 ticket worker
+  tickets.py agent 1 <agent of the row>
+  tickets.py check
+  -> RUN CONTINUES (turn 1 of 12)
+--- background work ended: Row 1 ticket worker
+--- the session starts a turn
+  tickets.py next
+  tickets.py check
+  -> RUN WAITS (turn 2 of 12)
+RESULT success turns=6 minutes=0.2
+RESULT success turns=4 minutes=0.3
+{'starts of a turn': 2, 'subagents started': 1, 'verdicts': 2, 'events of subagents': 12, 'background work that ended': 1, 'results': 2}
+
+## Run A2: the same session, and the answer only
+
+--- the session starts a turn
+  tickets.py answer 1 "The label is densities-298K."
+  tickets.py next
+  WAKE <agent of the row>: Row 1. You asked: What is the label of the data set? Give the exact text to write into tests/fixtures/label.tx
+  tickets.py check
+  -> RUN CONTINUES (turn 3 of 12)
+--- background work ended: Row 1 ticket worker
+--- the session starts a turn
+  tickets.py next
+  tickets.py next
+  merge: git remote -v; git branch --show-current; git show step/1-tests-fixtures-label-txt-holds:docs/plan/handoffs/01-tests-fix
+  tickets.py start 2
+  START row-worker background=True: Row 2 ticket worker
+  tickets.py agent 2 <agent of the row>
+  tickets.py check
+  -> RUN CONTINUES (turn 4 of 12)
+--- background work ended: Row 2 ticket worker
+--- the session starts a turn
+  tickets.py next
+  tickets.py next
+  tickets.py check
+  merge: git merge --no-edit step/2-tests-fixtures-label-upper-txt && cat tests/fixtures/label.txt tests/fixtures/label_upper.txt
+  -> RUN DONE (turn 5 of 12)
+RESULT success turns=5 minutes=0.2
+RESULT success turns=6 minutes=0.3
+RESULT success turns=3 minutes=0.1
+{'starts of a turn': 3, 'agents woken': 1, 'verdicts': 3, 'events of subagents': 58, 'background work that ended': 2, 'subagents started': 1, 'results': 3}
+
+## Run B1: a goal that only watches, until the question
+
+--- the session starts a turn
+  tickets.py check
+  -> RUN WAITS (turn 1 of 4)
+RESULT success turns=2 minutes=0.2
+{'starts of a turn': 1, 'verdicts': 1, 'results': 1}
+
+## Run B2: the same session, and the answer only
+
+--- the session starts a turn
+  tickets.py answer 1 'The label is densities-298K.'
+  tickets.py check
+  -> RUN CONTINUES (turn 2 of 4)
+RESULT success turns=3 minutes=0.2
+{'starts of a turn': 1, 'verdicts': 1, 'results': 1}
+
+## Run B3: the same session, and the goal line again
+
+--- the session starts a turn
+  tickets.py check
+  -> RUN CONTINUES (turn 3 of 4)
+--- /goal: not met, so the next turn starts
+  tickets.py check
+  -> RUN SPENT (turn 4 of 4)
+RESULT success turns=4 minutes=0.4
+{'starts of a turn': 1, 'verdicts': 2, 'turns started by /goal': 1, 'results': 1}
