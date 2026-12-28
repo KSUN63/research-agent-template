@@ -34,10 +34,14 @@ Six tests in `tests/test_generality.py` build a repository with a linked worktre
 | `test_the_private_terms_of_the_main_checkout_reach_a_worktree` | The hook and `check` in a worktree use the main checkout's private terms |
 | `test_a_scan_without_private_terms_says_so` | `check` warns when no term was loaded |
 
-`before-fix.txt` holds the run against the unfixed hook: these 6 failed and the 12 earlier
-tests passed. `after-fix.txt` holds the run after the fix: 18 passed. The same 18 passed
-under Python 3.9, which is the system `python3` that runs the hook on the machine where
-this was written.
+Against the unfixed hook, these 6 failed and the 12 earlier tests passed. After the fix, 18
+passed. The same 18 passed under Python 3.9, which is the system `python3` that runs the
+hook on the machine where this was written. Both runs are in the tag `v0.0.2`:
+
+```bash
+git show v0.0.2:diagnostics/generality-worktrees/before-fix.txt
+git show v0.0.2:diagnostics/generality-worktrees/after-fix.txt
+```
 
 Run against the real repository, from the main checkout's hook: a file-tool write to
 `template/` in a worktree is now denied without an entry (it passed before), and `check`

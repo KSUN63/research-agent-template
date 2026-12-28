@@ -38,14 +38,14 @@ No earlier refusal changed.
 | File | Content |
 | --- | --- |
 | `build_samples.py` | Writes two sample plans into `out/`, then runs `check` and `build` on each |
-| `output.txt` | The output of the last run of `build_samples.py` |
+| `git show v0.0.2:diagnostics/plan-map-tree/output.txt` | The recorded output of `build_samples.py`, in the tag |
 | `mutations.py` | Removes one protection at a time from a copy of the tools and runs the plan map and step record tests against it |
-| `mutations.txt` | The output of the last run of `mutations.py` |
+| `git show v0.0.2:diagnostics/plan-map-tree/mutations.txt` | The recorded output of `mutations.py`, in the tag |
 | `out/` | The sample folders and pages of the last run, not tracked. `out/large/docs/notebook/plan.html` is the 34-row example |
 
 ```bash
-python3 diagnostics/plan-map-tree/build_samples.py | tee diagnostics/plan-map-tree/output.txt
-uvx --with pytest python diagnostics/plan-map-tree/mutations.py | tee diagnostics/plan-map-tree/mutations.txt
+python3 diagnostics/plan-map-tree/build_samples.py
+uvx --with pytest python diagnostics/plan-map-tree/mutations.py
 ```
 
 ## What was tested, and what it found
@@ -56,7 +56,7 @@ uvx --with pytest python diagnostics/plan-map-tree/mutations.py | tee diagnostic
 | A plan of 34 rows in 4 parts that holds every status and every record state. Among them are two dead ends, a contradicted result that still leads on, a finished step that is not re-evaluated, a row that waits for a dead end, and a row that restarts one | Builds; every part starts folded; all 34 rows have a node. The part "Candidate methods scored" reads "1 finished, 2 dead ends, 1 contradicted, 1 undecided, 1 waiting for you, 1 in progress, 3 open". "Waiting on you" names step 12, which waits for the dead end at step 9 that step 34 restarts. The summary names step 3 as finished and not re-evaluated |
 | The large page in the browser pane | A link to step 9 unfolded its part and opened its panel, which says why the step is a dead end and links to step 34. The keyboard moved from the goal to the parts and the rows, and folded and unfolded a part. "Show all steps" showed 34 rows, "Fold all parts" showed none, and a click on part 2 showed its 10. The page stayed readable in dark mode |
 | The template's tool and hook tests | 305 passed in `template/`, with 18 new test cases for folding, counts, dead ends, the end-goal line and restarts |
-| 9 mutations of the tools | 9 of 9 caught by at least one test (`mutations.txt`) |
+| 9 mutations of the tools | 9 of 9 caught by at least one test (`git show v0.0.2:diagnostics/plan-map-tree/mutations.txt`) |
 
 ## Not tested
 

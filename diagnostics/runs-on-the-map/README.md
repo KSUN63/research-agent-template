@@ -22,11 +22,11 @@ plan is written, and `/work` registers the others before they start.
 | File | Content |
 | --- | --- |
 | `run_checks.py` | Builds three invented projects into `out/` and reports what each map holds |
-| `output.txt` | The recorded output of the last run |
+| `git show v0.0.2:diagnostics/runs-on-the-map/output.txt` | The recorded output of the script, in the tag |
 | `out/` | The sample projects of the last run, not tracked by git |
 
 ```bash
-python3 diagnostics/runs-on-the-map/run_checks.py | tee diagnostics/runs-on-the-map/output.txt
+python3 diagnostics/runs-on-the-map/run_checks.py
 ```
 
 ## What was tested, and what it found

@@ -18,8 +18,8 @@ a handoff" for the second request.
 
 | Test | Covers | Result |
 | --- | --- | --- |
-| `test_memory_index.py` (3 tests, `test_memory_index.log`) | An empty project says that no memory exists yet. The index lists only the files that exist, in a fixed order, next to the end goal. A handoff is announced after the phase line and before the rest, and the line disappears with the file | 3 passed |
-| `tests/test_generate.py` (the 13 template tests, `test_generate.log`) | The generated projects run their own checks, including the new hook test | 13 passed |
+| `test_memory_index.py` (3 tests, `git show v0.0.2:diagnostics/memory-separation/test_memory_index.log`) | An empty project says that no memory exists yet. The index lists only the files that exist, in a fixed order, next to the end goal. A handoff is announced after the phase line and before the rest, and the line disappears with the file | 3 passed |
+| `tests/test_generate.py` (the 13 template tests, `git show v0.0.2:diagnostics/memory-separation/test_generate.log`) | The generated projects run their own checks, including the new hook test | 13 passed |
 
 ## What these tests do not show
 

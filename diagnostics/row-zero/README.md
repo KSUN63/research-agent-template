@@ -22,6 +22,7 @@ plan's Steps table, and runs four tools on it. It fails when any of these is tru
 
 ## Result on 2026-12-11
 
-All four checks passed. `output.txt` holds the output. The map had nodes `step-0`, `step-1`
+All four checks passed. The output is in the tag `v0.0.2`
+(`git show v0.0.2:diagnostics/row-zero/output.txt`). The map had nodes `step-0`, `step-1`
 and `step-2`, and `step_record.py check` accepted the record. The approval route
 (`step_record.py approve`) was not run, because a person runs it.

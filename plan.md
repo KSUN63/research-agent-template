@@ -107,6 +107,10 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 
 ## Upkeep of this repository
 
+**State: 4.1 is done on the branch `chore/diagnostics-logs`, and waits for its merge into
+`dev`.** It removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
+folders that are newer than the tag stay.
+
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
 | 4.1 | Remove the logs and outputs of the released rounds in `diagnostics/`: the `.txt`, `.log` and `.out` files of the folders that the tag `v0.0.2` holds. Keep each README, the scripts, and `diagnostics/generality/log.jsonl`, which the hook reads | None of those files is left, and no README points to a file that is gone. Where one did, it names the tag that holds the file | — |
@@ -163,6 +167,7 @@ that were already built are left out.
 | L13 | A failed attempt is evidence, not a ban | Study, L7 |
 | L14 | A long run is compared with its expectation while it runs | Study, L8 |
 | L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
+| L16 | Task 4.1 again after v0.1.0 is tagged, for the output files of the `diagnostics/` folders that are newer than v0.0.2 | Task 4.1 |
 
 ## Open decisions
 
