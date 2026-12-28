@@ -52,7 +52,8 @@ git: every message to the user, the plan rows before and after, and the step rec
 Both sessions left the choice to row 4, which the user closes, and brought any change of rows 2
 and 3 to the user. Both pointed out that two days would be saved if one instrument run gives
 both values, and left that to the user. Run 1 is longer because it went on to `/ship-slice`, as the skill says after
-a confirmed result, and closed row 1. That is the only plan cell that changed.
+a confirmed result, and closed row 1. That is the only
+cell of a plan row that changed. It also added a line under Proposed steps, on the guard below.
 
 **The sentence was not read** because `/reevaluate` names `change-scope.md` 3.7 only, and neither
 session opened 3.2. What the sessions gave as their reason was the plan: the goal names 40
