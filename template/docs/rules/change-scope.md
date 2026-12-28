@@ -58,6 +58,11 @@ scoring function, belongs to an exploratory or reportable row, where it is revie
 Tier of a setup row reads `—`. A plan written before the Kind column existed treats every
 row as reportable, which is the process that it had.
 
+**The result of a pilot is evidence, not a decision.** A pilot is a small first run, such as a
+short simulation, one plate of compounds or a model trained on part of the data. Its result may
+change a proposal, with its size stated. By itself it closes no question, drops no approach
+and removes no row.
+
 ## 3.3 — cutting a task into steps
 
 - The first step of a feature is one unit that runs from input to ledger row, with every
@@ -172,12 +177,13 @@ expensive has a check.
 
 | Layer | Check | Effect |
 | --- | --- | --- |
-| Claude Code | `SessionStart` | Counts the project's hooks and denied commands that the session's settings hold. States the phase, the end goal, unpinned frozen values, uncommitted files in the code folders (`src/` unless `pyproject.toml` lists others under `[tool.research-agent]`), the recent attempts that did not work, the user's permanent preferences, and the counts of the task queue. After a compaction while a step record is in work, also adds the record's registration, the five most recent attempts that did not work and the open decisions. At the second compaction of the session in that record, states that the session writes the handoff and ends the turn (memory-and-data.md 6.10). Names any text that it cuts to stay under 10,000 characters. |
+| Claude Code | `SessionStart` | Counts the project's hooks and denied commands that the session's settings hold. States the phase, the end goal, unpinned frozen values, uncommitted files in the code folders (`src/` unless `pyproject.toml` lists others under `[tool.research-agent]`), the recent attempts that did not work, the user's permanent preferences, and the counts of the task queue. After a compaction while a step record is in work, also adds the record's registration, the five most recent attempts that did not work and the open decisions. At the second compaction of the session in that record, states that the session writes the handoff and ends the turn (memory-and-data.md 6.10). States an open run and its tickets (sequencing.md 5.12). Names any text that it cuts to stay under 10,000 characters. |
 | Claude Code | `UserPromptSubmit` → `feedback_recall.py` | Adds the notes of `memory/feedback.jsonl` whose topic the user's message mentions. Non-blocking. |
+| Claude Code | The three guards below | Judge a file in the checkout that holds it. An agent that works in a worktree meets the plan, the records and the frozen values of that worktree. |
 | Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. A shell command whose text names the folder, a heredoc included, passes only when it is a plain reader (`ls`, `cat`, `grep`, `git diff`, …); the Read tool always passes, and a script that must name the folder is written with the Write tool. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
-| Claude Code | `PreToolUse` → `guard_checks.py` | **Denies** a change to a committed test, tool, hook or CI file while a row is in work, unless its approved registration names it under `Checks that change` (4.10). A new test in a new file is free. Blocks on input that it cannot read. A person overrides with `UNLOCK_CHECKS=1`. |
-| Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit in the code folders until setup and planning are complete, and then until a person approved the step record of the step in work. A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. Allows input that it cannot read, because it keeps the order of the work and protects no result. |
+| Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit in the code folders until setup and planning are complete, and then until a person approved the step record of the step in work. A ticket reopened for a follow-up passes in its own worktree (sequencing.md 5.12). A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. Allows input that it cannot read, because it keeps the order of the work and protects no result. |
 | Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, a change to the four lines that a person sets, and the commands `step_record.py approve` and `accept`. Blocks on input that it cannot read. |
+| Claude Code | `PreToolUse` → `guard_checks.py` | **Denies** a change to a committed test, tool, hook or CI file while a row is in work, unless its approved registration names it under `Checks that change` (4.10). A new test in a new file is free. Blocks on input that it cannot read. A person overrides with `UNLOCK_CHECKS=1`. |
 | Claude Code | `PostToolUse` → `lint_after_edit.py` | Lints and format-checks an edited file; reports when no ruff was found. |
 | Claude Code | `Stop` → `verify_gate.py` | Runs `python3 tools/verify.py --fast` in the implementation phase when the code, the checks or the plan's records changed. **Blocks** once per state that fails. |
 | Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files in the code folders have no review record that holds the hash of that state. |
@@ -189,7 +195,8 @@ expensive has a check.
 | CI | `.github/workflows/ci.yml` | The pre-commit checks (the frozen diff on a pull request only), `tools/verify.py --fast` with the real unit, types against `.baseline.json`, import boundaries, the lock file, and the CI-safe tests, with the known failing tests that `.baseline.json` lists held as strict expected failures. Without that file every finding fails. |
 
 Some things are not enforced, and therefore depend on the author and the reviewer. Nothing
-enforces that an attempt entry exists and is true, that a review record reflects a real
+enforces that an attempt entry exists and is true, that the lead dispatches what
+`tools/tickets.py next` lists, that an answer recorded with `tickets.py answer` is the user's, that a review record reflects a real
 review, or that the submitted job script was copied beside its output. Nothing enforces
 either that the person who approved a step record read it, or that the approval came from a
 person and not from another agent session. Nothing enforces that the agent reads a rule in

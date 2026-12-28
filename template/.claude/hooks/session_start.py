@@ -33,6 +33,7 @@ from _common import (
     placeholders_in,
     project_dir,
     read_event,
+    run_summary,
     step_records,
     task_queue_summary,
 )
@@ -49,6 +50,7 @@ MEMORY_FILES = (
     HANDOFF,
     "CLAUDE.md",
     "docs/plan/README.md",
+    "docs/plan/handoffs",
     "docs/plan/exploration.md",
     "docs/plan/adoption.md",
     "docs/plan/PLAN.md",
@@ -291,6 +293,10 @@ def main() -> None:
             f"{HANDOFF} exists: an earlier session stopped before its phase ended, and the "
             "handoff states where. It is read before anything else (memory-and-data.md 6.10)."
         )
+
+    run_line = run_summary(root)
+    if run_line:
+        lines.append(run_line)
 
     todos: list[str] = []
     frozen = root / "docs" / "plan" / "frozen"

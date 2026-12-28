@@ -34,6 +34,7 @@ from _common import (
     READ_ONLY_GIT,
     BadEvent,
     emit,
+    holding_checkout,
     project_dir,
     read_event,
     shell_may_write,
@@ -136,6 +137,7 @@ def main() -> None:
     target = Path(raw)
     if not target.is_absolute():
         target = Path(event.get("cwd") or root) / target
+    root = holding_checkout(root, target)
     try:
         rel = target.resolve().relative_to(root)
     except ValueError:

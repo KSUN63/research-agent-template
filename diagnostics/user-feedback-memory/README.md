@@ -1,7 +1,7 @@
 # diagnostics/user-feedback-memory
 
 Two changes that the user asked for on 2026-12-03, during the trial of `sar-explore`. Rows
-E4 and E5 of `docs/releases/v0.0.2-plan.md` record them.
+E4 and E5 of the v0.0.2 plan, which is now only in git history, record them.
 
 ## What was built
 

@@ -1,5 +1,7 @@
 # Design: kinds of step, parallel rows, and long runs
 
+> Built, and kept as a record. The plan of this repository is `plan.md`.
+
 This design turns the three strongest lessons of the study in `README.md` into changes to
 the template. The user chose to design all three together on December 21, 2026:
 
@@ -232,7 +234,7 @@ public toy data set. The live run should show four things:
 - The user is asked less often than every few minutes. The run records the times of the
   user's instructions, so that the gaps can be compared with the user's last large project.
 
-The result of both layers goes into `docs/releases/v0.1.0-plan.md` before the user decides
+The result of both layers goes into `plan.md` before the user decides
 on the release.
 
 ## 6. Generality

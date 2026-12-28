@@ -54,6 +54,48 @@ def project_dir(event: dict[str, Any]) -> Path:
     return OWN_PROJECT if named in OWN_PROJECT.parents else named
 
 
+def git_folder(checkout: Path) -> Path | None:
+    """Return the git folder that every worktree of *checkout* shares, or ``None``.
+
+    A linked worktree holds a file ``.git`` that states ``gitdir: <main>/.git/worktrees/<x>``.
+    The file is read here instead of asking git, because every edit runs this.
+    """
+    mark = checkout / ".git"
+    if mark.is_dir():
+        return mark.resolve()
+    try:
+        text = mark.read_text().strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not text.startswith("gitdir:"):
+        return None
+    folder = (checkout / text.removeprefix("gitdir:").strip()).resolve()
+    return folder.parent.parent if folder.parent.name == "worktrees" else folder
+
+
+def main_checkout(root: Path) -> Path:
+    """Return the main checkout of the repository that *root* is a worktree of, or *root*."""
+    shared = git_folder(root)
+    return shared.parent if shared is not None and shared.name == ".git" else root
+
+
+def holding_checkout(root: Path, target: Path) -> Path:
+    """Return the checkout of this project that holds *target*, and *root* when none does.
+
+    The lead of a run works in the main checkout, while each parallel row works in a worktree
+    of its own (sequencing.md 5.1). ``CLAUDE_PROJECT_DIR`` states the lead's checkout for both,
+    so a guard that only looked there would pass every edit of a parallel row.
+    """
+    shared = git_folder(root)
+    for folder in target.resolve().parents:
+        if folder == root:
+            return root
+        if (folder / ".git").exists():
+            same = shared is not None and git_folder(folder) == shared
+            return folder if same else root
+    return root
+
+
 HOOK_FILE = re.compile(r"""[^\s"']*\.claude/hooks/[\w.-]+\.py""")
 OUTER_PREFIX = re.compile(r'd="\$CLAUDE_PROJECT_DIR/([^"]+)"; ')
 
@@ -299,6 +341,30 @@ def step_records(root: Path) -> Any:
     return step_record.StepRecords(root)
 
 
+def _tickets() -> Any:
+    """Return the module ``tools/tickets.py`` of this project, or ``None`` when it is absent."""
+    tools = OWN_PROJECT / "tools"
+    if not (tools / "tickets.py").is_file():
+        return None
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import tickets
+
+    return tickets
+
+
+def reopened(root: Path) -> bool:
+    """Return whether the ticket of the worktree *root* is reopened and in work (5.12)."""
+    module = _tickets()
+    return module is not None and bool(module.Tickets(root).reopened_in(root))
+
+
+def run_summary(root: Path) -> str | None:
+    """Return the state of an unattended run that this machine has open, or ``None``."""
+    module = _tickets()
+    return None if module is None else module.Tickets(root).summary()
+
+
 def task_queue_summary(root: Path) -> str | None:
     """Return the one-line summary of ``docs/plan/queue.md``, or ``None`` when it cannot.
 
@@ -392,9 +458,11 @@ def phase(root: Path) -> tuple[str, list[str]]:
     Setup ends when ``.local/environment.json`` passes ``tools/environment.py check``
     (5.0), not when the file merely exists.
     """
-    if not (root / ".local" / "environment.json").is_file():
+    # The record is untracked, so a worktree made by hand has none: the main checkout's counts.
+    machine = root if (root / ".local" / "environment.json").is_file() else main_checkout(root)
+    if not (machine / ".local" / "environment.json").is_file():
         return "setup", [".local/environment.json is absent (/onboard writes it)"]
-    failures = environment_failures(root)
+    failures = environment_failures(machine)
     if failures:
         return "setup", [
             f".local/environment.json fails `python3 tools/environment.py check` "

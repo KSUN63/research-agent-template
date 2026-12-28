@@ -26,7 +26,7 @@ the file that this table gives for its rule.
 | 1–2 | `endpoint-contracts.md` | Writing or changing anything that another person or agent calls |
 | 3 | `change-scope.md` | Cutting work into steps, sizing a change or a pull request, and choosing tests; 3.6 lists every check and its effect |
 | 4 | `working-method.md` | Asking before assuming (4.8), building and testing, review, gap analysis, a design review when the design is the risk (4.9), and the locked checks (4.10) |
-| 5 | `sequencing.md` | Starting, closing or handing off a step; the step record (5.8), where the agent stops (5.10) and the report of a run (5.11) |
+| 5 | `sequencing.md` | Starting, closing or handing off a step; the step record (5.8), where the agent stops (5.10) and the report of a run (5.11), and long runs with their tickets (5.12) |
 | 6 | `memory-and-data.md` | Recording an attempt, a run, a preference or a project fact, and handling data |
 | — | `writing-style.md` | Writing anything that a person reads; section 7 for a shared report |
 {% if domain != 'general' -%}
@@ -74,6 +74,12 @@ records a false assumption and goes on, and a reportable row stops at all three 
 Ready rows that change different folders may run at once, each in its own worktree, up to the
 cap in `docs/plan/README.md` (5.1). A stop holds up its own row, and the questions are asked
 together at the end of the turn.
+
+**Dispatch by rule, without being told (5.12).** `python3 tools/tickets.py next` lists the rows
+to dispatch: start one background `row-worker` subagent for each, all in one message, at most
+three or four at once as the cap states. Do not dispatch rows that it holds back, and do not do
+in turn what it lists together. A follow-up reopens the row's own agent, and never starts a
+second one.
 
 | Stage | Skill | Rule |
 | --- | --- | --- |

@@ -96,6 +96,9 @@ and prepares one pull request. You review and merge. Steps that do not wait for 
 and change different folders run at the same time, each in its own session and worktree, up
 to the number of rows that `docs/plan/README.md` allows, three by default.
 
+To let one session work through many steps without a message for each, give it a goal and a
+budget. `docs/long-runs.md` states how, and what has to be in your personal settings.
+
 Work that the agent finds or thinks of and that the step does not need goes into
 `docs/plan/queue.md`. You hear about a queued item only when it blocks the step or shows
 that something which worked before is broken. In the next planning session you promote each
@@ -126,7 +129,7 @@ item to a plan row or drop it.
 | `src/{{ package_name }}/` | yes | Implementation. One module per endpoint. |
 | `contracts/` | yes | The generated registry of endpoint contracts, and its checks. |
 | `tests/` | yes | Tests and small fixtures. |
-| `tools/` | yes | Standalone tools and checks: attempts record, step records, run report, research map, task queue, feedback notes, folder survey, data manifest, large files, frozen values, machine record, the baseline of findings and the archive of an adopted folder. |
+| `tools/` | yes | Standalone tools and checks: attempts record, step records, the tickets of a long run, run report, research map, task queue, feedback notes, folder survey, data manifest, large files, frozen values, machine record, the baseline of findings and the archive of an adopted folder. |
 | `memory/attempts.jsonl` | yes | What was tried, what was observed, what was learned. |
 | `memory/runs.jsonl` | yes | The runs of each step: what for, where, the estimated and the actual cost. |
 | `data/manifest.jsonl` | yes | The list of data files, with hashes. |

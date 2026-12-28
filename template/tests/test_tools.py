@@ -2571,9 +2571,11 @@ def test_each_agent_of_the_project_is_a_subagent_type_in_the_outer_folder(tmp_pa
         source = (project / ".claude" / "agents" / f"{name}.md").read_text()
         pointer = (agents / f"{name}.md").read_text()
         assert pointer.startswith(f"---\nname: {name}\ndescription: ")
-        for key in ("description", "tools"):
-            line = re.search(rf"^{key}: .+$", source, flags=re.MULTILINE)
-            assert line is not None and line.group(0) in pointer
+        fields = [
+            re.findall(r"^(?:description|tools|background): .+$", text, flags=re.MULTILINE)
+            for text in (source, pointer)
+        ]
+        assert fields[0] == fields[1] and fields[0][0].startswith("description: ")
         assert f"PROJECT/.claude/agents/{name}.md" in pointer
         assert len(pointer.splitlines()) < 30
     assert outer_tool(project, "check").returncode == 0
