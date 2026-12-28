@@ -3253,6 +3253,13 @@ def test_an_unknown_importance_is_named_and_never_read_as_marginal(repo: Path, c
         ("marginal", "setup", "`.github`", "it changes .github"),
         ("marginal", "exploratory", "`.`", "it changes the whole repository"),
         ("marginal", "exploratory", "not-verified", "states no folder"),
+        ("marginal", "exploratory", "`src/../tools`", "it changes tools"),
+        ("marginal", "exploratory", "`src/a/../../.claude//hooks/`", "it changes .claude/hooks"),
+        ("marginal", "exploratory", "`src/..`", "it changes the whole repository"),
+        ("marginal", "exploratory", "`Tools`", "it changes tools"),
+        ("marginal", "exploratory", "`src/../../project/tools`", "outside the repository"),
+        ("marginal", "setup", "`src/a`, `/data/shared`", "outside the repository"),
+        ("marginal", "setup", "`~/project`", "outside the repository"),
     ],
 )
 def test_a_reportable_row_and_a_load_bearing_change_refuse_marginal(
@@ -3374,6 +3381,13 @@ def test_the_touches_cell_is_read_as_folders_and_folders_overlap_by_containment(
     import plan_steps
 
     assert plan_steps.folders("`src/a`, ./src/b/") == ("src/a", "src/b")
+    assert plan_steps.folders("`src/a/../b`, src//c, ./src/.., ../data") == (
+        "src/b",
+        "src/c",
+        "",
+        "../data",
+    )
+    assert plan_steps.shared_folders(plan_steps.folders("src/../lib"), ("lib/a",)) == ["lib"]
     assert plan_steps.folders("none") == ()
     assert plan_steps.folders("—") is None and plan_steps.folders("not-verified") is None
     assert plan_steps.shared_folders(("src",), ("src/a",)) == ["src"]

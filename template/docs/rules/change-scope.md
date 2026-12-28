@@ -43,7 +43,8 @@ A correction that is no row of its own, such as a comment, a docstring, formatti
 a rename inside one file, is marginal. It needs lint only: no step record and no attempt entry.
 
 **A row is refused as marginal** when it is reportable, when it states no kind, when it is also
-marked load-bearing, when its Touches cell states no folder, or when that cell reaches
+marked load-bearing, when its Touches cell states no folder or a path outside the repository, or
+when that cell reaches, in any letter case or through `..`,
 `docs/plan/frozen/`, `tools/`, `contracts/selftest.py`, `.claude/hooks/`,
 `.claude/settings.json` or `.github/workflows/`. Such a row does not start, and neither does a
 row whose Importance cell holds any other word. The plan map names the row and is not drawn. The

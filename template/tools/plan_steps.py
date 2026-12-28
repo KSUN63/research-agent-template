@@ -31,6 +31,7 @@ Standard library only, because the tools run under the system ``python3``.
 
 from __future__ import annotations
 
+import posixpath
 import re
 import sys
 from dataclasses import dataclass, field
@@ -67,6 +68,9 @@ NO_BLOCKER = ("", "—", "-", "none")
 WIDEST_RANGE = 500
 # A Touches cell that names no folder at all, as opposed to one that is not filled in yet.
 NO_FOLDER = ("none",)
+# A path that does not start inside the repository: absolute, a home folder, a variable, a drive
+# letter, or a parent segment that is left once the path is in its plain form.
+OUTSIDE = re.compile(r"/|~|\$|[A-Za-z]:|\.\.(/|$)")
 UNSTATED = ("", "—", "-", "not-verified", "todo")
 CELL_BREAK = re.compile(r"(?<!\\)\|")
 EN_DASH = chr(0x2013)
@@ -238,6 +242,9 @@ def folders(cell: str) -> tuple[str, ...] | None:
     ``none`` is an empty list: the row changes no folder beyond its own record and plan
     cells. An empty or ``not-verified`` cell gives ``None``, which overlaps every folder, so
     a row whose folders are not stated runs alone. ``.`` stands for the whole repository.
+
+    Each path is put in its plain form, so ``src/../tools`` is ``tools`` and ``src/..`` is the
+    whole repository. A path outside the repository keeps its leading ``..`` or ``/``.
     """
     plain = cell.replace("`", "").replace("*", "").strip()
     if plain.lower() in UNSTATED:
@@ -249,10 +256,8 @@ def folders(cell: str) -> tuple[str, ...] | None:
         token = token.strip()
         if not token:
             continue
-        while token.startswith("./"):
-            token = token[2:]
-        token = token.rstrip("/")
-        found.append("" if token in (".", "") else token)
+        token = posixpath.normpath(re.sub(r"[/\\]+", "/", token))
+        found.append("" if token == "." else token)
     return tuple(found) if found else None
 
 
@@ -462,7 +467,11 @@ class StepRow:
             return f"it is marked {LOAD_BEARING}"
         if self.touches is None:
             return "its Touches cell states no folder, so it could change a load-bearing one"
-        if shared := shared_folders(self.touches, LOAD_BEARING_PATHS):
+        if outside := [path for path in self.touches if OUTSIDE.match(path)]:
+            return f"it changes {', '.join(outside)}, which is outside the repository"
+        # `Tools` is `tools` on a file system that ignores case, as on many laptops.
+        lowered = tuple(path.lower() for path in self.touches)
+        if shared := shared_folders(lowered, LOAD_BEARING_PATHS):
             return f"it changes {', '.join(shared)}, which holds {LOAD_BEARING} files"
         return ""
 

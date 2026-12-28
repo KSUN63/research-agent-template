@@ -169,7 +169,7 @@ that were already built are left out.
 | L13 | A failed attempt is evidence, not a ban | Study, L7 |
 | L14 | A long run is compared with its expectation while it runs | Study, L8 |
 | L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
-| L16 | A check of what a marginal ticket really changed: today its Touches cell is judged, and its commits are not | Task 3.1 |
+| L18 | A check of what a marginal ticket really changed: today its Touches cell is judged, and its commits are not | Task 3.1 |
 
 ## Open decisions
 
