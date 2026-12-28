@@ -163,7 +163,7 @@ that were already built are left out.
 | L13 | A failed attempt is evidence, not a ban | Study, L7 |
 | L14 | A long run is compared with its expectation while it runs | Study, L8 |
 | L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
-| L16 | `stop_gate.py` and `reevaluate_gate.py` judge the lead's checkout only. For a row that is worked by hand in a linked worktree, the review and the open record are not asked for at the end of a turn | Task 2.1 |
+| L17 | `stop_gate.py` and `reevaluate_gate.py` judge the lead's checkout only. For a row that is worked by hand in a linked worktree, the review and the open record are not asked for at the end of a turn | Task 2.1 |
 
 ## Open decisions
 

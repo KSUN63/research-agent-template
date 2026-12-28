@@ -41,7 +41,7 @@ finished.
 - **`end` builds the environment of the worktree** the first time, which takes a download when the
   cache of `uv` is empty.
 - **The fast form runs for every ticket.** Which form a ticket needs is task 2.3.
-- `stop_gate.py` and `reevaluate_gate.py` still judge the lead's checkout only (`plan.md`, L16).
+- `stop_gate.py` and `reevaluate_gate.py` still judge the lead's checkout only (`plan.md`, L17).
 
 ## Run it again
 
