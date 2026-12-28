@@ -53,7 +53,7 @@ These come from the user. An agent does not change them.
 | The personal settings, with a one-line install (`python3 tools/auto_mode.py`) | Built; tested, and tried once in a terminal |
 | The dispatcher rule, with a cap of 3 by default | Built; three agents at once in the live trial |
 | One worktree and branch for each ticket | Built; seen in the live trial |
-| A ticket that waits for a Slurm job pauses | Built; tested with a stand-in for `squeue` only |
+| A ticket that waits for a Slurm job pauses | Built; seen live with a real Slurm scheduler (task 1.3) |
 | A stop becomes a question, and the answer wakes the same ticket | Built; seen in the live trial |
 | A follow-up reopens the ticket | Built; seen in the live trial |
 | A handoff note as each ticket ends | Built; `end` refuses without it |
@@ -64,7 +64,7 @@ What is left:
 | --- | --- | --- | --- |
 | 1.1 | Run a goal for several hours in VS Code's integrated terminal, on the user's machine | `diagnostics/long-runs/` states the hours, the turns, whether a compaction or a usage limit was met, and what the run did then | The user |
 | 1.2 | Try `/goal` and `watch` in the panel of the VS Code extension, whose documentation does not name `/goal` | `docs/long-runs.md` states what works there | The user |
-| 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success | A machine with Slurm |
+| 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success. **Done, and waits for its merge into `dev`:** `diagnostics/scheduler-wait/` | — |
 | 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code | — |
 | 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed | — |
 
@@ -163,6 +163,7 @@ that were already built are left out.
 | L13 | A failed attempt is evidence, not a ban | Study, L7 |
 | L14 | A long run is compared with its expectation while it runs | Study, L8 |
 | L15 | An optional check, before the plan is approved, that the user has understood it | Study, L3 |
+| L22 | A ticket that submits a job: its brief does not list `memory/runs.jsonl`, where rule 6.12 wants the run, so one agent registered its run and another did not. It does not say where the log of the job goes either, and `tickets.py end` refuses while it lies untracked in the row's folder | Task 1.3 |
 
 ## Open decisions
 
