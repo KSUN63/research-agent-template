@@ -1032,10 +1032,11 @@ def test_session_start_counts_the_hooks_of_the_project_that_the_session_loads(
 
     settings = outer / ".claude" / "settings.json"
     loaded = json.loads(settings.read_text())
-    del loaded["hooks"]["Stop"]
+    removed = loaded["hooks"].pop("Stop")
+    fewer = wanted - sum(len(group["hooks"]) for group in removed)
     settings.write_text(json.dumps(loaded))
     out = run_in(outer, hook, start)
-    assert f"Hooks: {wanted - 3} of {wanted} of this project's hooks" in out, out
+    assert f"Hooks: {fewer} of {wanted} of this project's hooks" in out, out
     assert "stop_gate.py (Stop)" in out and "guard_frozen.py" not in out.split("Missing")[-1]
 
 
@@ -1228,3 +1229,61 @@ def test_a_record_without_a_registration_is_restored_by_its_done_condition(
     out = compact(working)
     assert "03-scorer.md (Step 3: The scorer runs) has no registration" in out, out[-600:]
     assert "Done when: `make score` exits 0" in out
+
+
+def verify_gate(project: Path, **event: object) -> dict[str, str]:
+    done = run_hook("verify_gate.py", project, json.dumps({"hook_event_name": "Stop", **event}))
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout) if done.stdout else {}
+
+
+@pytest.fixture
+def verified(working: Path) -> Path:
+    """A project in the implementation phase whose verify tool answers from a file."""
+    (working / "tools" / "verify.py").write_text(
+        "import pathlib, sys\n"
+        "assert sys.argv[1:] == ['--fast']\n"
+        "with open('.git/calls', 'a') as calls:\n    calls.write('x')\n"
+        "text = pathlib.Path('src/pkg/a.py').read_text()\n"
+        "print('uv could not run' if 'absent' in text else 'FAIL  unit')\n"
+        "sys.exit('good' not in text)\n"
+    )
+    return working
+
+
+def calls(project: Path) -> int:
+    path = project / ".git" / "calls"
+    return len(path.read_text()) if path.exists() else 0
+
+
+def test_verify_gate_runs_once_per_state_and_blocks_a_failure_once(verified: Path) -> None:
+    source = verified / "src" / "pkg" / "a.py"
+    source.write_text("X = 'good'\n")
+    assert verify_gate(verified) == {} and calls(verified) == 0, "nothing is committed yet"
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run([*git, "add", "."], cwd=verified, check=True)
+    subprocess.run([*git, "commit", "-qm", "one"], cwd=verified, check=True)
+    assert verify_gate(verified) == {} and calls(verified) == 0, "nothing changed"
+
+    source.write_text("X = 'good, and changed'\n")
+    assert verify_gate(verified) == {} and calls(verified) == 1
+    assert verify_gate(verified) == {} and calls(verified) == 1, "the same state is not run again"
+
+    source.write_text("X = 'bad'\n")
+    assert verify_gate(verified, stop_hook_active=True) == {}
+    blocked = verify_gate(verified)
+    assert blocked["decision"] == "block" and "FAIL  unit" in blocked["reason"]
+    again = verify_gate(verified)
+    assert "decision" not in again and "fails on this state" in again["systemMessage"]
+
+    source.write_text("X = 'absent'\n")
+    assert "not-verified" in verify_gate(verified)["systemMessage"]
+
+
+def test_verify_gate_waits_for_the_implementation_phase(verified: Path) -> None:
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run([*git, "add", "."], cwd=verified, check=True)
+    subprocess.run([*git, "commit", "-qm", "one"], cwd=verified, check=True)
+    (verified / "src" / "pkg" / "a.py").write_text("X = 'bad'\n")
+    (verified / ".local" / "environment.json").unlink()
+    assert verify_gate(verified) == {} and calls(verified) == 0

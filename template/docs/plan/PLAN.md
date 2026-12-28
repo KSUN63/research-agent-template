@@ -60,7 +60,7 @@ own step.
 
 | # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Touches | Blocked by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | CI runs the CI-safe subset and fails on a broken commit | `python3 tools/local_ci.py` passes, and `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it | setup | — | the workflow itself | none | open | — | `.github`, `docs/plan/ci.md` | — |
+| 1 | CI runs the CI-safe subset and fails on a broken commit | `python3 tools/local_ci.py` passes, and `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it. Checks that change: `.github/workflows/` | setup | — | the workflow itself | none | open | — | `.github`, `docs/plan/ci.md` | — |
 | 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | exploratory | standard | `not-verified` | `not-verified` | open | — | `not-verified` | 1 |
 
 The **Kind** of a row sets its process, and the user approves it with the plan

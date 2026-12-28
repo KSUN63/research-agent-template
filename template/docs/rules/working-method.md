@@ -169,3 +169,41 @@ thread.
 
 Skip it when the design is obvious and the risk is in the building. Do not skip it when the
 cost of designing the wrong thing exceeds the cost of reviewing the design.
+
+## 4.10 — one command proves that the project works, and its checks are locked
+
+`python3 tools/verify.py` runs a real unit from its input to a recorded row, compares the row
+with the approved result, and runs the checks (`/verify`). The fast version runs at each turn
+of the implementation phase, through the Stop hook. The full version adds every step of CI
+and runs before a step is closed (5.3). A check that is added to it has five properties:
+
+- it needs no preparation by hand;
+- it ends in a pass or a failure, and never in "probably";
+- it states what it expected and what it found;
+- the same state of the files gives the same answer;
+- it was broken on purpose once, and it failed (4.6). `tests/test_verify.py` holds one break
+  per check, and fails when a new check has none.
+
+**A check is not changed by the work that it judges.** Once a check is committed it is locked:
+the tests, the tools, the hooks, the CI workflow, the pre-commit configuration, and the
+settings of ruff, mypy and pytest in `pyproject.toml` (`tools/check_locks.py`). Two things
+open a check, and both come from a person before the edit:
+
+- the approved registration names it in the row `Checks that change` of its Discretion part.
+  A setup row has no such part, and writes `Checks that change:` and the files at the end
+  of its `Done when` cell;
+- a row of the decision log in `docs/plan/README.md` names the file or its folder in
+  backticks, as after an update of the template.
+
+A new test in a new file needs neither. It is locked from its first commit, so a step that
+expects to work on its own tests after a commit names them too. A check that turns out to be
+wrong during the work is a stop (5.10, second edge): report it, and do not correct it.
+
+The tools can show that the decision log has such a row, and not who wrote it. An agent that
+adds one without the user's word breaks this rule, and the row is in the diff for the user.
+
+**The rules that are repeated most are counted.** The gate `rules` of `tools/baseline.py`
+finds an error that is caught and ignored, a number returned in place of an error, a test
+that asserts nothing, and a skipped test. Like the other counts of `.baseline.json`, these
+only fall. A fallback that is meant is declared where it happens:
+`# declared fallback: <reason>`.

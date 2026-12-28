@@ -60,6 +60,10 @@ row states the budget, and `approve` and `check` both refuse a record without on
 approval therefore covers the envelope as well as the expectation, so that inside the
 envelope the agent records its decisions instead of asking. They are read at the acceptance.
 
+A row `Checks that change` lists, in backticks, the committed tests and other checks that the
+step may edit. Without it they stay locked while the step is in work
+(`docs/rules/working-method.md` 4.10).
+
 ## Commands
 
 ```bash

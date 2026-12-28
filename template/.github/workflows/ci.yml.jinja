@@ -38,10 +38,10 @@ jobs:
       - name: Sync
         run: uv sync --all-extras
 
-      # Lint, format and types are compared with .baseline.json, which an adopted folder
-      # records once (/adopt, row 0). Without that file every finding fails, as the plain
-      # ruff and mypy commands do.
-      - name: Lint, format and types, against the committed baseline
+      # Lint, format, the repeated rules and types are compared with .baseline.json, which an
+      # adopted folder records once (/adopt, row 0). Without that file every finding fails, as
+      # the plain ruff and mypy commands do.
+      - name: Lint, format, rules and types, against the committed baseline
         run: uv run python tools/baseline.py check
 
       - name: Import boundaries
@@ -87,6 +87,14 @@ jobs:
         if: github.event_name == 'pull_request'
         run: python3 tools/check_frozen.py --base "origin/${{ github.base_ref }}"
 
+      - name: No committed check changed without an agreement
+        if: github.event_name == 'pull_request'
+        run: python3 tools/check_locks.py --base "origin/${{ github.base_ref }}"
+
+      - name: The baseline of findings only falls
+        if: github.event_name == 'pull_request'
+        run: python3 tools/baseline.py ratchet --base "origin/${{ github.base_ref }}"
+
       - name: Step records keep their locked registration
         if: github.event_name == 'pull_request'
         run: python3 tools/step_record.py check --base "origin/${{ github.base_ref }}"
@@ -101,6 +109,9 @@ jobs:
       - name: The task queue keeps its format
         run: python3 tools/task_queue.py check
 {% endraw %}
+      - name: The real unit and the fast checks
+        run: python3 tools/verify.py --fast
+
       - name: Tests, CI-safe subset
         run: uv run pytest -m "not compute and not local_data" -q
 

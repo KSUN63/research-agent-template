@@ -37,7 +37,8 @@ explicitly instructs otherwise. The repository-specific rules are in its `CLAUDE
   that you changed.
 - After a change of shared configuration or of a shared lower layer, also run the tests of the code
   that uses the change. Find that code by its imports and names.
-- Never run the whole test suite locally unless the user asks for it. CI runs the whole CI-safe
-  subset on every pull request.
+- Do not run the whole test suite locally during the work unless the user asks for it. The full
+  `tools/verify.py` runs the CI-safe subset once, before the step is closed, and CI runs it on
+  every pull request.
 - Run a test selection once per state of the code. Write its output to a file and read the file. Do
   not run the tests again only to read the result.

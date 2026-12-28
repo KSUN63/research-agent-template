@@ -25,7 +25,7 @@ the file that this table gives for its rule.
 | --- | --- | --- |
 | 1–2 | `endpoint-contracts.md` | Writing or changing anything that another person or agent calls |
 | 3 | `change-scope.md` | Cutting work into steps, sizing a change or a pull request, and choosing tests; 3.6 lists every check and its effect |
-| 4 | `working-method.md` | Asking before assuming (4.8), building and testing, review, gap analysis, and a design review when the design is the risk (4.9) |
+| 4 | `working-method.md` | Asking before assuming (4.8), building and testing, review, gap analysis, a design review when the design is the risk (4.9), and the locked checks (4.10) |
 | 5 | `sequencing.md` | Starting, closing or handing off a step; the step record (5.8), where the agent stops (5.10) and the report of a run (5.11) |
 | 6 | `memory-and-data.md` | Recording an attempt, a run, a preference or a project fact, and handling data |
 | — | `writing-style.md` | Writing anything that a person reads; section 7 for a shared report |
@@ -52,8 +52,8 @@ disagree about process, the rules win; where they disagree about intent, stop an
   limit is never inferred (6.6).
 
 Never use *name* as a verb; use *specifies*, *states*, *holds*, *refers to*. Do not run the
-whole test suite locally unless the user asks. Charts in a plan or an explanation are HTML,
-never ASCII art.
+whole test suite locally during the work unless the user asks; `/verify` runs it before a step
+is closed. Charts in a plan or an explanation are HTML, never ASCII art.
 
 ## How work runs here
 
@@ -87,6 +87,7 @@ together at the end of the turn.
 | Specified / implemented / tested / run | `/gap-analysis` | 4.5 |
 | Record the attempt, failed ones included | `/record-attempt` | 6.1, 6.2 |
 | Result, analysis, proposals for the plan, then wait for the acceptance | `/reevaluate` | 5.8 |
+| Prove that the project works, one command with evidence | `/verify` | 4.10 |
 | Close the step, one pull request | `/ship-slice` | 5.3, 3.4 |
 | Rebuild the research map of the plan, records and attempts | `/notebook` | 6.11 |
 | Check how a page reads: script check, optional fresh-eyes rewrite | `/unslop` | writing-style 8 |
@@ -118,6 +119,7 @@ install` from the project, or ask the user to open the session in the project fo
 - Change a frozen value in `docs/plan/frozen/` to make a result or a test come out right.
   **Stop and report.** That pressure arrives both when results are encouraging and when they
   are disappointing.
+- Edit, skip or loosen a committed check so that the work it judges passes (4.10).
 - Silently fall back to a default when an input is missing.
 - Emit a record the schema would reject, or a number from a path with no provenance.
 - Mark something done because the happy path works.

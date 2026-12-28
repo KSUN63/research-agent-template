@@ -63,6 +63,18 @@
         ]
       },
       {
+        "matcher": "Write|Edit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_checks.py"],
+            "statusMessage": "Checking locked checks…",
+            "timeout": 15
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit|Bash",
         "hooks": [
           {
@@ -127,6 +139,13 @@
     "Stop": [
       {
         "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/verify_gate.py"],
+            "statusMessage": "Verifying the project…",
+            "timeout": 270
+          },
           {
             "type": "command",
             "command": "python3",

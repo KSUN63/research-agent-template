@@ -138,6 +138,11 @@ then `start`, build the map, and commit. Run `finish` when it ends, also when it
 build the map again. Tell the user in one line when a run starts, with its estimated cost, and
 when it ends, with its result.
 
+**A committed check stays as it is.** The Stop hook runs `python3 tools/verify.py --fast` at
+each turn that changed something. When a check fails, correct the code. A test that the
+registration does not name under `Checks that change` is not edited; when the test itself is
+wrong, stop and report it (`working-method.md` 4.10).
+
 When an approach is abandoned for another inside the step, run `/record-attempt` before the
 next approach starts, and add the approach to the Result section of the step record.
 

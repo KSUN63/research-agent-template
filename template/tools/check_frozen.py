@@ -9,6 +9,8 @@ Usage
 -----
 ``python tools/check_frozen.py --staged``
     Check the staged changes. Used by pre-commit.
+``python tools/check_frozen.py --worktree``
+    Check the files on disk against the last commit. Used by ``tools/verify.py``.
 ``python tools/check_frozen.py --base origin/main``
     Check the changes between the merge base with ``origin/main`` and ``HEAD``. Used by CI.
 """
@@ -30,12 +32,15 @@ def main() -> int:
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--staged", action="store_true")
+    mode.add_argument("--worktree", action="store_true")
     mode.add_argument("--base")
     args = ap.parse_args()
 
     command = (
         ["git", "diff", "--cached", "--name-only"]
         if args.staged
+        else ["git", "diff", "--name-only", "HEAD"]
+        if args.worktree
         else ["git", "diff", "--name-only", f"{args.base}...HEAD"]
     )
     done = subprocess.run(

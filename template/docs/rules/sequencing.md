@@ -103,7 +103,8 @@ a missing one.
 
 A step is closed when, in this order:
 
-1. its tests and its edge-case battery (4.3) pass;
+1. its tests and its edge-case battery (4.3) pass, and `python3 tools/verify.py` ends with
+   `RESULT  PASS` in its full version (4.10);
 2. it has had an independent review (4.4);
 3. its gap analysis (4.5) is written, including what was specified, implemented, tested and
    run, and the difference between them;
@@ -377,7 +378,10 @@ from before each decision to after all of them. It does not disappear.**
 ### What the Discretion part states
 
 Three columns: what may be decided, the bound on it, and what turns it into a stop. **The
-first row is always the budget**, in the unit that the plan row uses.
+first row is always the budget**, in the unit that the plan row uses. A step that changes a
+committed test or another locked check has a row `Checks that change`, whose bound lists the
+files in backticks (4.10). Without that row the checks stay locked during the step. A setup
+row writes `Checks that change:` and the files at the end of its `Done when` cell.
 
 Where the step spends nothing that can be measured, such as a step whose `Resource` column
 is `none` because its work is a workflow file, the budget row states "the done-condition

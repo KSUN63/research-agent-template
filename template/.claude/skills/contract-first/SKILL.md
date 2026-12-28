@@ -50,6 +50,13 @@ differences legible, never to flatten them.
 Write the test that imports the module alone and calls it against a fixture — no network, no
 accelerator, no siblings. If that test cannot be written, the contract is wrong.
 
+## 6. Give it a unit
+
+Add a small CI-safe case with an expected result to `tests/fixtures/verify_unit.json`, which
+`/verify` runs from input to ledger row. The expected result comes from a calculation by hand
+or from an opened source. The file is a locked check, so the registration of the step names
+it (4.10). When no CI-safe case exists, say so in the gap analysis.
+
 ## Done when
 
 All six parts exist in `contracts/capabilities.json`, `build.py --check` passes,

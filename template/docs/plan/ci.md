@@ -13,7 +13,8 @@ its result lives in the table below — an unrecorded result is `not-verified`, 
 
 | Suite | Where it runs | Where its result lives |
 | --- | --- | --- |
-| lint, types, import boundaries | CI | the workflow run |
+| the real unit and the fast checks of `tools/verify.py` | CI | the workflow run |
+| lint, the repeated rules, types, import boundaries | CI | the workflow run |
 | contract registry `--check`, `selftest` | CI | the workflow run |
 | tests marked `not compute` | CI | the workflow run |
 | large files, data manifest, attempts record, frozen diff | CI | the workflow run |
@@ -32,12 +33,14 @@ uv run python tools/baseline.py check     # what CI and pre-commit run
 uv run python tools/baseline.py update    # after a fix, writes back the counts that fell
 ```
 
-The gates compare lint, format and type findings per file and per code, and fail on any
+The gates compare lint, format, rule and type findings per file and per code, and fail on any
 count that differs from the baseline. A rise is a new finding, and a fall must be written
 back with `update`, which refuses a rise. The tests that the file lists run as strict
 expected failures, so one that starts to pass fails the run until its entry is removed.
 Each gate reads its tool's JSON output and refuses a failure that lists no finding. A new
-project has no `.baseline.json`, and every finding fails.
+project has no `.baseline.json`, and every finding fails. `baseline.py ratchet` refuses a
+count that was raised by hand. When an update of the template adds a gate, record its section
+once with `uv run python tools/baseline.py --only <gate> init`.
 
 ## This workflow is not trusted yet
 

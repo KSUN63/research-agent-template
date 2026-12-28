@@ -138,9 +138,11 @@ item to a plan row or drop it.
 ## Commands
 
 ```bash
+python3 tools/verify.py                        # does the project work? a real unit and every CI check
+python3 tools/verify.py --fast                 # the unit and the quick checks, in seconds
 uv run pytest tests/test_<module>.py           # the tests of one module
 uv run pytest -m "not compute and not local_data"   # what CI runs
-uv run python tools/baseline.py check         # ruff, ruff format and mypy, against .baseline.json
+uv run python tools/baseline.py check         # ruff, ruff format, the repeated rules and mypy, against .baseline.json
 python3 tools/memory.py search <terms>         # was this tried before?
 python3 tools/data_manifest.py verify          # is the data on this machine the listed data?
 ```
@@ -154,3 +156,7 @@ copier update
 Copier moves to the latest release of the template, which is its latest tag.
 `copier update --vcs-ref dev` takes the template's changes that are not released yet.
 `.copier-answers.yml` records the template version and your answers. Keep it in git.
+
+An update changes tests and tools, which are locked once they are committed. In the same commit,
+add a row to the decision log in `docs/plan/README.md` that names the folders that changed, each
+in backticks: `tests/`, `tools/`, `.claude/`, `contracts/`, `.github/`.

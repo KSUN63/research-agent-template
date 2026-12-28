@@ -30,7 +30,12 @@ git diff --stat
    uv run python tools/baseline.py check <paths> && uv run lint-imports
    uv run python contracts/build.py --check && uv run python contracts/selftest.py
    ```
-   Do not run the whole suite locally unless the user asks. CI runs it.
+   Then run the full verify once, on the state that will be committed. It includes the CI-safe
+   suite. A failure ends the closing until its cause is corrected (4.10).
+   ```bash
+   python3 tools/verify.py > .scratchpad/verify.txt; tail -n 1 .scratchpad/verify.txt
+   ```
+   The Result section of the step record cites the `RESULT` line and the recorded unit.
 2. **Independent review** (4.4) — `/review-component`. Standard and load-bearing tiers.
 3. **Gap analysis** (4.5) — `/gap-analysis`.
 4. **Attempt entry** (6.1) — `/record-attempt`, for the step and for each approach that was
@@ -74,6 +79,7 @@ record the compare URL in the global plan, and state so. Never improvise credent
 - [ ] Tier stated; tests of 3.5 for this kind of change are in the diff
 - [ ] Contract complete, `build.py --check` and `selftest.py` pass
 - [ ] Each check has an input for which it fails
+- [ ] The full `tools/verify.py` ends with `RESULT  PASS`; no locked check changed without an agreement
 - [ ] Review record holds the present `reviewed-state`; CRITICALs fixed, MAJORs answered in writing
 - [ ] Gap analysis written, with denominators
 - [ ] Attempt entries recorded, failed approaches included

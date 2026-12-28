@@ -404,3 +404,62 @@ def test_a_generated_project_runs_setup_rows_and_parallel_rows(tmp_path: Path) -
     report = next((root / "docs" / "reports").glob("*-run.md")).read_text()
     assert "2 setup row(s)" in report and "### Step 01" not in report
     assert "Step 03 is contradicted. Row 5 waits until you have read it" in report
+
+
+def edit(path: Path, old: str, new: str) -> None:
+    """Replace one passage that must be there, so that a break cannot silently do nothing."""
+    text = path.read_text()
+    assert text.count(old) == 1, f"{path.name} holds {text.count(old)} times: {old}"
+    path.write_text(text.replace(old, new))
+
+
+def break_the_code(project: Path) -> None:
+    endpoints = project / "src" / "verify_me" / "endpoints.py"
+    edit(endpoints, "abs(measured - reference)", "abs(measured + reference)")
+
+
+def loosen_a_check(project: Path) -> None:
+    path = project / "tests" / "test_verify.py"
+    path.write_text(path.read_text() + "\n# loosened\n")
+
+
+def leave_the_lock_file_behind(project: Path) -> None:
+    edit(project / "pyproject.toml", '\ndependencies = ["', '\ndependencies = ["tomli>=2", "')
+
+
+def test_one_command_proves_a_clean_copy_and_fails_on_a_broken_one(tmp_path: Path) -> None:
+    """Nothing is prepared: the copies are clones, and no command runs in them before verify."""
+    origin = tmp_path / "origin"
+    assert copier(origin, package_name="verify_me").returncode == 0
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    assert run(origin, "git", "init", "-q").returncode == 0
+    assert run(origin, "uv", "lock").returncode == 0
+    assert run(origin, "git", "add", ".").returncode == 0
+    assert run(origin, *git, "commit", "-q", "-m", "init").returncode == 0
+
+    def clone(name: str) -> Path:
+        assert run(tmp_path, "git", "clone", "-q", str(origin), name).returncode == 0
+        return tmp_path / name
+
+    clean = clone("clean")
+    first = run(clean, "python3", "tools/verify.py", "--fast")
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert "recorded 0.5; as approved" in first.stdout
+    assert run(clean, "python3", "tools/verify.py", "--fast").stdout == first.stdout
+    full = run(clean, "python3", "tools/verify.py")
+    assert full.returncode == 0, full.stdout + full.stderr
+    assert full.stdout.splitlines()[-1].startswith("RESULT  PASS")
+    assert run(clean, "git", "status", "--porcelain").stdout == ""
+
+    breaks = {
+        "unit": break_the_code,
+        "locks": loosen_a_check,
+        "environment": leave_the_lock_file_behind,
+    }
+    for check, damage in breaks.items():
+        broken = clone(f"broken-{check}")
+        damage(broken)
+        done = run(broken, "python3", "tools/verify.py", "--fast")
+        assert done.returncode == 1, done.stdout + done.stderr
+        assert f"FAIL  {check}\n  expected " in done.stdout
+        assert done.stdout.splitlines()[-1].startswith("RESULT  FAIL")

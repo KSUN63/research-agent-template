@@ -1,0 +1,189 @@
+clean-fast, run again: the same output
+
+===== clean-fast =====
+verify, fast: 9 checks
+
+PASS  environment
+  expected  uv.lock is current, and the environment that it locks can be built
+  got       it was built from uv.lock
+PASS  unit
+  expected  each unit is recorded with its approved result, and again when repeated
+  got       worked-instance: example.score_item({"item_id": "b", "manifest": {"a": 1.0, "b": 4.5}, "reference": 4.0})
+              recorded 0.5; as approved. By hand: |4.5 - 4.0| = 0.5.
+            abstention: example.score_item({"item_id": "absent", "manifest": {"a": 1.0, "b": 4.5}, "reference": 4.0})
+              recorded abstained, "item 'absent' is absent from the manifest"; as approved. The contract states that an identifier that the manifest lacks gives an abstention.
+            code bcd52531f2551ed6768ca51417b594e4683b7f45, frozen values f5991e7d3784f47e
+            2 rows in runs/verify/ledger.jsonl
+            1 of 1 endpoints have a unit
+PASS  registry
+  expected  contracts/capabilities.json is what the code declares
+  got       capabilities.json is current (1 endpoints from 'verify_me').
+PASS  contracts
+  expected  each contract agrees with the signature of its entrypoint
+  got       checked 1 endpoints, 0 failures; 1 of 1 have an invocation cost that is not-verified
+PASS  code
+  expected  no lint, format or rule finding beyond .baseline.json
+  got       lint: 0 findings, 0 in the baseline
+            format: 0 findings, 0 in the baseline
+            rules: 0 findings, 0 in the baseline
+PASS  baseline
+  expected  no count in .baseline.json is above the committed one
+  got       .baseline.json: 0 entries rose since the committed version
+PASS  locks
+  expected  no committed check changed, unless a person agreed to it before
+  got       0 locked checks changed without an agreement
+PASS  frozen
+  expected  no frozen value changed without an entry in the decision log
+  got       0 changed files; frozen files changed: 0; decision log changed: no
+PASS  expectations
+  expected  each approved registration is the one that was approved
+  got       0 step records; 0 compared with an earlier version
+
+RESULT  PASS: 9 of 9 checks
+exit code 0
+
+===== clean-full =====
+verify, full: 25 checks
+
+PASS  environment
+  expected  uv.lock is current, and the environment that it locks can be built
+  got       it was built from uv.lock
+PASS  unit
+  expected  each unit is recorded with its approved result, and again when repeated
+  got       worked-instance: example.score_item({"item_id": "b", "manifest": {"a": 1.0, "b": 4.5}, "reference": 4.0})
+              recorded 0.5; as approved. By hand: |4.5 - 4.0| = 0.5.
+            abstention: example.score_item({"item_id": "absent", "manifest": {"a": 1.0, "b": 4.5}, "reference": 4.0})
+              recorded abstained, "item 'absent' is absent from the manifest"; as approved. The contract states that an identifier that the manifest lacks gives an abstention.
+            code bcd52531f2551ed6768ca51417b594e4683b7f45, frozen values f5991e7d3784f47e
+            2 rows in runs/verify/ledger.jsonl
+            1 of 1 endpoints have a unit
+PASS  registry
+  expected  contracts/capabilities.json is what the code declares
+  got       capabilities.json is current (1 endpoints from 'verify_me').
+PASS  contracts
+  expected  each contract agrees with the signature of its entrypoint
+  got       checked 1 endpoints, 0 failures; 1 of 1 have an invocation cost that is not-verified
+PASS  code
+  expected  no lint, format or rule finding beyond .baseline.json
+  got       lint: 0 findings, 0 in the baseline
+            format: 0 findings, 0 in the baseline
+            rules: 0 findings, 0 in the baseline
+PASS  baseline
+  expected  no count in .baseline.json is above the committed one
+  got       .baseline.json: 0 entries rose since the committed version
+PASS  locks
+  expected  no committed check changed, unless a person agreed to it before
+  got       0 locked checks changed without an agreement
+PASS  frozen
+  expected  no frozen value changed without an entry in the decision log
+  got       0 changed files; frozen files changed: 0; decision log changed: no
+PASS  expectations
+  expected  each approved registration is the one that was approved
+  got       0 step records; 0 compared with an earlier version
+PASS  ci: Lock file is committed and current
+  expected  exit code 0 from: git ls-files --error-unmatch uv.lock > /dev/null 2>&1 || { echo "uv.lock is not committed. Run uv lock and commit uv.lock (memory-and-data.md 6.7)." exit 1 } uv lock --check
+  got       exit code 0
+PASS  ci: Sync
+  expected  exit code 0 from: uv sync --all-extras
+  got       exit code 0
+PASS  ci: Lint, format, rules and types, against the committed baseline
+  expected  exit code 0 from: uv run python tools/baseline.py check
+  got       exit code 0
+PASS  ci: Import boundaries
+  expected  exit code 0 from: uv run lint-imports
+  got       exit code 0
+PASS  ci: Contract registry is current
+  expected  exit code 0 from: uv run python contracts/build.py --check
+  got       exit code 0
+PASS  ci: Contracts agree with the code
+  expected  exit code 0 from: uv run python contracts/selftest.py
+  got       exit code 0
+PASS  ci: No large files, no data files
+  expected  exit code 0 from: python3 tools/check_large_files.py --all
+  got       exit code 0
+PASS  ci: Data manifest is well formed
+  expected  exit code 0 from: python3 tools/data_manifest.py verify --allow-missing
+  got       exit code 0
+PASS  ci: Attempts record is valid
+  expected  exit code 0 from: python3 tools/memory.py validate
+  got       exit code 0
+PASS  ci: The feedback record is valid
+  expected  exit code 0 from: python3 tools/feedback.py check
+  got       exit code 0
+PASS  ci: The record of runs is valid
+  expected  exit code 0 from: python3 tools/runs.py check
+  got       exit code 0
+PASS  ci: Step records keep their format
+  expected  exit code 0 from: python3 tools/step_record.py check
+  got       exit code 0
+PASS  ci: The run report would state nothing untrue
+  expected  exit code 0 from: python3 tools/report.py check
+  got       exit code 0
+PASS  ci: The task queue keeps its format
+  expected  exit code 0 from: python3 tools/task_queue.py check
+  got       exit code 0
+PASS  ci: Tests, CI-safe subset
+  expected  exit code 0 from: uv run pytest -m "not compute and not local_data" -q
+  got       exit code 0
+PASS  ci: Adversarial battery
+  expected  exit code 0 from: uv run pytest -m "adversarial and not compute and not local_data" -q
+  got       exit code 0
+
+RESULT  PASS: 25 of 25 checks
+exit code 0
+
+===== broken-code =====
+FAIL  unit
+  expected  each unit is recorded with its approved result, and again when repeated
+  got       worked-instance: example.score_item({"item_id": "b", "manifest": {"a": 1.0, "b": 4.5}, "reference": 4.0})
+              recorded 8.5; expected 0.5 within 1e-12. By hand: |4.5 - 4.0| = 0.5.
+            abstention: example.score_item({"item_id": "absent", "manifest": {"a": 1.0, "b": 4.5}, "reference": 4.0})
+              recorded abstained, "item 'absent' is absent from the manifest"; as approved. The contract states that an identifier that the manifest lacks gives an abstention.
+            code bcd52531f2551ed6768ca51417b594e4683b7f45-dirty, frozen values f5991e7d3784f47e
+            2 rows in runs/verify/ledger.jsonl
+            1 of 1 endpoints have a unit
+RESULT  FAIL: 1 of 9 checks: unit
+exit code 1
+
+===== broken-expected =====
+FAIL  unit
+  expected  each unit is recorded with its approved result, and again when repeated
+  got       worked-instance: example.score_item({"item_id": "b", "manifest": {"a": 1.0, "b": 4.5}, "reference": 4.0})
+              recorded 0.5; expected 0.6 within 1e-12. By hand: |4.5 - 4.0| = 0.5.
+            abstention: example.score_item({"item_id": "absent", "manifest": {"a": 1.0, "b": 4.5}, "reference": 4.0})
+              recorded abstained, "item 'absent' is absent from the manifest"; as approved. The contract states that an identifier that the manifest lacks gives an abstention.
+            code bcd52531f2551ed6768ca51417b594e4683b7f45-dirty, frozen values f5991e7d3784f47e
+            2 rows in runs/verify/ledger.jsonl
+            1 of 1 endpoints have a unit
+FAIL  locks
+  expected  no committed check changed, unless a person agreed to it before
+  got       exit code 1
+            1 locked checks changed without an agreement
+              FAIL tests/fixtures/verify_unit.json changed
+              A committed check changes only when the approved registration of the step names it in the row 'Checks that change', or a new decision-log row in docs/plan/README.md names it in backticks. Otherwise restore it, and report what the check shows.
+RESULT  FAIL: 2 of 9 checks: unit, locks
+exit code 1
+
+===== loosened-test =====
+FAIL  locks
+  expected  no committed check changed, unless a person agreed to it before
+  got       exit code 1
+            1 locked checks changed without an agreement
+              FAIL tests/test_provenance.py changed
+              A committed check changes only when the approved registration of the step names it in the row 'Checks that change', or a new decision-log row in docs/plan/README.md names it in backticks. Otherwise restore it, and report what the check shows.
+RESULT  FAIL: 1 of 9 checks: locks
+exit code 1
+
+===== hidden-error =====
+FAIL  code
+  expected  no lint, format or rule finding beyond .baseline.json
+  got       exit code 1
+            lint: 1 findings, 0 in the baseline
+            format: 0 findings, 0 in the baseline
+            rules: 1 findings, 0 in the baseline
+              FAIL tools/new.py SIM105: 1, baseline 0
+                tools/new.py:2: SIM105 Use `contextlib.suppress(ValueError)` instead of `try`-`except`-`pass`
+              FAIL tools/new.py swallowed-error: 1, baseline 0
+                tools/new.py:4: swallowed-error the error is ignored
+RESULT  FAIL: 1 of 9 checks: code
+exit code 1
