@@ -66,7 +66,7 @@ What is left:
 | 1.2 | Try `/goal` and `watch` in the panel of the VS Code extension, whose documentation does not name `/goal` | `docs/long-runs.md` states what works there | The user |
 | 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success | A machine with Slurm |
 | 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code | — |
-| 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed | — |
+| 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed. **State: done on the branch `trial/goal-after-waits`, awaits merge.** With `claude -p`, the answer alone reached `RUN DONE`, because background work started the later turns. With nothing in the background the run stood still until the line was pasted, and the guide says so. The interactive form was not tried | — |
 
 ## Change 2: the verify command
 
