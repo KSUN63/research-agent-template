@@ -1,0 +1,109 @@
+# Long runs
+
+How to give one Claude Code session a goal and let it work through the approved plan for hours
+on one subscription, without a message for each step. `docs/rules/sequencing.md` 5.12 is the
+rule for the agent; this page is for you.
+
+## Before the first run
+
+1. The plan is approved, and its **Touches** cells are filled in. A plan without them runs one
+   row at a time.
+2. `docs/plan/README.md` states the cap, `Rows in work at once: 3`. Three or four agents is the
+   practical limit: each one spends from the same subscription, and one session reads all their
+   reports.
+3. The same file answers "May the agent merge a finished row". With "yes", rows that wait for
+   each other run through. Otherwise the run stops at the first row that needs a merge, and you
+   merge.
+4. Everything under `docs/plan/` and `memory/` is committed, and Claude Code trusts the folder:
+   you opened it once and accepted the question.
+
+## What has to be in your personal settings
+
+Auto mode lets the session act without a permission prompt for each command, after a separate
+check of each action. Its settings belong in **your own** file, `~/.claude/settings.json`.
+Claude Code ignores `autoMode`, and the values `auto` and `bypassPermissions` of `defaultMode`,
+in a project's `.claude/settings.json` and `.claude/settings.local.json`, so that a repository
+cannot give itself these rights. This template therefore cannot ship them.
+
+```json
+{
+  "permissions": {
+    "defaultMode": "auto"
+  },
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "Trusted repo: <the address of this project's remote>",
+      "Compute: jobs may be submitted with <your submit command> to <the partitions that you allow>"
+    ]
+  }
+}
+```
+
+| Setting | Why |
+| --- | --- |
+| `permissions.defaultMode: "auto"` | An interactive session starts in auto mode. Another value here keeps it out. For `claude -p`, pass `--permission-mode auto` |
+| `autoMode.environment` | Plain sentences on what is yours, such as a second remote or a scheduler. Without them, a push elsewhere or a job submission may be blocked |
+| `"$defaults"` | Keeps the built-in rules. A list without it replaces them |
+
+- Start small: the first line is enough until something that you allow is blocked. `/permissions` lists
+  what was blocked, and `claude auto-mode config` prints the rules in force.
+- Do not add a broad rule such as `Bash(*)` or `Bash(python3 *)`. Auto mode drops it, and it
+  would remove the check in every other mode.
+- Allowing the scheduler here does not replace `agent_may_submit` in `.local/environment.json`.
+  The agent submits only when both allow it.
+- `/goal` runs on the hook system. It is not available while `disableAllHooks` is true, or when an
+  organization allows only managed hooks.
+- An organization can turn auto mode off. The run then stops at each permission prompt.
+
+The project's own guards stay on in auto mode, in every worktree: frozen values, locked
+registrations, the code folders, and the denied git commands.
+
+## Start a run
+
+```bash
+python3 tools/tickets.py goal "Compare the two methods on the benchmark set." \
+    --rows 3,4,5 --turns 40 --hours 8
+```
+
+It adds the rows that these wait for, opens the run, and prints one line that starts with `/goal`.
+Paste that line into a session that was opened in the project folder. For a session without a
+terminal:
+
+```bash
+claude -p "$(python3 tools/tickets.py goal)" --permission-mode auto \
+    --output-format stream-json --verbose > .scratchpad/run.jsonl
+```
+
+Choose the interactive form when jobs wait in a queue for hours. A `claude -p` session limits a
+background command to about 10 minutes unless told otherwise, so each long wait costs more turns there.
+
+## While it runs
+
+| You want to | Do this |
+| --- | --- |
+| See where it stands | `python3 tools/tickets.py next` in another terminal. It changes nothing |
+| Answer a question | Type the answer. The agent that asked goes on with it; the others were never held up |
+| Stop | `/goal clear`. The worktrees and the tickets stay as they are |
+| Give more budget | `tickets.py goal "<goal>" --turns ... --hours ...` again, and paste the new line |
+
+The goal ends by itself with one of three verdicts. After `RUN DONE` there is a report in
+`docs/reports/`. After `RUN WAITS` there are questions, merges or records for you. Once you
+answered, `python3 tools/tickets.py goal` prints the line that sets the goal again, because a
+goal that has ended does not come back alone. After `RUN SPENT` the budget is used.
+
+**When the subscription reaches its usage limit**, the session cannot take another turn. Once
+the limit resets, `claude --continue` in the project folder brings back the conversation, and the
+goal when it was still set. Claude Code counts its turns from zero then; `tickets.py` does not.
+The agents keep their conversations with the session. In a new session, `tickets.py next` shows the tickets, and
+each goes to a new agent with its record and handoff note.
+
+## What this does not do
+
+- A run stays on one machine. `tickets.py` does not see a worktree on another one.
+- `--hours` is read at each turn and each start. It does not interrupt an agent at work; the
+  budget of that row does.
+- No check can tell that the lead passed on your words exactly. The answer and its date stand under
+  **Open decisions** in the pull request.
+- Worktrees stay under `.claude/worktrees/` until you remove them with `git worktree remove`, because
+  a follow-up needs them.

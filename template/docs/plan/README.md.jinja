@@ -27,6 +27,7 @@ old goal, and the next report states in its re-evaluation that the goal changed.
 | `exploration.md` | What the user's own code, notes and data descriptions hold for each line of work, as `/onboard` found it. Material outside the repository is described without its path. |
 | `prior-work.md` | What is already published or implemented, found by `/survey-prior-work` during planning. Plan rows and step records cite its entries. |
 | `local/` | The local plan of a chunk: goal, done-when, ordered steps, what is out of scope, how to resume. `/work` writes it. |
+| `handoffs/` | One note per row that ran as a ticket: what was decided and why, what failed, what is verified (`docs/rules/sequencing.md` 5.12). |
 | `steps/` | One record per step: the expectation before the work, the result, the analysis, and the consequence for the plan. `/register-step` and `/reevaluate` write them. |
 | `ci.md` | What CI runs, and the proof that CI fails on a broken commit. |
 | `frozen/` | Values that must not change during a run. |
@@ -61,7 +62,9 @@ Rows in work at once: 3
 
 The line above is how many rows of the plan may be in work at the same time, each in its own
 worktree (`docs/rules/sequencing.md` 5.1). Every row in work spends from the limit above.
-`tools/step_record.py` reads the line, and without it one row runs at a time.
+`tools/step_record.py` reads the line, and without it one row runs at a time. It is also the
+number of agents that a long run dispatches at once (5.12). Three is the default, and four is
+the practical limit on one subscription.
 
 ## Goal and parts
 
@@ -81,6 +84,7 @@ Answers that hold for the whole project. Machine-specific answers are in the unt
 | Which data may be used here, and under which terms? | `not-verified` | — |
 | Is any data unreleased, embargoed or license-restricted? | `not-verified` | — |
 | May the agent push branches and open pull requests? | `not-verified` | — |
+| May the agent merge a finished row that is not load-bearing into the default branch? A long run stops at the first row that needs a merge unless the answer opens with yes | `not-verified` | — |
 | Who else works in this repository? | `not-verified` | — |
 | Under which license is the project shared? Asked before it is first shared, not earlier | `not-verified` | — |
 | Where is the ledger under `runs/` backed up? | `not-verified` | — |

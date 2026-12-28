@@ -37,5 +37,9 @@ tests/data_local/*
 .claude/.approval_question
 .claude/settings.local.json
 
+# One worktree per ticket (tools/tickets.py). Each is a checkout of its own branch.
+.claude/worktrees/
+
 # The record of this machine's scheduler, resources and paths. Written by /onboard.
-.local/
+# Without a closing slash, because each ticket's worktree holds a link to this folder.
+.local

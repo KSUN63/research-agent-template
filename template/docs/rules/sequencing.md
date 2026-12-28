@@ -65,15 +65,15 @@ Rows that do not wait for each other may run at the same time, when the plan all
 - Each parallel row has its own worktree, branch, step record, budget and brief, and it ends
   as its own pull request (`change-scope.md` 3.4). The lead writes the brief from files: the
   plan row, its registration, the attempts that it cites and the handoff rules (5.5).
-- A parallel session does not message the other sessions, makes no worktree of its own, and
+- The agent of a parallel row does not message the other agents, makes no worktree of its own, and
   changes only the folders of its Touches cell. A change outside them is a stop at the
   second edge of 5.10.
 
 `python3 tools/step_record.py ready` lists the rows in work, in this checkout and in every
 other worktree of the repository, and the ready rows that may start beside them. The lead
-creates each row's worktree and runs `step_record.py new <row> <name> --from-plan` inside it,
-one row after the other, so that each start is checked against the rows already started.
-That command refuses a row that is not ready, a row past the cap, and a row whose folders
+creates each row's worktree with `python3 tools/tickets.py start <row>` (5.12), which runs
+`step_record.py new <row> <name> --from-plan` inside it, one row after the other, so that each
+start is checked against the rows already started. That command refuses a row that is not ready, a row past the cap, and a row whose folders
 overlap a row in work. `step_record.py check` refuses records in work that break the cap or
 overlap. **A plan without a Touches column keeps one step in work at a time.** The tools see
 the worktrees of this machine only, so the lead also records each row's branch in the plan.
@@ -151,7 +151,8 @@ Every closed chunk leaves the next agent what it needs, written as if the reader
 this conversation. It states what exists and what is verified versus `not-verified`, with
 numbers and their source, and the exact commands, including which interpreter. It also
 states the traps that already cost time, each with the id of its entry in
-`memory/attempts.jsonl`, and the first action of the next step. The long-run summary
+`memory/attempts.jsonl`, and the first action of the next step. A row in work as a ticket writes it to
+`docs/plan/handoffs/` (5.12). The long-run summary
 of the project is `memory/PROJECT.md` (6.8); the handoff does not repeat it. **A number in a handoff cites the file it came
 from; a claim that something works states what exercised it.** A session that stops before
 its phase is done writes `docs/plan/handoff.md` (6.10).
@@ -363,7 +364,8 @@ that requires a person to act is an instance of the second edge, among them a sc
 
 When a step stops at one of these edges, the agent writes the question under **Open
 decisions** of the global plan, with the row that it blocks. It then starts or continues the
-next ready row (5.1), if the cap allows one. At the end of the turn, it asks every open
+next ready row (5.1), if the cap allows one. In a run, `tools/tickets.py ask` writes the question,
+and the answer wakes the same agent (5.12). At the end of the turn, it asks every open
 question in one message, so that the user answers them together rather than once every few
 minutes. The run ends only when no ready row is left.
 
@@ -462,3 +464,106 @@ pretend to read the prose.
 That is why the three are printed next to each other, and why a person accepts the records
 after reading the report (5.8, row 7). Treating the report's silence as agreement is the
 error that 4.6 warns about.
+
+## 5.12 — a run keeps going, and dispatches by rule
+
+A **run** is a goal over some rows of the approved plan, with a budget of turns and hours. One
+session, the **lead**, carries it through many turns without a message from the user. Two things
+usually end such a session early: nobody starts its next turn, and it does the rows one after
+another because nobody told it to dispatch. Both are decided here instead of by the model.
+
+**A ticket** is one row in work: its worktree, its branch, its step record, its handoff note and
+the one agent that owns it. `tools/tickets.py` keeps the tickets, and every row of a run is one.
+
+### The loop
+
+`python3 tools/tickets.py goal "<goal>" --turns 40 --hours 8` opens a run and prints one `/goal`
+line. After each turn Claude Code compares the condition of that line with the conversation, and
+starts the next turn while it does not hold. **That evaluator reads the conversation and runs
+nothing**, so the check has to print its answer. Each turn of the lead therefore has three
+parts: `tickets.py next`, what it prints, and `tickets.py check`.
+
+| `check` prints | Meaning | The loop |
+| --- | --- | --- |
+| `RUN CONTINUES` | A row may start, an agent works, a job is out, or a merge that the user allowed is open | Goes on |
+| `RUN DONE` | Every row of the run is settled and merged into this checkout | Ends; the lead writes the report (5.11) |
+| `RUN WAITS` | Only the user can move the rows that are left | Ends, because a further turn would only repeat the question |
+| `RUN SPENT` | The turns or the hours are used | Ends; nothing new starts |
+
+The budget of a run bounds the lead. The budget of each row stays its own (5.10). How to start a
+run, and what belongs in personal settings, is in `docs/long-runs.md`.
+
+### When to dispatch, and how many
+
+| Situation | What the lead does |
+| --- | --- |
+| `tickets.py next` lists rows under "Dispatch now" | One background `row-worker` subagent for each listed row, all in one message, in the same turn. It asks nobody |
+| It lists one row | The same, with one subagent. The lead keeps its context for the run |
+| Two or more searches or readings that do not need each other, such as the literature of two methods | One subagent for each, at most three at once |
+| Rows that share a folder, or a row that waits for another | Nothing. `next` holds them back |
+| A trivial change (3.2), a question to the user, a merge, a plan row's own cells | The lead does it itself |
+
+**At most as many row agents run at once as `Rows in work at once:` in `docs/plan/README.md`
+states: three by default, and four is the practical limit.** They all spend from one subscription, and the lead reads
+every report. Inside a row, helpers run one at a time. A row that is paused or asks keeps its
+place, because it still holds its folders.
+
+Outside a run the same table holds, except that a session which was asked for one row works that
+row itself.
+
+### Tickets do not collide
+
+`tickets.py start` cuts one worktree and one branch per row under `.claude/worktrees/`, locks
+the record there, and links `.local/`. It refuses a row that is not ready, a row past the cap, a
+row whose folders overlap a row in work, and any start while the plan holds uncommitted changes.
+The guards on frozen values, on registrations and on the code folders judge a file in the
+checkout that holds it, so an agent in a worktree meets the same guards as the lead.
+
+### A wait is a pause, not a turn
+
+An agent that submitted a job runs `tickets.py pause <row> --job <id>` and ends its turn. On a
+machine without Slurm it gives `--until "<command>"`, a command that exits 0 once the work is over. The
+lead keeps **one** `tickets.py watch` running as a background command for all waits. It asks the
+scheduler once a minute without the model, and returns when one wait is over or after 110
+minutes, so a long queue costs about one turn in two hours. The lead then runs
+`tickets.py wake <row>` and sends the printed message to the agent. A scheduler that does not
+answer is not a finished job: the wait goes on. **The end of a job is not its success.**
+
+### A stop becomes a question, and the answer wakes the same ticket
+
+At an edge of 5.10, the agent runs `tickets.py ask <row> "<question>"`, which writes the question
+under **Open decisions** in its branch, and ends its turn. The other rows go on. The lead
+puts the open questions to the user in one message, once. When the user answers, the lead runs
+`tickets.py answer <row> "<the user's words>"`, which writes the answer beside the question, and
+sends the printed message to the agent that asked. That agent still has its whole
+conversation, so nothing is read again.
+
+**Only the user answers.** The lead passes on the user's words and adds none, and it does not
+answer a question to keep a run going. That is **not enforced**: the answer is in the pull
+request with its date, for the user to read.
+
+### A follow-up reopens the ticket
+
+A red CI run, a review comment or a question about a row that ended goes to the agent that did
+the work: `tickets.py reopen <row> --reason "<follow-up>"`. A second agent would read
+everything again and could undo a decision whose reason it never saw. The locked registration stays
+as it is. Work that changes the row's question is no follow-up; it is a new row (5.8).
+
+An agent can be lost, for example when its session was deleted. Only then does a new `row-worker`
+get the ticket, with the brief that `wake`, `answer` and `reopen` print, and it starts from the
+record, the handoff note and the branch.
+
+### Each ticket leaves a handoff note
+
+`docs/plan/handoffs/<row>-<name>.md` states what was decided and why, what failed, what is
+verified and what is not, and the first action for whoever continues (5.5). The agent writes it
+during the work. `tickets.py end` refuses while a part is a placeholder, while the
+record is not settled, or while a change is not committed. The brief of a row that waited for
+this one points to its note. That a note is true is **not enforced**; a reviewer opens what it cites.
+
+### Merging
+
+A row that waits for another needs that row's branch in the default branch. The lead merges a
+finished row only when the session-zero table of `docs/plan/README.md` answers "yes" to "May
+the agent merge a finished row", and never a load-bearing row (3.2). Without that answer the
+finished rows wait for the user, and a run ends with `RUN WAITS` at the first row that needs one.

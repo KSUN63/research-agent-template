@@ -14,7 +14,12 @@ Exploratory code belongs in ``.scratchpad/``, which this gate does not cover.
 In the implementation phase the gate also needs one step record in ``docs/plan/steps/`` that
 a person approved and that is not closed (Rule 5.8). The expectation of a step is written
 and examined before its code. A person who needs an edit outside a step, such as a typo in a
-comment, starts the session with ``SKIP_STEP_GATE=1``.
+comment, starts the session with ``SKIP_STEP_GATE=1``. A ticket that was reopened for a
+follow-up (Rule 5.12) may also edit the code in its worktree while it is reopened, although
+its record is settled.
+
+The gate judges a file in the checkout that holds it, so a parallel row in a worktree needs a
+record in that worktree.
 
 This gate is advisory about order and does not protect a result, so it fails open: input
 that it cannot read lets the tool call proceed.
@@ -27,13 +32,25 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _common import BadEvent, CodeFolders, emit, phase, project_dir, read_event, step_records
+from _common import (
+    BadEvent,
+    CodeFolders,
+    emit,
+    holding_checkout,
+    phase,
+    project_dir,
+    read_event,
+    reopened,
+    step_records,
+)
 
 
 def step_gate(root: Path, rel: Path) -> None:
     """Deny the edit when no step record is approved and open."""
     records = step_records(root)
     if records is None or os.environ.get("SKIP_STEP_GATE") == "1" or records.in_work():
+        return
+    if reopened(root):
         return
     states = ", ".join(f"{r.name} is {r.state}" for r in records.all()) or "there is no record"
     emit(
@@ -71,6 +88,7 @@ def main() -> None:
     target = Path(raw)
     if not target.is_absolute():
         target = Path(event.get("cwd") or root) / target
+    root = holding_checkout(root, target)
     try:
         rel = target.resolve().relative_to(root)
     except ValueError:

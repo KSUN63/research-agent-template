@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task, Skill
 
 # Work item
 
-`docs/rules/sequencing.md` 5.0, 5.1, 5.4, 5.8 and 5.10, and `docs/rules/change-scope.md` are
+`docs/rules/sequencing.md` 5.0, 5.1, 5.4, 5.8, 5.10 and 5.12, and `docs/rules/change-scope.md` are
 the authority.
 
 ## 1. Check the phase
@@ -35,27 +35,32 @@ It lists the rows in work, here and in every other worktree of this repository, 
 ready row with whether it may start now. In a plan without a Touches column one row runs at
 a time: take the first ready row and go on to section 3.
 
-When more than one row may start, this session is the **lead**. For each row that it starts,
-in row order:
+When more than one row may start, or when a run is open (`tickets.py goal`), this session is the
+**lead**, and every row is a ticket (5.12). The lead works no row itself in a run. Each turn:
 
-1. Create a worktree on the branch `step/<row>-<short-name>`, cut from the default branch.
-   Inside it, run `python3 tools/step_record.py new <row> <short-name> --from-plan`, and run
-   `ready` again before the next row, because a started row changes what the others may do.
-   A row without a registration in the plan gets its record through `/register-step`
-   instead, and waits for the user's approval.
-2. Write the brief from files: the plan row, its registration, the attempt ids that it
-   cites, its budget, its Touches folders and these rules. The parallel session works only
-   in its worktree and changes only those folders. It makes no worktree of its own and does
-   not message the other sessions. It runs sections 3 to 9 of this skill and ends with its
-   own pull request.
-3. Start the row by the best means that the client offers. That is a new session where the
-   client has a tool for one, and else a subagent in the row's worktree. Without either,
-   write the brief to `docs/plan/local/<row>-<short-name>.md` in that worktree, and the user
-   starts it.
-4. Tell the user in one line which rows run where.
+1. Run `python3 tools/tickets.py next`. It states which rows to dispatch, which agents to wake
+   and what to ask. Follow it; do not choose other rows.
+2. **Dispatch.** `python3 tools/tickets.py start <rows>` makes each worktree, branch, locked
+   record and handoff note, and prints one brief per row. Start one `row-worker` subagent per
+   brief, in the background, all in one message, with the brief as the prompt. Then record each
+   id with `tickets.py agent <row> <id>`. Do not use the worktree option of the subagent tool:
+   it makes a second worktree on another branch. Where the type is not loaded, run it from its file
+   (`working-method.md` 4.7). Where the client has no subagents, give the user the briefs.
+3. **Wake.** `tickets.py wake`, `answer` and `reopen` print a message for the agent that owns the
+   row. Send it to that agent with SendMessage. A new agent gets the row only when the old one
+   cannot be reached.
+4. **Wait without turns.** While a ticket waits for a job, keep one `python3 tools/tickets.py
+   watch` running as a background command, with the longest timeout that the client allows. Do
+   not poll, and do not `sleep`.
+5. **Ask.** Put the questions that `next` lists for the user in one message, once each. Never
+   answer one yourself.
+6. **Read what ended.** Read the handoff note and the record of each ticket that ended, commit
+   nothing of it here, and merge it only where `next` says that the user allowed it.
+7. In a run, end the turn with `python3 tools/tickets.py check`. When it prints `RUN DONE`,
+   `RUN WAITS` or `RUN SPENT`, go to section 8.
 
-The lead may run one of the rows itself, in that row's worktree. It reads each row's report
-when the row ends, runs `ready` again, and starts what has become ready. `ready` sees the
+A row without a registration in the plan gets its record through `/register-step` instead, and
+waits for the user's approval. Tell the user in one line which rows run. The tools see the
 worktrees of this machine only, so a row that runs elsewhere is tracked through its Branch
 cell in the plan.
 
@@ -179,7 +184,8 @@ never the report.
 
 At the end of each chunk, write a handoff for a reader who has none of this conversation. It
 states what exists, and what is verified and what is `not-verified`, with numbers and their
-source. It also states the exact commands including the interpreter, the traps with the ids
+source. The row of a ticket has its note in `docs/plan/handoffs/`, and `tickets.py end` refuses
+without it (5.12). It also states the exact commands including the interpreter, the traps with the ids
 of their attempt entries, and the first action of the next step.
 
 ## Where the step stops (5.10)
@@ -213,5 +219,5 @@ prints.
 **A stop holds up its own row, not the run.** Write the question under **Open decisions** of
 the plan, with the row that it blocks, and go on with the next ready row, up to the cap. At
 the end of the turn, ask every open question in one message, so that the user answers them
-together. A parallel session that stops writes its question in its own branch, ends its turn
-with a handoff, and the lead asks the user (5.10).
+together. The agent of a ticket runs `python3 tools/tickets.py ask <row> "<question>"`, commits
+and ends its turn; the lead asks the user, and the answer wakes that same agent (5.12).
