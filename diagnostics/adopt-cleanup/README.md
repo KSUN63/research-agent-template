@@ -36,8 +36,8 @@ finding, one type error and unformatted code, a failing test, and a 1.6 MB resul
 
 ## Result on 2026-12-12
 
-All thirteen expectations held; `output.txt` holds the run, with the local folders replaced
-by `<work>` and `<home>`.
+All thirteen expectations held. `git show v0.0.2:diagnostics/adopt-cleanup/output.txt` prints
+the run, with the local folders replaced by `<work>` and `<home>`.
 
 | Expectation | Held |
 | --- | --- |

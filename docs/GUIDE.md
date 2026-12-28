@@ -247,7 +247,7 @@ finished until it passes.
 A new feature is tried in `diagnostics/<feature>/` before it is merged into `template/`. The
 folder stays afterward so that the run can be repeated. `diagnostics/step-records/` walks one step
 through registration, approval, a contradicted result, analysis and acceptance in a
-generated project, and holds the recorded output.
+generated project. Its recorded output is in the tag `v0.0.2`.
 
 Every change is made on its own branch, cut from `dev`, and reaches `dev` through a pull
 request. A release is a pull request from `dev` into `main`, followed by a tag such as
@@ -260,7 +260,7 @@ once its pull request is merged.
 | --- | --- |
 | Generated projects pass lint, types, registry checks, pre-commit and their tests | verified on Linux arm64 and macOS arm64, Python 3.11 to 3.13, Copier 9.19 |
 | Invalid answers are refused; `copier update` applies a change | verified |
-| Step records: the tool, the guard, the gate on `src/` and the gate at the end of a turn | verified as subprocesses: `template/tests/` and the 28 decisions of `diagnostics/step-records/output.txt`, on macOS arm64 |
+| Step records: the tool, the guard, the gate on `src/` and the gate at the end of a turn | verified as subprocesses: `template/tests/` and the 28 decisions of `git show v0.0.2:diagnostics/step-records/output.txt`, on macOS arm64 |
 | `/plan-project` with `/survey-prior-work` and the `literature-scout` agent | ran once in a live planning session on 2026-11-29: six scouts, 26 entries, a plan of 5 steps. `diagnostics/skills-trial/` holds the report and the 16 problems it found; 12 led to edits, and the edited skills have not run again. |
 | `/work` with `/register-step`, the gate on `src/` and `/reevaluate` | ran once in a live implementation session on 2026-11-29, on one step of a trial project, with an agent session approving in place of the user. The trial found two defects in the tool and the guards, which are fixed and tested. `reevaluate_gate.py` had no reason to block there, so its block is verified as a subprocess only. The skills as edited after the trial have not run again. |
 | Workflows on GitHub Actions | verified for Template CI on 2026-11-29: [green on `main`](https://github.com/KSUN63/research-agent-template/actions/runs/46181683243) at commit `511e182`, and [red on a deliberately failing test](https://github.com/KSUN63/research-agent-template/actions/runs/46351377418) in the generation step. The workflow of a generated project has not run on GitHub. |

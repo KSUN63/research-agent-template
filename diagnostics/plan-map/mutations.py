@@ -6,7 +6,7 @@ folder, removes one protection from the copy of ``plan_map.py``, and runs the pl
 there. A mutation that leaves every test passing would mean that the tests cannot see that
 defect (``working-method.md`` 4.6).
 
-Usage: ``python3 diagnostics/plan-map/mutations.py | tee diagnostics/plan-map/mutations.txt``
+Usage: ``python3 diagnostics/plan-map/mutations.py``
 """
 
 from __future__ import annotations

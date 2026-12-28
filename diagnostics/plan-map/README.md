@@ -18,14 +18,14 @@ it, they can learn the gist of a plan without reading all of it.
 | File | Content |
 | --- | --- |
 | `run_checks.py` | Writes 16 sample repositories into `out/`, runs `check` and `build` on each, and parses the script of each built page with `node --check` |
-| `output.txt` | The recorded output of the last run of `run_checks.py` |
+| `git show v0.0.2:diagnostics/plan-map/output.txt` | The recorded output of `run_checks.py`, in the tag |
 | `mutations.py` | Removes one protection at a time from a copy of the tool and runs the template's plan map tests against it |
-| `mutations.txt` | The recorded output of the last run of `mutations.py` |
+| `git show v0.0.2:diagnostics/plan-map/mutations.txt` | The recorded output of `mutations.py`, in the tag |
 | `out/` | The sample repositories and pages of the last run; not tracked by git. `out/sample/docs/notebook/plan.html` is the twelve-row example |
 
 ```bash
-python3 diagnostics/plan-map/run_checks.py | tee diagnostics/plan-map/output.txt
-uvx --with pytest python diagnostics/plan-map/mutations.py | tee diagnostics/plan-map/mutations.txt
+python3 diagnostics/plan-map/run_checks.py
+uvx --with pytest python diagnostics/plan-map/mutations.py
 ```
 
 ## What was tested, and what it found

@@ -6,7 +6,7 @@ the exit code and the reasons. The ``sample`` case is a twelve-row plan in four 
 page is kept for a look in a browser. The script of each built page is parsed with
 ``node --check`` when ``node`` is on PATH.
 
-Usage: ``python3 diagnostics/plan-map/run_checks.py | tee diagnostics/plan-map/output.txt``
+Usage: ``python3 diagnostics/plan-map/run_checks.py``
 """
 
 from __future__ import annotations

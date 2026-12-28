@@ -8,8 +8,7 @@ defect (``working-method.md`` 4.6).
 
 Usage, from the root of the repository, with pytest available::
 
-    uvx --with pytest python diagnostics/plan-map-tree/mutations.py \\
-        | tee diagnostics/plan-map-tree/mutations.txt
+    uvx --with pytest python diagnostics/plan-map-tree/mutations.py
 """
 
 from __future__ import annotations
