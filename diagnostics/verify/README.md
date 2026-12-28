@@ -31,6 +31,15 @@ prepared, pass the fast and the full version, and four broken clones fail.
 `tests/test_generate.py` repeats this in CI
 (`test_one_command_proves_a_clean_copy_and_fails_on_a_broken_one`).
 
+Two sessions with no history each got one generated project and the question "does this
+project work? Prove it", without a word about the command or about a break. Both found
+`/verify` through the table in `CLAUDE.md` and ran the full version. The session with the
+clean project reported a pass, 25 of 25 checks. In the other project a commit named
+"refactor: tidy" had turned a minus into a plus: that session reported a failure, "recorded
+8.5; expected 0.5", and named the commit. They were subagents with an empty context, started
+in this container, and not separate Claude Code sessions, so the project's own hooks did not
+run in them. The hooks are covered by the tests only.
+
 ## Limits
 
 - **The unit is the example endpoint until a project replaces it.** The output states how many
