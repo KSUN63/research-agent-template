@@ -62,6 +62,8 @@ PERSON_FIELDS = ("Status", "Approved by", "Registered", "Plan reviewed by")
 # without a Kind line was written before kinds existed and keeps the full process.
 KINDS = ("setup", "exploratory", "reportable")
 DEFAULT_KIND = "reportable"
+# What a marginal row adds to the text that locks its record. Any other row adds nothing.
+MARGINAL_LOCK = "\nImportance: marginal"
 SETUP_PARTS = ("Done when", "Budget")
 # The line that `done` sets in a setup record, and that an agent does not write by hand.
 DONE = "Done"
@@ -237,6 +239,23 @@ def setup_lock_text(row: object) -> str:
     return "\n".join(cell.strip() for cell in cells)
 
 
+def lock_hash(root: Path, number: int, text: str) -> str:
+    """Return the hash that locks a new record to *text*, the approved text of row *number*."""
+    row = plan_table_row(root, number)
+    marginal = row is not None and row.importance == "marginal"  # type: ignore[attr-defined]
+    return plan_hash(text + MARGINAL_LOCK if marginal else text)
+
+
+def lock_holds(root: Path, number: int, text: str, locked: str) -> bool:
+    """Return whether *text*, the present text of row *number*, is what *locked* stands for.
+
+    A row that was made marginal after its approval breaks the lock, because it would lose its
+    review. A marginal row that was made important keeps it, because more process is always
+    allowed. A row that is not marginal has the hash that it had before importance existed.
+    """
+    return locked in (lock_hash(root, number, text), plan_hash(text + MARGINAL_LOCK))
+
+
 def plan_row(root: Path, number: int) -> str | None:
     """Return the ``### Row <number>`` section of the plan, or ``None`` when there is none.
 
@@ -361,9 +380,9 @@ class StepRecord:
             return False
         if self.kind == "setup":
             row = plan_table_row(root, lock[0])
-            return row is not None and plan_hash(setup_lock_text(row)) == lock[1]
+            return row is not None and lock_holds(root, lock[0], setup_lock_text(row), lock[1])
         block = plan_row(root, lock[0])
-        return block is not None and plan_hash(block) == lock[1]
+        return block is not None and lock_holds(root, lock[0], block, lock[1])
 
     @property
     def running(self) -> bool:
@@ -714,6 +733,8 @@ class Parallel:
 
     def reasons(self, number: int) -> list[str]:
         """Return each reason why row *number* may not start now, or none when it may."""
+        if gap := importance_problem(self._row(number)):
+            return [gap]
         if not self.enabled:
             return [f"{r.name} is {r.state}" for r in self.records.in_work() if r.number != number]
         row = self._row(number)
@@ -776,6 +797,11 @@ class Parallel:
                         f"their rows both change {', '.join(shared)}"
                     )
         return found
+
+
+def importance_problem(row: object | None) -> str:
+    """Return why the importance that a plan row states cannot hold, or ``""``."""
+    return "" if row is None else row.importance_problem  # type: ignore[attr-defined]
 
 
 def _place(where: str) -> str:
@@ -855,7 +881,7 @@ def _from_plan(
         end = text.index("\n### ", start) if part != PARTS[-1] else text.index("\n## Result")
         body = parts[part]
         if part == PARTS[0]:
-            body += f"\n\nLocked to plan row {number}, {plan_hash(block)}."
+            body += f"\n\nLocked to plan row {number}, {lock_hash(records.root, number, block)}."
         text = text[:start] + body + "\n" + text[end:]
     locked = StepRecord(file_name, text)
     return (
@@ -886,7 +912,7 @@ def _setup_from_plan(root: Path, number: int, file_name: str, row: object) -> st
         title=row.step.strip(),  # type: ignore[attr-defined]
         done_when=done_when,
         budget=row.budget.strip() or "none",  # type: ignore[attr-defined]
-        lock=plan_hash(setup_lock_text(row)),
+        lock=lock_hash(root, number, setup_lock_text(row)),
     )
     locked = StepRecord(file_name, text)
     return (
@@ -916,6 +942,10 @@ def cmd_new(
         print(f"{FOLDER}/{file_name} was created. Its registration is written before the work.")
         return 0
 
+    row = plan_table_row(records.root, number)
+    if gap := importance_problem(row):
+        print(f"FAIL {gap} (change-scope.md 3.2). A planning session corrects the row")
+        return 1
     parallel = Parallel(records)
     held = parallel.reasons(number)
     if held and not parallel.enabled:
@@ -924,7 +954,6 @@ def cmd_new(
     if held:
         print(f"FAIL row {number} cannot start now:\n  " + "\n  ".join(held))
         return 1
-    row = plan_table_row(records.root, number)
     kind = row.kind if row is not None else ""  # type: ignore[attr-defined]
     if kind == "setup":
         text = _setup_from_plan(records.root, number, file_name, row)

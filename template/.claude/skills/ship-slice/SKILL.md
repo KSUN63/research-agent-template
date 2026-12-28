@@ -35,9 +35,11 @@ git diff --stat
    ```bash
    python3 tools/verify.py > .scratchpad/verify.txt; tail -n 1 .scratchpad/verify.txt
    ```
+   For a marginal step (3.2), run it with `--fast` instead.
    The Result section of the step record cites the `RESULT` line and the recorded unit.
-2. **Independent review** (4.4) — `/review-component`. Standard and load-bearing tiers.
-3. **Gap analysis** (4.5) — `/gap-analysis`.
+2. **Independent review** (4.4) — `/review-component`. A marginal step has none, and a
+   load-bearing one has two.
+3. **Gap analysis** (4.5) — `/gap-analysis`. A marginal step has none.
 4. **Attempt entry** (6.1) — `/record-attempt`, for the step and for each approach that was
    abandoned inside it.
 5. **Step record** (5.8) — `/reevaluate`. `python3 tools/step_record.py status` reports the
@@ -77,12 +79,12 @@ record the compare URL in the global plan, and state so. Never improvise credent
 ## Checklist
 
 - [ ] One sentence, one done-condition, one concern, within the size limits of 3.4
-- [ ] Tier stated; tests of 3.5 for this kind of change are in the diff
+- [ ] Importance stated as in the plan row; tests of 3.5 for this kind of change are in the diff
 - [ ] Contract complete, `build.py --check` and `selftest.py` pass
 - [ ] Each check has an input for which it fails
-- [ ] The full `tools/verify.py` ends with `RESULT  PASS`; no locked check changed without an agreement
-- [ ] Review record holds the present `reviewed-state`; CRITICALs fixed, MAJORs answered in writing
-- [ ] Gap analysis written, with denominators
+- [ ] The full `tools/verify.py`, or `--fast` for a marginal step, ends with `RESULT  PASS`; no locked check changed without an agreement
+- [ ] Review record holds the present `reviewed-state`; CRITICALs fixed, MAJORs answered in writing (not for a marginal step)
+- [ ] Gap analysis written, with denominators (not for a marginal step)
 - [ ] Attempt entries recorded, failed approaches included
 - [ ] Step record closed: the registration is unchanged, and the analysis is accepted
 - [ ] `memory/PROJECT.md` updated and staged; machine details are in `.local/notes.md` only

@@ -76,7 +76,11 @@ class PlanRow:
 
     @property
     def needs_record(self) -> bool:
-        """Return whether this row's tier requires a step record (``change-scope.md`` 3.2)."""
+        """Return whether this row requires a step record (``change-scope.md`` 3.2).
+
+        Every row does, whatever its importance. The one exception is a row that a plan from
+        before the Importance column marks as trivial, which was closed without a record.
+        """
         return "trivial" not in self.tier.lower()
 
 
