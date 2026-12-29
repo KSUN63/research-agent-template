@@ -79,7 +79,7 @@ checks are locked while a row is in work. The record is `diagnostics/verify/`.
 | --- | --- | --- | --- |
 | 2.1 | Join it with the worktrees of change 1. `guard_checks.py` and `verify_gate.py` judge the lead's checkout, and a ticket's work lies in its own. **Done, #35; tested by script, not seen in a live run** (`diagnostics/verify-worktrees/`) | A test edits a committed check in a ticket's worktree and is denied, and a ticket whose fast form fails cannot end | — |
 | 2.2 | See the new hooks in a live run | `diagnostics/verify/` states what a session did when the gate blocked it | 2.1 |
-| 2.3 | `tickets.py end` runs the form that the ticket's importance asks for, and refuses when it fails. `tickets.py check` asks for the full form before it prints `RUN DONE` | A test for each form, and one in which a failing full form keeps the run open. **Done, #PRNUM; tested by script, not seen in a live run** (`diagnostics/importance-checks/`) | — |
+| 2.3 | `tickets.py end` runs the form that the ticket's importance asks for, and refuses when it fails. `tickets.py check` asks for the full form before it prints `RUN DONE` | A test for each form, and one in which a failing full form keeps the run open. **Done, #43; tested by script, not seen in a live run** (`diagnostics/importance-checks/`) | — |
 
 ## Change 3: tickets under a row, with a chain to the goal
 

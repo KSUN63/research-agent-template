@@ -478,18 +478,22 @@ def test_a_marginal_ticket_ends_on_the_fast_form(repo: Path) -> None:
 
 
 @pytest.mark.adversarial
-@pytest.mark.parametrize("raised_by_the_lead", [True, False])
+@pytest.mark.parametrize(
+    ("at_start", "changed_by_the_lead", "later"),
+    [
+        ("marginal", True, "important"),
+        ("important", True, "marginal"),
+        ("important", False, "marginal"),
+    ],
+)
 def test_the_stricter_of_the_two_plans_decides_the_form(
-    repo: Path, raised_by_the_lead: bool
+    repo: Path, at_start: str, changed_by_the_lead: bool, later: str
 ) -> None:
     """The lead's plan and the worktree's plan may differ: one alone does not lower a row."""
-    set_importance(repo, 1, "marginal" if raised_by_the_lead else "important")
+    set_importance(repo, 1, at_start)
     ok(repo, "start", "1")
     folder = state(repo, 1).folder
-    if raised_by_the_lead:
-        set_importance(repo, 1, "important")
-    else:
-        set_importance(folder, 1, "marginal")
+    set_importance(repo if changed_by_the_lead else folder, 1, later)
     finish(repo, 1)
     ok(repo, "end", "1")
     assert calls(repo) == [f"full {folder.name}"]
