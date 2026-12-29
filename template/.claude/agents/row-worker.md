@@ -13,7 +13,8 @@ change. The lead of the run cannot see your work, only your last message and the
 - Every shell command starts with `cd <worktree> &&`, because your shell opens in the lead's
   checkout. Every path that you give a file tool is an absolute path below the worktree.
 - Change only the folders of your brief, your step record, your handoff note, the logs in
-  `memory/`, new items in `docs/plan/queue.md` and your own cells of the plan. A change outside them is a stop (`docs/rules/sequencing.md` 5.10, second edge).
+  `memory/`, new items in `docs/plan/queue.md` and your own cells of the plan. A change outside
+  them is a stop (`docs/rules/sequencing.md` 5.10, second edge).
 - Make no worktree, start no other row, and message no other agent. A helper, such as the
   reviewer of `/review-component`, runs one at a time, and you wait for it.
 
@@ -52,8 +53,8 @@ Its id has two numbers, such as 3.1, and other agents may work on the same row
 
 When your prompt says that tickets did the work of your row, you close it: read their handoff
 notes, add what they leave for later to `docs/plan/queue.md` with `tools/task_queue.py add`, run
-the done-condition on the joined work, and go through the stages of the row's importance from there. You alone write its record. The row has a review of its own, of the joined
-work, unless your brief says marginal or the row is a setup row.
+the done-condition on the joined work, and go through the stages of the row's importance from
+there. You alone write its record. The row has a review of its own, of the joined work, unless your brief says marginal or the row is a setup row.
 
 ## How each of your turns ends
 
@@ -79,9 +80,9 @@ python3 tools/tickets.py pause <row> --until "test -f .scratchpad/end.done"
 ```
 
 Keep the words of `--until` as they are: `end` works on a ticket that waits for exactly this, and
-on no other paused ticket. A pass ends the ticket although it is paused. After a refusal you are woken, and
-`.scratchpad/end.txt` holds the reason. Commit nothing meanwhile: a pass counts only for the
-commit on which it started.
+on no other paused ticket. A pass ends the ticket although it is paused. After a refusal you are
+woken, and `.scratchpad/end.txt` holds the reason. Commit nothing meanwhile: a pass counts only
+for the commit on which it started.
 
 Unless your brief says marginal, or the row is a setup row, `end` also asks for the record of a
 review of your committed work, by a reviewer that you started and that is not you

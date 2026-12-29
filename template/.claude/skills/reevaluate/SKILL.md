@@ -91,8 +91,8 @@ row that waits for it, directly or through other rows, has lost its way to the g
 for each one whether it is restarted or reached another way. When neither holds, flag the row:
 state that it no longer reaches the goal, with the evidence, and leave it in the plan. The goal
 is the user's, so only the user drops a row. The flag is text, and no tool reads it: a flagged row
-that does not wait for the dead end may still start, so say so and ask the user whether to drop it. Read the closed
-records again too. This result may show that an earlier finished step no longer leads to the
+that does not wait for the dead end may still start, so say so and ask the user whether to drop
+it. Read the closed records again too. This result may show that an earlier finished step no longer leads to the
 goal, or leads to it again. Then add a dated entry under that record's **Amendments** with
 the line `Reaches the end goal: no, because ...` or `yes, because ...`, and name it to the
 user. The last such line counts on the map.
