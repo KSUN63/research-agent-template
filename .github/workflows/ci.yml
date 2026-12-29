@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - part: ticket
-            tests: no_such_test
+            tests: test_a_ticket_ends_only_when
           - part: projects
             tests: test_generated_project_passes
           - part: rest
