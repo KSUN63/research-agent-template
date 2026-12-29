@@ -207,7 +207,7 @@ that were already built are left out.
 | L32 | **Solved**, tested by script. `end` also takes a ticket whose recorded wait is exactly the one of the recipe in `row-worker.md`, so the order of the two commands does not matter. Every other wait is still refused | Task 3.4 |
 | L33 | What a guard on shell commands still does not see. A write by a program whose code is not read: `awk`, `python3 -c` for a locked check, `printf '...\x3e...' \| sh`, `xargs sed -i`, a variable that holds the path. `git diff --output=<path>` counts as reading. A path after a `cd` into the folder above a frozen file, and a pattern such as `tests/*.py`, are not matched. The checks on the diff see all of these at the commit | L20 |
 | L34 | Two tickets in work at once that each register a run get the same id. `memory/runs.jsonl` is merged by union, and `runs.py check` then refuses the merged file ("registers the run R1 a second time"). Two rows that each add an item to `docs/plan/queue.md` meet the same with its ids, or a merge conflict | L22 |
-| L35 | `.claude/hooks/generality.py` of this repository reads a command by its plain text, as `guard_checks.py` did. It refuses commands that only read guarded files, for example one with a `;` directly after the path | L20 |
+| L35 | `.claude/hooks/generality.py` of this repository reads a command by its plain text, as `guard_checks.py` did. It refuses commands that only read guarded files, for example one with a `;` directly after the path. Its check of a commit reads what is staged before the command runs, so `git add <file> && git commit` in one command passes without an entry | L20 |
 
 ## Open decisions
 
