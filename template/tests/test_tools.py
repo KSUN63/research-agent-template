@@ -1364,8 +1364,12 @@ def test_plan_map_lists_the_tickets_of_a_row(repo: Path) -> None:
     page = plan_map_repo(repo, plan.replace("## Open decisions", f"{table}## Open decisions"))
     notes = repo / "docs" / "plan" / "handoffs"
     notes.mkdir(parents=True, exist_ok=True)
-    parts = ("What was decided, and why", "What failed", "What is verified, and what is not")
-    parts += ("First action for whoever continues",)
+    parts = (
+        "What was decided, and why",
+        "What failed",
+        "What is verified, and what is not",
+        "First action for whoever continues",
+    )
     (notes / "02.1-parser.md").write_text("".join(f"## {part}\n\nNothing.\n\n" for part in parts))
     (notes / "02.2-writer.md").write_text("## What failed\n\nTODO\n")
     done = tool("plan_map.py", repo, "build")

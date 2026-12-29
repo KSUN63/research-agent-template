@@ -877,6 +877,7 @@ def test_a_ticket_states_its_importance_in_one_place(repo: Path) -> None:
     assert found == ["marginal", "important", "marginal"], "unstated is important"
     row = module.Ticket(1, "x", "x", "x")
     assert tickets.importance(row) == "important", "the row closes on an important ticket's work"
+    assert "Importance: important (" in tickets.brief(row)
     break_down(repo, TWO[0].replace("marginal", "margnal"))
     assert tickets.importance(held_ticket(repo, "1.1")) == "important"
 

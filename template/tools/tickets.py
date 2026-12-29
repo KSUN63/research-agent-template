@@ -790,6 +790,8 @@ class Tickets:
         row = self.rows(plan)[ticket.row]
         if ticket.part:
             return self._part_brief(plan, ticket, row)
+        weight = self.importance(ticket)
+        weight = row.importance_label if weight == row.importance else weight
         inside = [t for t in self.all() if t.row == ticket.row and t.part]
         closes = (
             f" The tickets {', '.join(t.id for t in inside)} did the work and have joined this "
@@ -803,7 +805,7 @@ class Tickets:
         touches = ", ".join(row.touches or ()) or "no folder besides its own records"
         return (
             f"You own the ticket of row {ticket.row}: {row.step}. Done when: {row.done_when}. "
-            f"Importance: {row.importance_label} (change-scope.md 3.2). "
+            f"Importance: {weight} (change-scope.md 3.2). "
             f"Budget: {row.budget or 'not stated'}. Work only in the worktree {ticket.worktree} "
             f"(branch {ticket.branch}): start each command with `cd {shlex.quote(ticket.worktree)}"
             f" &&` and give each file tool a path below it. Change only {touches}, the record "
