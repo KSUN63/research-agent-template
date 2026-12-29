@@ -1709,6 +1709,17 @@ def test_an_approval_in_the_plan_of_the_ticket_does_not_count(repo: Path) -> Non
 
 
 @pytest.mark.adversarial
+def test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan(repo: Path) -> None:
+    """The lead's approval holds, and that of the worktree fits only the worktree's plan."""
+    held = unreviewed(repo, TWO[0])
+    plan = held.folder / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace(TWO[0], TWO[0].replace("read", "kept")))
+    assert approve(held.folder, 1)
+    git(held.folder, "commit", "-qam", "another ticket, approved by its own agent")
+    assert "It needs a review" in refused(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
 @pytest.mark.parametrize(
     ("before", "later"),
     [
@@ -1763,7 +1774,7 @@ def test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits(repo: 
     [
         (None, "no record in docs/reviews/ is of its committed work (1 files)"),
         ("reviewed-state: e3b0c44298fc1c14\nreviewed-by: r\n", "no record in docs/reviews/"),
-        ("The state {state} was read.\nreviewed-by: r\n", "no record in docs/reviews/"),
+        ("The old reviewed-state: {state}.\nreviewed-by: r\n", "no record in docs/reviews/"),
         ("reviewed-state: {state}\n", "names no reviewer"),
         ("reviewed-state: {state}\nreviewed-by:\n", "names no reviewer"),
         ("reviewed-state: {state}\nreviewed-by: <the id>\n", "names no reviewer"),
