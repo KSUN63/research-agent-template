@@ -52,7 +52,7 @@ def tried(mutation: tuple[str, str, str]) -> tuple[str, list[str]]:
 
 
 def main() -> int:
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(tried, MUTATIONS))
     for name, failed in results:
         print(f"{'caught' if failed else 'MISSED'}  {name}")
