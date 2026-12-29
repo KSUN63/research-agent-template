@@ -79,6 +79,10 @@ produce a minimum number of findings, because that request produces invented fin
 Where a claim is load-bearing, review it from more than one angle — correctness, and whether
 the evidence supports the claim, are different reads and catch different things.
 
+**A review is of one state.** Its record in `docs/reviews/` holds the hash of the files that were
+reviewed and the id of the reviewer. A change after the review needs a new look and a new hash.
+`tickets.py end` compares both for a ticket (5.12).
+
 **Verify the review too.** A reviewer that reports a defect states the file, the line, and
 the concrete input that triggers it; a finding that cannot be reduced to those is not yet a
 finding.

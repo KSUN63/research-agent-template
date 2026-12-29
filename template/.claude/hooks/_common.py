@@ -367,6 +367,22 @@ def has_ticket(root: Path) -> bool:
     )
 
 
+def review_lines(root: Path) -> str | None:
+    """Return what a review record needs for the ticket in *root*, or ``None`` without one (5.12).
+
+    A ticket is reviewed on its committed work, so the state does not vanish with the commit.
+    """
+    module = _tickets()
+    if module is None:
+        return None
+    try:
+        said = module.Tickets(root).review_lines(root)
+    except module.TicketError as exc:
+        print(f"There is no state to review yet: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    return None if said is None else str(said)
+
+
 def run_summary(root: Path) -> str | None:
     """Return the state of an unattended run that this machine has open, or ``None``."""
     module = _tickets()

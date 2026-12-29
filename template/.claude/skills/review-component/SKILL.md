@@ -64,11 +64,17 @@ folder may be refused writes under `.claude/`, so records are not kept there:
 python3 .claude/hooks/stop_gate.py --state
 ```
 
-The record holds, in this order: the `reviewed-state: <hash>` line that the command prints,
-the files that were reviewed, the question that the reviewer received, each finding with
+In the worktree of a ticket, commit the work first and run the command there. It prints the state of
+everything that the ticket changed, as committed, and `tickets.py end` compares the record with it
+(`sequencing.md` 5.12). Elsewhere it prints the state of the changes that are not committed yet, so
+write the record before the commit. When there is nothing to review it prints no state.
+
+The record holds, in this order: the line `reviewed-state: <hash>` that the command prints, a line
+`reviewed-by: <id>` for each reviewer, with the id that the subagent tool returned, the files that were reviewed, the question that the reviewer received, each finding with
 its severity and its answer, and the list of what the reviewer tried. The Stop gate is
 cleared only by a record that holds the hash of the present state of the changed files. An
-edit in the code folders after the record was written changes the hash.
+edit after the record was written changes the hash. Then the reviewer looks at that change too,
+and the record gets the new hash. Never copy a new hash into the record of an older review.
 
 The record is committed with the step, so the reader of the pull request can open it.
 

@@ -21,7 +21,21 @@ A row that is too large for one agent can hold several tickets, such as 3.1 and 
 under **Tickets** of the plan. The commands then take `3.1` where they take a row, and the cap
 counts each ticket. The tickets come together on the branch of the row, so you still get one pull
 request and one result to read for each row. Each ticket passes the verify command of its own
-importance, and the row passes it again on the joined work.
+importance, and the row passes it again on the joined work. An important ticket ends only with a
+review of its committed work by an agent that did not write it.
+
+**You decide what nobody reviews.** Work that the plan marks `marginal` gets the quick check and no
+review, once you approved the breakdown that marks it. Your approval of the plan covers what it
+holds at that moment. When a session breaks a row down later, or changes its tickets, run this in
+your checkout and commit the plan:
+
+```bash
+python3 tools/step_record.py approve breakdown --row 3 --by "<your name>"
+```
+
+It prints what it lets through. Without it the run goes on, and that work is reviewed like the
+rest. The approval is a line at the top of `docs/plan/PLAN.md` with your name and the date. The tools
+cannot prove who wrote it, so look for it in the changes of that file.
 
 To see how a piece of work helps your end goal, ask the session, or run
 `python3 tools/tickets.py chain 3.1`, or `chain 3` for a whole row. It prints what the work produces,

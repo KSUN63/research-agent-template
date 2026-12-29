@@ -546,6 +546,39 @@ def test_record_guard_denies_an_agent_approving_the_plan(working: Path) -> None:
     assert record_guard(working, harmless) == ""
 
 
+@pytest.mark.adversarial
+def test_record_guard_denies_an_agent_approving_a_breakdown(working: Path) -> None:
+    """The line lets marginal work skip its review, so a person's command writes it (3.2)."""
+    plan = write_plan(working)
+    line = "Breakdown approved: row 3, A, 2026-01-01, 0123456789abcdef"
+    text = plan.read_text()
+
+    def change(old: str, new: str) -> dict[str, object]:
+        given = {"file_path": PLAN, "old_string": old, "new_string": new}
+        return {"tool_name": "Edit", "tool_input": given, "cwd": str(working)}
+
+    whole = text.replace("Status: approved", f"Status: approved\n{line}")
+    write = {"tool_name": "Write", "tool_input": {"file_path": PLAN, "content": whole}}
+    for event in (
+        change("Status: approved", f"Status: approved\n{line}"),
+        write,
+        bash(f"sed -i 's/^Status: approved/&\\n{line}/' {PLAN}"),
+        bash(f"cat >> {PLAN} <<EOF\n{line}\nEOF"),
+        bash("python3 tools/step_record.py approve breakdown --row 3 --by A"),
+    ):
+        out = json.loads(record_guard(working, event))["hookSpecificOutput"]
+        assert out["permissionDecision"] == "deny", event
+    plan.write_text(whole)
+    assert "deny" in record_guard(working, change("0123456789abcdef", "fedcba9876543210"))
+    for event in (
+        change("The next unit runs", "The next unit runs on the fixture"),
+        change(f"{line}\n", ""),
+        bash(f"grep 'Breakdown approved:' {PLAN}"),
+        bash(f"git add -- {PLAN}"),
+    ):
+        assert record_guard(working, event) == "", event
+
+
 def bash(command: str) -> dict[str, object]:
     return {"tool_name": "Bash", "tool_input": {"command": command}}
 

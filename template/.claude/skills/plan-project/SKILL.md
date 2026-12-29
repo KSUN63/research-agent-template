@@ -185,7 +185,7 @@ other change of the path goes back to step 2.
   `important, load-bearing` (`change-scope.md` 3.2). Write `marginal` only where an error would
   be seen soon, cost little and reach no result. A reportable row is never marginal, and
   neither is one that changes a check, a frozen value or the ledger schema. When you present the plan, name the
-  marginal rows, because nobody reviews them.
+  marginal rows, because nobody reviews them once the user approved it.
 - **Give every row its Touches cell**: the folders or files that it changes, or `none`
   (`change-scope.md` 3.3). Its own step record and its own cells of the plan are not listed.
   List a folder that is in doubt, because an overlap only makes two rows take turns. Two
@@ -199,7 +199,8 @@ other change of the path goes back to step 2.
   which you find no honest user is a question to raise, and not a sentence to fill in.
   Give parts that can run at once separate folders. Most rows need no tickets, and work with a
   question of its own is a row. The registration stays with the row. Name the marginal tickets
-  when you present the plan.
+  when you present the plan. The approval of the plan covers them as they are then; a ticket that is
+  added or changed later counts as important until the user approves that breakdown (3.2).
 - **State the cap beside the budget.** The line `Rows in work at once:` under **Budget** in
   `docs/plan/README.md` says how many rows may be in work together, three by default. When
   you present the plan, say which rows could run together and what that costs from the
@@ -269,7 +270,7 @@ words. `<folder>` is the name of the project's folder:
 | Part | Text |
 | --- | --- |
 | Question | `Do you approve the plan of <folder> and the resources that it uses?` |
-| First option | `Approve the plan`, with the number of steps and the estimated total of the runs |
+| First option | `Approve the plan`, with the number of steps, the estimated total of the runs, and the ids of the marginal rows and tickets, which nobody will review |
 | Other options | `Change something` and `Not yet` |
 
 **The user's answer is the approval.** The hook `record_approval.py` reads it from the prompt and

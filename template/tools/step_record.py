@@ -22,6 +22,10 @@ Usage
     A person approves the registration. This locks it.
 ``python3 tools/step_record.py approve plan --by "A. Author"``
     A person approves the global plan. This locks every registration that the plan states.
+``python3 tools/step_record.py approve breakdown --row 3 --by "A. Author"``
+    A person approves what the plan marks marginal in row 3, a row or its tickets, after the
+    plan itself was approved. Only then does that work skip its review (change-scope.md 3.2).
+    ``approve plan`` does the same for every row of the plan that it approves.
 ``python3 tools/step_record.py accept 3 --by "A. Author"``
     A person accepts the analysis and the proposed changes to the plan. This closes it.
 ``python3 tools/step_record.py done 1``
@@ -64,6 +68,12 @@ KINDS = ("setup", "exploratory", "reportable")
 DEFAULT_KIND = "reportable"
 # What a marginal row adds to the text that locks its record. Any other row adds nothing.
 MARGINAL_LOCK = "\nImportance: marginal"
+# The line above the first section of the plan that says who approved the marginal work of a row,
+# and the hash of the breakdown that this person approved (change-scope.md 3.2).
+BREAKDOWN = "Breakdown approved"
+BREAKDOWN_LINE = re.compile(
+    rf"^{BREAKDOWN}: row (\d+), .*\S, \d{{4}}-\d\d-\d\d, ([0-9a-f]{{16}})[ \t]*$", re.MULTILINE
+)
 SETUP_PARTS = ("Done when", "Budget")
 # The line that `done` sets in a setup record, and that an agent does not write by hand.
 DONE = "Done"
@@ -283,8 +293,24 @@ def plan_approved(root: Path) -> bool:
     if not path.is_file():
         return False
     text = path.read_text(encoding="utf-8", errors="replace")
-    head = re.split(r"^## ", text, maxsplit=1, flags=re.MULTILINE)[0]
-    return bool(re.search(r"^Status:[ \t]*approved\b", head, flags=re.MULTILINE))
+    return bool(re.search(r"^Status:[ \t]*approved\b", _halves(text)[0], flags=re.MULTILINE))
+
+
+def _halves(text: str) -> tuple[str, str]:
+    """Return what a plan states above its first section, and the rest."""
+    found = re.search(r"^## ", text, flags=re.MULTILINE)
+    return (text[: found.start()], text[found.start() :]) if found else (text, "")
+
+
+def approved_breakdowns(root: Path) -> dict[int, str]:
+    """Return the rows whose marginal work the user approved, each with the hash of that time.
+
+    The caller compares the hash with the present plan. Nothing here can tell who wrote a line:
+    a person's command writes it, and the commit that holds it is what a reader can check.
+    """
+    path = root / PLAN_FILE
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    return {int(row): held for row, held in BREAKDOWN_LINE.findall(_halves(text)[0])}
 
 
 def plan_hash(block: str) -> str:
@@ -1072,9 +1098,7 @@ def cmd_approve_plan(root: Path, by: str) -> int:
     if not path.is_file():
         print(f"FAIL {PLAN_FILE} does not exist.")
         return 1
-    text = path.read_text(encoding="utf-8")
-    found = re.search(r"^## ", text, flags=re.MULTILINE)
-    head, body = (text[: found.start()], text[found.start() :]) if found else (text, "")
+    head, body = _halves(path.read_text(encoding="utf-8"))
     lines = {"Status": "approved", "Approved by": f"{by.strip()}, {date.today().isoformat()}"}
     reason = ""
     if not by.strip():
@@ -1090,13 +1114,75 @@ def cmd_approve_plan(root: Path, by: str) -> int:
         return 1
     changed = []
     for line in head.split("\n"):
+        if line.startswith(f"{BREAKDOWN}:"):
+            continue  # an earlier approval; this one covers the plan as it is now
         name = line.split(":", 1)[0]
         changed.append(f"{name}: {lines[name]}" if name in lines else line)
     path.write_text("\n".join(changed) + body, encoding="utf-8")
+    marked = _marginal_rows(root)
+    for row in marked:
+        _write_breakdown(root, row, by)
+    _say_unreviewed(marked)
     print(
         f"{PLAN_FILE} is approved. Its ready steps may start; "
         "`python3 tools/step_record.py ready` lists them."
     )
+    return 0
+
+
+def _marginal_rows(root: Path) -> dict[int, list[str]]:
+    """Return the rows of the plan that hold marginal work, each with the names of that work."""
+    try:
+        import plan_steps
+    except ImportError:
+        return {}
+    table = plan_steps.StepsTable.load(root)
+    return {n: marked for n in sorted(table.rows) if (marked := table.marked_marginal(n))}
+
+
+def _write_breakdown(root: Path, row: int, by: str) -> None:
+    """Write who approved the present breakdown of *row*, in place of an earlier line."""
+    import plan_steps
+
+    path = root / PLAN_FILE
+    held = plan_steps.StepsTable.load(root).breakdown_hash(row)
+    head, body = _halves(path.read_text(encoding="utf-8"))
+    lines = [ln for ln in head.split("\n") if not ln.startswith(f"{BREAKDOWN}: row {row},")]
+    known = [i for i, ln in enumerate(lines) if ln.startswith(("Approved by:", f"{BREAKDOWN}:"))]
+    who = " ".join(by.split())
+    lines.insert(known[-1] + 1, f"{BREAKDOWN}: row {row}, {who}, {date.today()}, {held}")
+    path.write_text("\n".join(lines) + body, encoding="utf-8")
+
+
+def _say_unreviewed(marked: dict[int, list[str]]) -> None:
+    """Print what an approval lets through without a review."""
+    if marked:
+        names = ", ".join(name for found in marked.values() for name in found)
+        print(f"Approved as marginal, so nobody reviews it while its lines stay as they are: {names}.")
+
+
+def cmd_approve_breakdown(root: Path, row: int | None, by: str) -> int:
+    """Record that a person approved what the plan marks marginal in one row."""
+    marked = _marginal_rows(root)
+    reason = ""
+    if row is None:
+        reason = "--row states the row whose marginal work is approved"
+    elif not by.strip():
+        reason = "--by states who approves"
+    elif not plan_approved(root):
+        reason = f"{PLAN_FILE} is not approved. `approve plan` covers its marginal work too"
+    elif row not in marked:
+        reason = f"{PLAN_FILE} marks nothing in row {row} as marginal"
+    elif gaps := Parallel(StepRecords(root)).ticket_gaps(row):
+        reason = "; ".join(gaps)
+    elif not re.search(r"^Approved by:", _halves((root / PLAN_FILE).read_text())[0], re.MULTILINE):
+        reason = f"the top of {PLAN_FILE} holds no line `Approved by:`"
+    if reason or row is None:
+        print(f"FAIL the breakdown was not approved: {reason}.")
+        return 1
+    _write_breakdown(root, row, by)
+    _say_unreviewed({row: marked[row]})
+    print(f"The approval is in {PLAN_FILE}. Commit that file.")
     return 0
 
 
@@ -1192,8 +1278,8 @@ def cmd_check(records: StepRecords, staged: bool, base: str | None) -> int:
 
 
 def _row_or_plan(value: str) -> int | str:
-    """Return the row number that *value* states, or the word ``plan``."""
-    return value if value == "plan" else int(value)
+    """Return the row number that *value* states, or the word ``plan`` or ``breakdown``."""
+    return value if value in ("plan", "breakdown") else int(value)
 
 
 def main() -> int:
@@ -1221,9 +1307,11 @@ def main() -> int:
         person.add_argument(
             "number",
             type=_row_or_plan if command == "approve" else int,
-            help="the plan row; `approve` also takes the word plan",
+            help="the plan row; `approve` also takes the words plan and breakdown",
         )
         person.add_argument("--by", required=True, help="the name of the person")
+        if command == "approve":
+            person.add_argument("--row", type=int, help="the row, for `approve breakdown`")
 
     check = sub.add_parser("check", help="check the format and the locks")
     mode = check.add_mutually_exclusive_group()
@@ -1240,6 +1328,8 @@ def main() -> int:
         return cmd_ready(records)
     if args.command == "approve" and args.number == "plan":
         return cmd_approve_plan(records.root, args.by)
+    if args.command == "approve" and args.number == "breakdown":
+        return cmd_approve_breakdown(records.root, args.row, args.by)
     if args.command == "approve":
         return cmd_approve(records, args.number, args.by)
     if args.command == "accept":

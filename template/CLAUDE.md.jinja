@@ -67,9 +67,9 @@ Each phase is a separate session (5.0). A file carries the result to the next se
 conversation does not. The SessionStart hook states the present phase.
 
 **Implementation work starts with `/work`.** It reads the plan and the prior attempts, and runs
-the stages that the importance of the row requires (3.2): `marginal` needs no review, and
-`important`, which a row is when it states nothing, needs one. A comment, a docstring or
-formatting needs lint only. The kind of the row sets where the agent stops. The agent closes a
+the stages that the importance of the row requires (3.2): `marginal` needs no review once the
+user approved that mark, and `important`, which a row is when it states nothing, needs one. A
+comment, a docstring or formatting needs lint only. The kind of the row sets where the agent stops. The agent closes a
 setup row when its done-condition passes. An exploratory row records a false assumption and goes
 on, and a reportable row stops at all three edges of 5.10. Ready rows that change different
 folders may run at once, each in its own worktree, up to the cap in `docs/plan/README.md` (5.1).

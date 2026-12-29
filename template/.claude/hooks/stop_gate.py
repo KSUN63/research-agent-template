@@ -16,6 +16,10 @@ the present content of the changed files. ``python3 .claude/hooks/stop_gate.py -
 prints that hash. A record of an earlier state, an empty file, and a file with a later
 date do not clear the gate.
 
+In the worktree of a ticket, ``--state`` prints the state of its committed work instead, which
+``tools/tickets.py end`` asks for (``sequencing.md`` 5.12). Elsewhere it refuses when nothing
+differs from the last commit, because the hash of nothing would fit any work.
+
 The gate blocks once per state. When the same unreviewed state returns, the turn ends and a
 message states that the source is unreviewed, so that a person decides. A record can be
 written without a review; the gate cannot detect that, and the record is in the pull
@@ -33,8 +37,10 @@ from _common import (
     CodeFolders,
     changed_under,
     emit,
+    holding_checkout,
     project_dir,
     read_event,
+    review_lines,
     state_of,
     step_records,
 )
@@ -65,11 +71,24 @@ def setup_in_work(root: Path) -> str:
 
 def main() -> None:
     if "--state" in sys.argv:
-        root = project_dir({})
+        named = project_dir({})
+        root = holding_checkout(named, Path.cwd() / "x")
+        ticket = review_lines(root)
+        if ticket is not None:
+            print(ticket)
+            return
         changed = changed_under(root)
         if changed is None:
             print(f"git could not report the state of {CodeFolders(root).label()}", file=sys.stderr)
             raise SystemExit(2)
+        if not changed:
+            print(
+                f"Nothing in {CodeFolders(root).label()} differs from the last commit, so there "
+                "is no state to review. Write the record before the work is committed; for a "
+                "ticket, run this in its worktree.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
         print(f"reviewed-state: {state_of(root, changed)}")
         for path in changed:
             print(f"  {path}")
@@ -134,8 +153,8 @@ def main() -> None:
                 f"{len(changed)} files in {code.label()} differ from the last commit and no "
                 f"record in {REVIEWS}/ holds `reviewed-state: {state}`: {files}.\n\n"
                 "/review-component dispatches a reviewer that did not write the code, and "
-                "writes the record. A marginal change (Rule 3.2: a row that the plan "
-                "marks marginal, or a comment, a docstring, formatting) needs no review: state "
+                "writes the record. A marginal change (Rule 3.2: a row that the plan marks "
+                "marginal and whose breakdown the user approved, or a comment, a docstring, formatting) needs no review: state "
                 "that it is marginal, and finish. This gate "
                 "does not block the same state twice."
             ),

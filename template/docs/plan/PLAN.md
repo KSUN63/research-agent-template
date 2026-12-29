@@ -5,7 +5,8 @@ Approved by: —
 
 <!-- The user approves the plan in the question prompt of `/plan-project`, and a hook sets the two
      lines above. An agent does not set them. The status is `outline` while the
-     user and the agent agree on the path, then `draft`, then `approved`.
+     user and the agent agree on the path, then `draft`, then `approved`. The approval adds one line
+     `Breakdown approved` for each row that holds marginal work, which nobody reviews.
      Until then the phase gate denies edits under src/. `/onboard` draws its outline with the user, and `/plan-project` works out the steps. -->
 
 ## At a glance
@@ -71,7 +72,9 @@ number that the end goal reports, or a check that guards one.
 
 The **Importance** of a row says how much an error in it would matter, and the user approves
 it with the plan. A **marginal** row gets the quick checks and no review. An **important** row
-gets a review, and `important, load-bearing` a second one and a person's approval. A cell that
+gets a review, and `important, load-bearing` a second one and a person's approval. The mark
+`marginal` counts once the user approved it, with the plan or later with `python3
+tools/step_record.py approve breakdown --row <n> --by "<name>"`. A cell that
 reads `—` means important. A reportable row is never marginal. The kind of a setup row fixes its
 stages, whatever its importance.
 
@@ -109,8 +112,10 @@ ticket has the number of its row and its own, such as the first ticket of row 2,
 Ticket cell says what it produces. Its done-condition is a command and its expected result. Its
 folders lie inside the Touches cell of its row, and it waits only for tickets of the same row. An
 Importance cell that reads `—` means important. The table keeps exactly these columns, and
-`tools/tickets.py` starts no row whose tickets it cannot read. The registration and the approval
-stay with the row.
+`tools/tickets.py` starts no row whose tickets it cannot read. The registration stays with the row,
+and a ticket starts without an approval of its own. A `marginal` ticket gets no review only while
+the user's approval of the breakdown fits: a ticket of the row that is added or changed later ends
+that approval, and the marginal tickets then count as important (`change-scope.md` 3.2).
 
 An important ticket also says how it helps. **Used by** names what uses its product: a ticket, a
 row, or a part of the end goal as `## Overview` names it, separated by commas. **Lost without it**

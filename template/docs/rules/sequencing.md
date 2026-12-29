@@ -106,7 +106,8 @@ A step is closed when, in this order:
 1. its tests and its edge-case battery (4.3) pass, and `python3 tools/verify.py` ends with
    `RESULT  PASS` in its full version (4.10). A marginal step (3.2) needs its tests and the
    version with `--fast`;
-2. it has had an independent review (4.4), unless it is marginal;
+2. it has had an independent review (4.4), unless it is marginal and the user approved the
+   breakdown that says so (3.2);
 3. its gap analysis (4.5) is written, unless it is marginal, including what was specified,
    implemented, tested and run, and the difference between them;
 4. its step record holds the result, the analysis and the consequence for the plan, and a
@@ -482,7 +483,8 @@ the one agent that owns it. A row that is too large for one agent holds several 
 stated below. `tools/tickets.py` keeps the tickets, and every row of a run is one.
 A ticket ends only when `tickets.py end` has seen `python3 tools/verify.py` pass in its worktree
 (4.10): with `--fast` for a marginal ticket, and in full for every other, one that states no
-importance included (3.2). A row that holds an important ticket closes on the full form. The gate
+importance included (3.2). A row that holds an important ticket closes on the full form. `end` also
+asks for the review of everything that is not marginal, as stated below. The gate
 at the end of a turn judges the lead on its own checkout, and never on the work of a ticket.
 
 ### The loop
@@ -538,8 +540,9 @@ row itself.
 A row is broken down in the table under `## Tickets` of `docs/plan/PLAN.md`, one line for each
 ticket, such as 3.1 and 3.2. The line states one done-condition, the importance (3.2), the folders,
 the tickets that it waits for, and its chain to the end goal. **The registration stays with the
-row, so a breakdown needs no approval of its own.** It is written before the work of the row starts.
-A row without a line there is one ticket.
+row, so a breakdown needs no approval before its work starts.** It is written before the work of
+the row starts. The mark `marginal` is the exception: it counts only once the user approved the
+breakdown (3.2). A row without a line there is one ticket.
 
 | Point | Rule |
 | --- | --- |
@@ -569,6 +572,7 @@ asks how a piece of work helps, the answer is that output with the latest eviden
 explanation. The tool finds names and links. That the named user really needs the work, and that
 the loss is real, is **not enforced**: the plan critic judges it, and the user when approving. A
 chain that is written after the approval has been judged by neither, so say so when you present it.
+The approval of the marginal work of that row does not judge it either.
 
 A table written before the last two columns existed keeps working. Its tickets start without a
 chain, and `chain` says what is not stated and goes on from the row. A breakdown that is
@@ -594,6 +598,42 @@ one place holds it and one agent writes it:
    command again, on the joined work, and in full when a ticket of the row was important.
 5. The row is one pull request, as any row (3.4). A follow-up after step 4 reopens the row, and
    not one of its tickets.
+
+### What a ticket has to pass
+
+| Work | Verify command | Review | Who merges it |
+| --- | --- | --- | --- |
+| Marginal, and the user approved the breakdown (3.2) | `--fast` | None | The lead: a ticket joins the branch of its row, and a row goes to the default branch when "May the agent merge" is answered with yes |
+| Marginal, without that approval | As important work | As important work | As important work |
+| Important | Full | One, of its committed work | As above, after the review |
+| Load-bearing row | Full | Two, by different reviewers | A person |
+| A setup row, and a ticket in one | As its importance asks | None: the kind fixes its stages (3.2) | As above |
+
+A row that holds an important ticket is important when it closes, so the joined work has a review
+of its own. That review may rest on those of the tickets.
+
+**`end` asks for a review record that belongs to the work that is being ended.** The record is a file
+in `docs/reviews/`, committed in the worktree, with these two lines:
+
+```text
+reviewed-state: <the hash that `python3 .claude/hooks/stop_gate.py --state` prints>
+reviewed-by: <the id of the reviewer>
+```
+
+- **The state** covers every file that the ticket changed against the branch that it goes to, as
+  committed, and the id of the ticket. A later commit that changes such a file makes the review
+  stale, and so does the record of another ticket. What closing writes is left out: `docs/plan/`
+  except `docs/plan/frozen/`, `docs/reviews/`, `docs/reports/`, `docs/notebook/` and `memory/`.
+- **The reviewer** is not the agent that `tickets.py agent` recorded for the ticket.
+- **A ticket that changed no file outside those folders** still needs a review, of its result. A later
+  change of that result is not noticed.
+- **A follow-up** needs a new review when it changed the work, and none when it did not.
+
+`join` and `next` ask again before a merge. When the plan changed so that the approval no longer
+fits, or a commit came after the review, the ticket is reopened for the review.
+
+The tool compares hashes and names. That a review took place, and that the named reviewer exists, is
+**not enforced**: the record states what was tried, for the user to read.
 
 ### Tickets do not collide
 
@@ -643,7 +683,8 @@ record, the handoff note and the branch.
 `docs/plan/handoffs/<row>-<name>.md` states what was decided and why, what failed, what is
 verified and what is not, and the first action for whoever continues (5.5). The agent writes it
 during the work. `tickets.py end` refuses while a part is a placeholder, while the
-record is not settled, while a change is not committed, or while the verify command fails. The brief of a row that waited for
+record is not settled, while a change is not committed, while the review is missing, or while the
+verify command fails. The brief of a row that waited for
 this one points to its note. That a note is true is **not enforced**; a reviewer opens what it cites.
 
 ### Merging
@@ -652,5 +693,6 @@ This is about the default branch. A ticket inside a row joins the branch of its 
 
 A row that waits for another needs that row's branch in the default branch. The lead merges a
 finished row only when the session-zero table of `docs/plan/README.md` answers "yes" to "May
-the agent merge a finished row", and never a load-bearing row (3.2). Without that answer the
+the agent merge a finished row", and never a load-bearing row (3.2). That answer holds for a
+marginal row, which nobody reviewed, only while the user's approval of its breakdown fits. Without that answer the
 finished rows wait for the user, and a run ends with `RUN WAITS` at the first row that needs one.
