@@ -10,8 +10,21 @@ on:
     branches: [main, dev]
 
 jobs:
-  generate:
+  # The tests of test_generate.py in three parts that run at once. The last part is everything
+  # that the others do not name, so a new test always runs. A part that matches no test fails.
+  tests:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: ticket
+            tests: test_a_ticket_ends_only_when
+          - part: projects
+            tests: test_generated_project_passes
+          - part: rest
+            tests: not test_a_ticket_ends_only_when and not test_generated_project_passes
+    name: tests (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,9 +36,20 @@ jobs:
           enable-cache: true
 
       - name: Generate projects and run their checks
-        run: uvx --with copier --with pytest pytest tests/test_generate.py -v
+        run: >-
+          uvx --with copier --with pytest pytest tests/test_generate.py -v --durations=5
+          -k "${{ matrix.tests }}"
 
       - name: The generality check of this repository
+        if: matrix.part == 'rest'
         run: |
           uvx --with pytest pytest tests/test_generality.py -v
           python3 .claude/hooks/generality.py check
+
+  # One answer for the whole run. It passes only when every part has passed.
+  generate:
+    runs-on: ubuntu-latest
+    needs: tests
+    if: always()
+    steps:
+      - run: test "${{ needs.tests.result }}" = success
