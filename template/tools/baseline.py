@@ -19,7 +19,9 @@ see, in the files that ruff would check:
 - ``skipped-test``: a skip or an expected failure inside a test module (3.5).
 
 A caught error that is meant to be ignored is declared where it happens, with a comment
-``# declared fallback: <reason>`` in the handler or on the line of the ``suppress``.
+``# declared fallback: <reason>`` in the handler or on the line of the ``suppress``. Such a
+comment clears the finding, and the author of the code writes it. ``declared`` lists every one
+of them, so that the person who reviews the change judges the reasons.
 
 Each other gate reads the JSON output of its tool, never the text meant for people, because a
 parser of text can count zero findings without notice when a new tool version changes the
@@ -44,6 +46,10 @@ Usage
 ``python3 tools/baseline.py ratchet [--base <ref>]``
     Refuse a ``.baseline.json`` whose counts rose since the last commit, or since the merge
     base with ``<ref>``, so that nobody makes room for a finding by editing the file.
+``python3 tools/baseline.py declared [--base <ref>]``
+    List every finding of the gate ``rules`` that a comment clears, with its reason. The ones
+    that this branch adds come first and are marked ``new``. The branch counts from its merge
+    base with ``<ref>``, by default the default branch.
 """
 
 from __future__ import annotations
@@ -102,6 +108,7 @@ class Gate:
 
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.cleared: list[Finding] = []  # the findings that a comment in the code clears
 
     def command(self, paths: list[str]) -> list[str]:
         """Return the command that prints the findings as JSON."""
@@ -232,7 +239,7 @@ class Mypy(Gate):
 class RuleReader:
     """The findings of the gate ``rules`` in one Python file."""
 
-    DECLARED = re.compile(r"#\s*declared fallback:\s*\S")
+    DECLARED = re.compile(r"#\s*declared fallback:\s*(\S.*)")
     SKIPS = ("skip", "skipif", "skipIf", "skipUnless", "importorskip", "xfail")
     CHECKERS = ("raises", "warns", "fail", "deprecated_call")
 
@@ -242,6 +249,7 @@ class RuleReader:
         self.tree = ast.parse(text)
         name = Path(path).name
         self.is_test = name.startswith("test_") or name.endswith("_test.py")
+        self.cleared: list[Finding] = []  # what a comment clears, with its reason as message
 
     def findings(self) -> list[Finding]:
         """Return every finding, in the order of the lines."""
@@ -251,27 +259,34 @@ class RuleReader:
     def _finding(self, node: ast.AST, code: str, message: str) -> Finding:
         return Finding(self.path, code, getattr(node, "lineno", 0), message)
 
-    def _declared(self, first: int, last: int) -> bool:
-        return any(self.DECLARED.search(line) for line in self.lines[first - 1 : last])
+    def _undeclared(self, found: list[Finding], first: int, last: int) -> list[Finding]:
+        """Return *found*, or nothing when a comment in the lines *first* to *last* clears it."""
+        for line in self.lines[first - 1 : last]:
+            reason = self.DECLARED.search(line)
+            if reason:
+                text = reason.group(1).strip()
+                self.cleared += [Finding(f.path, f.code, f.line, text) for f in found]
+                return []
+        return found
 
     def _errors(self) -> list[Finding]:
+        self.cleared = []
         found = []
         for node in ast.walk(self.tree):
+            here = []
             if isinstance(node, ast.ExceptHandler):
-                if self._declared(node.lineno, node.end_lineno or node.lineno):
-                    continue
                 if all(self._does_nothing(statement) for statement in node.body):
-                    found.append(self._finding(node, "swallowed-error", "the error is ignored"))
+                    here.append(self._finding(node, "swallowed-error", "the error is ignored"))
                 for inner in ast.walk(node):
                     if isinstance(inner, ast.Return) and self._is_number(inner.value):
                         text = "a number is returned in place of the error"
-                        found.append(self._finding(inner, "fallback-number", text))
+                        here.append(self._finding(inner, "fallback-number", text))
+                found += self._undeclared(here, node.lineno, node.end_lineno or node.lineno)
             elif isinstance(node, (ast.With, ast.AsyncWith)):
                 calls = [i.context_expr for i in node.items if isinstance(i.context_expr, ast.Call)]
-                if any(self._name(call.func) == "suppress" for call in calls) and not (
-                    self._declared(node.lineno, node.body[0].lineno)
-                ):
-                    found.append(self._finding(node, "swallowed-error", "the error is ignored"))
+                if any(self._name(call.func) == "suppress" for call in calls):
+                    here.append(self._finding(node, "swallowed-error", "the error is ignored"))
+                found += self._undeclared(here, node.lineno, node.body[0].lineno)
         return found
 
     @staticmethod
@@ -363,7 +378,9 @@ class Rules(Gate):
             path = self.relative(line)
             try:
                 text = (self.root / path).read_text(encoding="utf-8")
-                findings += RuleReader(path, text).findings()
+                reader = RuleReader(path, text)
+                findings += reader.findings()
+                self.cleared += reader.cleared
             except (SyntaxError, ValueError) as error:
                 findings.append(Finding(path, "unreadable", 0, str(error)))
         return findings
@@ -478,10 +495,16 @@ class BaselineTool:
         self.root = root
         self.gates = gates
         self.baseline = Baseline(root / BASELINE_NAME)
+        self.cleared: dict[str, int] = {}
 
     def findings(self, paths: list[str]) -> dict[str, list[Finding]]:
         """Run every selected gate."""
-        return {gate: GATES[gate](self.root).run(paths) for gate in self.gates}
+        found = {}
+        for name in self.gates:
+            gate = GATES[name](self.root)
+            found[name] = gate.run(paths)
+            self.cleared[name] = len(gate.cleared)
+        return found
 
     def check(self, paths: list[str]) -> int:
         """Print each difference from the baseline; return 1 when there is one."""
@@ -491,6 +514,11 @@ class BaselineTool:
             result = compare(gate, self.baseline.counts[gate], count(found), scope or None)
             listed = sum(n for codes in self.baseline.counts[gate].values() for n in codes.values())
             print(f"{gate}: {len(found)} findings, {listed} in the baseline")
+            if self.cleared[gate]:
+                print(
+                    f"  {self.cleared[gate]} more are cleared by a comment in the code; "
+                    "`python3 tools/baseline.py declared` lists them with their reasons."
+                )
             if result.rises and self.baseline.path.exists() and gate not in self.baseline.recorded:
                 print(
                     f"  {BASELINE_NAME} has no section {gate}. When these findings are older than "
@@ -563,6 +591,53 @@ class BaselineTool:
             raise BaselineError(f"git {args[0]} failed: {done.stderr.strip()}")
         return done.stdout
 
+    def _cleared_in(self, path: str, text: str) -> list[Finding]:
+        """Return what comments clear in the file *text*; a file that does not parse has none."""
+        try:
+            reader = RuleReader(path, text)
+        except (SyntaxError, ValueError):
+            return []  # `check` reports the file as unreadable
+        reader.findings()
+        return reader.cleared
+
+    def declared(self, base: str | None) -> int:
+        """List the findings that a comment clears, those that this branch adds first."""
+        if base is None:
+            import check_locks
+
+            start = check_locks.Locks(self.root).branch_point()
+        else:
+            start = self._git("merge-base", base, "HEAD").strip()
+        listing = ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"]
+        added: list[Finding] = []
+        kept: list[Finding] = []
+        for path in sorted({p for p in self._git(*listing).split("\0") if p}):
+            target = self.root / path
+            now = (
+                self._cleared_in(path, target.read_text(encoding="utf-8", errors="replace"))
+                if target.is_file()
+                else []
+            )
+            if not now:
+                continue
+            held = bool(start) and bool(self._git("ls-tree", str(start), "--", path).strip())
+            text = self._git("show", f"{start}:{path}") if held else ""
+            earlier = [(f.code, f.message) for f in self._cleared_in(path, text)]
+            for finding in now:
+                key = (finding.code, finding.message)
+                if key in earlier:
+                    earlier.remove(key)
+                    kept.append(finding)
+                else:
+                    added.append(finding)
+        print(
+            f"{len(added) + len(kept)} findings are cleared by a comment, {len(added)} of them new"
+        )
+        for mark, found in (("new", added), ("   ", kept)):
+            for f in found:
+                print(f"  {mark} {f.path}:{f.line}: {f.code}, declared: {f.message}")
+        return 0
+
     def ratchet(self, base: str | None) -> int:
         """Refuse counts, sections and known failing tests that rose since the committed file.
 
@@ -613,6 +688,8 @@ def main() -> int:
     init.add_argument("--failing-tests", type=Path)
     ratchet = sub.add_parser("ratchet", help="refuse a baseline whose counts rose")
     ratchet.add_argument("--base", help="compare with the merge base of this ref")
+    declared = sub.add_parser("declared", help="list the findings that a comment clears")
+    declared.add_argument("--base", help="mark what is new since the merge base of this ref")
     args = ap.parse_args()
 
     gates = [g.strip() for g in args.only.split(",") if g.strip()]
@@ -627,6 +704,8 @@ def main() -> int:
             return tool.update()
         if args.command == "ratchet":
             return tool.ratchet(args.base)
+        if args.command == "declared":
+            return tool.declared(args.base)
         return tool.init(args.failing_tests)
     except BaselineError as error:
         print(f"FAIL {error}", file=sys.stderr)

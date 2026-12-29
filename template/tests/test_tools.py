@@ -904,6 +904,54 @@ def test_the_approval_of_the_plan_covers_the_marginal_work_that_it_holds(repo: P
 
 
 @pytest.mark.adversarial
+def test_the_plan_is_not_approved_while_a_row_names_a_test_that_stays_locked(repo: Path) -> None:
+    """The lock would refuse the edit in the middle of the row, where only the user can help."""
+    (repo / "tests" / "test_old.py").write_text("def test_a():\n    assert True\n")
+    git(repo, "add", "--", "tests/test_old.py")
+    git(repo, "commit", "-qm", "a test")
+    head = "| # | Step | Done when | Kind | Tests | Status | Blocked by |\n" + "| --- " * 7 + "|\n"
+    row = "| 3 | Step | `true` passes.{note} | {kind} | {tests} | {status} | — |\n"
+    part = "\n## Registrations\n\n### Row 3\n\n#### Discretion\n\n{checks}\n"
+
+    def approve(checks: str | None, **cells: str) -> tuple[int, str]:
+        said = {"note": "", "kind": "reportable", "tests": "`tests/test_old.py::test_a`"}
+        body = "## Steps\n\n" + head + row.format(**{**said, "status": "open", **cells})
+        body += "" if checks is None else part.format(checks=checks)
+        write_plan(repo, status="draft\nApproved by: —", body=body)
+        done = tool("step_record.py", repo, "approve", "plan", "--by", "A")
+        return done.returncode, done.stdout
+
+    code, said = approve("| Budget | 1 h | — |")
+    assert code == 1 and "row 3 names tests/test_old.py under Tests" in said, said
+    assert not step_record.plan_approved(repo)
+    code, said = approve(None, kind="setup")
+    assert code == 1 and "Checks that change" in said
+    assert approve("| Checks that change | `tests/test_old.py` | — |")[0] == 0
+    assert approve("| Checks that change | `tests/` | — |")[0] == 0
+    assert approve(None, kind="setup", note=" Checks that change: `tests/test_old.py`")[0] == 0
+    assert approve("| Budget | 1 h | — |", tests="`tests/test_new.py`")[0] == 0
+    assert approve("| Budget | 1 h | — |", status="closed")[0] == 0
+    assert approve(None)[0] == 0, "/register-step still writes the registration of this row"
+
+
+def test_the_plan_map_names_a_locked_test_before_the_plan_is_approved(repo: Path) -> None:
+    (repo / "tests" / "test_old.py").write_text("def test_a():\n    assert True\n")
+    git(repo, "add", "--", "tests/test_old.py")
+    git(repo, "commit", "-qm", "a test")
+    old, new = (
+        "baseline | `pytest` passes | standard | unit",
+        "baseline | `pytest` passes | standard | `tests/test_old.py`",
+    )
+    part = "\n## Registrations\n\n### Row 3\n\n#### Discretion\n\n| Budget | 1 h | — |\n"
+    plan_map_repo(repo, OVERVIEW_PLAN.replace(old, new) + part)
+    done = tool("plan_map.py", repo, "check")
+    assert done.returncode == 0, done.stderr
+    assert "NOTE docs/plan/PLAN.md: row 3 names tests/test_old.py" in done.stdout
+    plan_map_repo(repo, OVERVIEW_PLAN + part)
+    assert "NOTE" not in tool("plan_map.py", repo, "check").stdout
+
+
+@pytest.mark.adversarial
 def test_the_plan_is_not_approved_without_a_name_a_header_or_a_file(repo: Path) -> None:
     def approve(by: str) -> str:
         done = tool("step_record.py", repo, "approve", "plan", "--by", by)

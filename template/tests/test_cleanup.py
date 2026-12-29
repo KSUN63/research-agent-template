@@ -315,6 +315,29 @@ def test_the_rules_gate_accepts_what_the_rules_allow(name: str, text: str) -> No
     assert baseline.RuleReader(name, text).findings() == []
 
 
+def test_the_findings_that_a_comment_clears_are_listed_for_the_reviewer(project: Path) -> None:
+    """The author writes the comment, so somebody else has to see it."""
+    text = "try:\n    f = 1\nexcept ValueError:\n    pass  # declared fallback: {}\n"
+    (project / "pkg" / "c.py").write_text(text.format("f is optional"))
+    (project / "pkg" / "d.py").write_text("x = 1  # declared fallback: it clears nothing here\n")
+    git(project, "add", "--", ".")
+    git(project, "commit", "-qm", "one")
+    git(project, "branch", "-M", "main")
+    git(project, "switch", "-qc", "work")
+    (project / "pkg" / "e.py").write_text(text.format("a bad value is rare"))
+    git(project, "add", "--", ".")
+    git(project, "commit", "-qm", "two")
+    said = tool("baseline.py", project, "declared")
+    assert said.returncode == 0, said.stderr
+    assert said.stdout.splitlines() == [
+        "2 findings are cleared by a comment, 1 of them new",
+        "  new pkg/e.py:3: swallowed-error, declared: a bad value is rare",
+        "      pkg/c.py:3: swallowed-error, declared: f is optional",
+    ]
+    checked = tool("baseline.py", project, "--only", "rules", "check")
+    assert checked.returncode == 0 and "2 more are cleared by a comment" in checked.stdout
+
+
 def test_a_section_that_is_new_is_recorded_once_and_then_only_falls(project: Path) -> None:
     """A folder that recorded its baseline before the gate existed can still adopt the gate."""
     (project / "pkg" / "c.py").write_text("try:\n    f = 1\nexcept ValueError:\n    pass\n")

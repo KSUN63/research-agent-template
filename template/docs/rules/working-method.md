@@ -202,6 +202,10 @@ open a check, and both come from a person before the edit:
 - a row of the decision log in `docs/plan/README.md` names the file or its folder in
   backticks, as after an update of the template.
 
+A plan whose row names a committed test under `Tests`, and does not open it in one of the two
+ways of the first point, is not approved: `step_record.py approve plan` refuses it, and
+`plan_map.py check` says so earlier.
+
 A new test in a new file needs neither. It is locked from its first commit, so a step that
 expects to work on its own tests after a commit names them too. A check that turns out to be
 wrong during the work is a stop (5.10, second edge): report it, and do not correct it.
@@ -213,4 +217,6 @@ adds one without the user's word breaks this rule, and the row is in the diff fo
 finds an error that is caught and ignored, a number returned in place of an error, a test
 that asserts nothing, and a skipped test. Like the other counts of `.baseline.json`, these
 only fall. A fallback that is meant is declared where it happens:
-`# declared fallback: <reason>`.
+`# declared fallback: <reason>`. The author of the code writes that comment, so it clears the
+finding and settles nothing: `python3 tools/baseline.py declared` lists each one with its
+reason, the new ones of the branch first, and the reviewer judges them.

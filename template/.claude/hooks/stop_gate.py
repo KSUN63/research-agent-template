@@ -6,7 +6,8 @@ and in ``src/`` when it declares none (``_common.CodeFolders``).
 
 Rule 4.4 requires a review by a pass that did not produce the work. This gate checks for
 the record of that review. A setup row needs no review (``change-scope.md`` 3.2), so the
-gate does not block while every step record in work belongs to a setup row. Records are
+gate does not block while every step record of the present work belongs to a setup row, also
+after ``step_record.py done`` has closed it and before the commit. Records are
 written to ``docs/reviews/``, which every session can write; a session that shares a folder
 may be refused writes under ``.claude/``. Records in the
 earlier folder ``.claude/reviews/`` are still read.
@@ -19,6 +20,10 @@ date do not clear the gate.
 In the worktree of a ticket, ``--state`` prints the state of its committed work instead, which
 ``tools/tickets.py end`` asks for (``sequencing.md`` 5.12). Elsewhere it refuses when nothing
 differs from the last commit, because the hash of nothing would fit any work.
+
+The gate judges the lead's checkout, and the linked worktree in which the session works a row by
+hand. There the work is on a branch of its own, so its state covers everything since the branch
+left the main checkout, and a commit neither hides the work nor changes the state.
 
 The gate blocks once per state. When the same unreviewed state returns, the turn ends and a
 message states that the source is unreviewed, so that a person decides. A record can be
@@ -35,18 +40,21 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _common import (
     BadEvent,
     CodeFolders,
-    changed_under,
-    emit,
+    emit_together,
+    hand_worktree,
     holding_checkout,
     project_dir,
     read_event,
     review_lines,
     state_of,
     step_records,
+    work_base,
+    work_under,
 )
 
 MARKER = Path(".claude") / ".stop_gate_state"
 REVIEWS = Path("docs") / "reviews"
+STEPS = "docs/plan/steps"
 EARLIER_REVIEWS = Path(".claude") / "reviews"
 
 
@@ -60,13 +68,71 @@ def reviewed(root: Path, state: str) -> bool:
     )
 
 
-def setup_in_work(root: Path) -> str:
-    """Return the records in work when every one of them belongs to a setup row, else ``""``."""
+def setup_work(root: Path) -> str:
+    """Return the records of the present work when each one is a setup row's, else ``""``.
+
+    They are the records in work, and the ones that the uncommitted work has closed: a setup
+    row is closed by ``step_record.py done`` before its work is committed.
+    """
     records = step_records(root)
-    working = records.in_work() if records is not None else []
-    if working and all(record.kind == "setup" for record in working):
-        return ", ".join(record.name for record in working)
+    if records is None:
+        return ""
+    names = {record.name for record in records.in_work()}
+    touched = {Path(path).name for path in work_under(root, [STEPS]) or []}
+    names |= {r.name for r in records.all() if r.name in touched and r.state != "draft"}
+    found = [record for record in records.all() if record.name in names]
+    if found and all(record.kind == "setup" for record in found):
+        return ", ".join(record.name for record in found)
     return ""
+
+
+def judge(root: Path) -> dict[str, str]:
+    """Return what the gate says about the checkout *root*, or an empty answer."""
+    code = CodeFolders(root)
+    changed = work_under(root, code.folders)
+    if changed is None:
+        return {
+            "systemMessage": f"The Stop gate could not ask git about {code.label()}. "
+            "Whether they hold unreviewed changes is not-verified."
+        }
+    if not changed:
+        problem = code.problem()
+        return {"systemMessage": problem} if problem else {}
+
+    state = state_of(root, changed)
+    if reviewed(root, state):
+        return {}
+    setup = setup_work(root)
+    if setup:
+        return {
+            "systemMessage": f"{len(changed)} changed files in {code.label()} have no review "
+            f"record, and the step of this work is a setup row ({setup}). A setup row needs lint "
+            "and its done-condition, not a review (change-scope.md 3.2)."
+        }
+
+    marker = root / MARKER
+    if marker.exists() and marker.read_text().strip() == state:
+        return {
+            "systemMessage": f"{len(changed)} changed files in {code.label()} have no review "
+            f"record for state {state}. The gate blocked once for this "
+            "state and does not block again."
+        }
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(state)
+
+    files = ", ".join(changed[:8]) + (" …" if len(changed) > 8 else "")
+    since = "the last commit" if work_base(root) == "HEAD" else "the commit it started from"
+    return {
+        "reason": (
+            f"{len(changed)} files in {code.label()} differ from {since} and no "
+            f"record in {REVIEWS}/ holds `reviewed-state: {state}`: {files}.\n\n"
+            "/review-component dispatches a reviewer that did not write the code, and "
+            "writes the record. A marginal change (Rule 3.2: a row that the plan marks "
+            "marginal and whose breakdown the user approved, or a comment, a docstring, "
+            "formatting) needs no review: state that it is marginal, and finish. This gate "
+            "does not block the same state twice."
+        ),
+    }
 
 
 def main() -> None:
@@ -77,7 +143,7 @@ def main() -> None:
         if ticket is not None:
             print(ticket)
             return
-        changed = changed_under(root)
+        changed = work_under(root, CodeFolders(root).folders)
         if changed is None:
             print(f"git could not report the state of {CodeFolders(root).label()}", file=sys.stderr)
             raise SystemExit(2)
@@ -102,64 +168,8 @@ def main() -> None:
         return  # this turn already continued after a block
 
     root = project_dir(event)
-    code = CodeFolders(root)
-    changed = changed_under(root, code.folders)
-    if changed is None:
-        emit(
-            {
-                "systemMessage": f"The Stop gate could not ask git about {code.label()}. "
-                "Whether they hold unreviewed changes is not-verified."
-            }
-        )
-        return
-    if not changed:
-        problem = code.problem()
-        if problem:
-            emit({"systemMessage": problem})
-        return
-
-    state = state_of(root, changed)
-    if reviewed(root, state):
-        return
-    setup = setup_in_work(root)
-    if setup:
-        emit(
-            {
-                "systemMessage": f"{len(changed)} changed files in {code.label()} have no review "
-                f"record, and the step in work is a setup row ({setup}). A setup row needs lint "
-                "and its done-condition, not a review (change-scope.md 3.2)."
-            }
-        )
-        return
-
-    marker = root / MARKER
-    if marker.exists() and marker.read_text().strip() == state:
-        emit(
-            {
-                "systemMessage": f"{len(changed)} changed files in {code.label()} have no review "
-                f"record for state {state}. The gate blocked once for this "
-                "state and does not block again."
-            }
-        )
-        return
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(state)
-
-    files = ", ".join(changed[:8]) + (" …" if len(changed) > 8 else "")
-    emit(
-        {
-            "decision": "block",
-            "reason": (
-                f"{len(changed)} files in {code.label()} differ from the last commit and no "
-                f"record in {REVIEWS}/ holds `reviewed-state: {state}`: {files}.\n\n"
-                "/review-component dispatches a reviewer that did not write the code, and "
-                "writes the record. A marginal change (Rule 3.2: a row that the plan marks "
-                "marginal and whose breakdown the user approved, or a comment, a docstring, "
-                "formatting) needs no review: state that it is marginal, and finish. This gate "
-                "does not block the same state twice."
-            ),
-        }
-    )
+    hand = hand_worktree(event)
+    emit_together(root, {folder: judge(folder) for folder in (root, hand) if folder})
 
 
 if __name__ == "__main__":

@@ -1092,6 +1092,24 @@ def cmd_approve(records: StepRecords, number: int, by: str) -> int:
     return 0
 
 
+def undeclared_tests(root: Path) -> str:
+    """Return which rows name a committed test that would stay locked for them, or ``""``."""
+    try:
+        import check_locks
+    except ImportError:
+        return ""
+    rows = check_locks.undeclared_tests(root).items()
+    if not rows:
+        return ""
+    named = "; ".join(f"row {n} names {', '.join(paths)}" for n, paths in rows)
+    return (
+        f"{named} under Tests, and a committed test stays locked while its row is in work. When "
+        "the row edits it, name it under `Checks that change` (working-method.md 4.10). When a "
+        "new test is meant, name a new file. When the row only runs it, name it in the "
+        "done-condition and not under Tests"
+    )
+
+
 def cmd_approve_plan(root: Path, by: str) -> int:
     """Set the two lines at the top of the global plan, in the name of a person."""
     path = root / PLAN_FILE
@@ -1109,6 +1127,8 @@ def cmd_approve_plan(root: Path, by: str) -> int:
         reason = "its top does not hold one line `Status:` and one line `Approved by:`"
     elif re.search(rf"^Status:[ \t]*{OUTLINE}\b", head, flags=re.MULTILINE):
         reason = "it is an outline, and its steps are not worked out yet (/plan-project)"
+    else:
+        reason = undeclared_tests(root)
     if reason:
         print(f"FAIL {PLAN_FILE} was not approved: {reason}.")
         return 1
