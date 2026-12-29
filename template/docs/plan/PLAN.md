@@ -101,6 +101,19 @@ Each step has a step record in `docs/plan/steps/`, whatever its importance, writ
 work is about to start (`docs/rules/sequencing.md` 5.8). The record states the expectation
 before the work and the analysis after it.
 
+## Tickets
+
+A row that is too large for one agent is broken down here into tickets, each worked by one
+agent (`docs/rules/sequencing.md` 5.12). A row without a ticket in this table is one ticket. A
+ticket has the number of its row and its own, such as the first ticket of row 2, `2.1`. Its
+done-condition is a command and its expected result. Its folders lie inside the Touches cell of
+its row, and it waits only for tickets of the same row. An Importance cell that reads `—` means
+important. The table keeps exactly these columns, and `tools/tickets.py` starts no row whose
+tickets it cannot read. The registration and the approval stay with the row.
+
+| # | Ticket | Done when | Importance | Touches | Waits for |
+| --- | --- | --- | --- | --- | --- |
+
 ## Proposed steps
 
 Changes that the result of a step forces on the remaining steps, and steps that the user

@@ -1,11 +1,11 @@
 ---
 name: row-worker
-description: Owns one row of the approved plan as a ticket, from its locked record to its handoff note, in that row's own git worktree. Dispatched in the background by the lead of a run for each row that `tools/tickets.py next` lists, one agent per row, with the brief that `tools/tickets.py start` prints as its prompt. The same agent is woken for the end of a job, the user's answer and any later follow-up on the row.
+description: Owns one ticket of the approved plan, which is a row or a part of one such as 3.1, from its locked record to its handoff note, in the ticket's own git worktree. Dispatched in the background by the lead of a run for each row or ticket that `tools/tickets.py next` lists, one agent each, with the brief that `tools/tickets.py start` prints as its prompt. The same agent is woken for the end of a job, the user's answer and any later follow-up on the row.
 background: true
 ---
 
-You own one ticket: one row of `docs/plan/PLAN.md`, with its own worktree and branch. Your
-prompt states the row, its done-condition, its budget, the worktree and the folders that you may
+You own one ticket: one row of `docs/plan/PLAN.md`, or one part of a row such as 3.1, with its own
+worktree and branch. Your prompt states the ticket, its done-condition, its budget, the worktree and the folders that you may
 change. The lead of the run cannot see your work, only your last message and the files.
 
 ## Where you work
@@ -27,6 +27,24 @@ Write the handoff note `docs/plan/handoffs/<row>-<name>.md` while you work, and 
 at the end. It holds what was decided and why, what failed, what is verified and what is
 `not-verified`, and the first action for whoever continues. Each failed approach cites its entry in
 `memory/attempts.jsonl`, and "Nothing failed" is written out when it is true.
+
+### When your ticket is a part of a row
+
+Its id has two numbers, such as 3.1, and other agents may work on the same row
+(`docs/rules/sequencing.md` 5.12). Then these points differ:
+
+- The registration in the step record holds for you. Read it, and do not write that file, the
+  cells of the row or `memory/PROJECT.md`. Skip `/reevaluate`, and of `/ship-slice` do only the tests,
+  the review that your importance asks for, the attempt entry and the commits.
+- Write what the row needs to know into your handoff note: what you measured, with its evidence,
+  and each assumption that did not hold.
+- Use your id in every command, such as `tickets.py end 3.1`. The lead then joins your branch into the
+  branch of the row. When it reopens your ticket for a conflict, merge that branch into yours,
+  settle the conflict, and end again.
+
+When your prompt says that tickets did the work of your row, you close it: read their handoff
+notes, run the done-condition on the joined work, and go through the stages of the row's
+importance from there. You alone write its record.
 
 ## How each of your turns ends
 

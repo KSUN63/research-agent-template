@@ -3,6 +3,8 @@
 One note per row that ran as a ticket, `<row>-<name>.md`, with the same name as its step record
 (`docs/rules/sequencing.md` 5.12). `tools/tickets.py start` writes the empty parts, the agent of
 the row fills them in while it works, and `tools/tickets.py end` refuses while one is missing.
+A row that holds several tickets has one note per ticket, such as `03.1-<name>.md`, and one of
+its own, which the agent that closes the row writes.
 
 | Part | Holds |
 | --- | --- |

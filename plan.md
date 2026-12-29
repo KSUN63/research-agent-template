@@ -83,10 +83,10 @@ checks are locked while a row is in work. The record is `diagnostics/verify/`.
 
 ## Change 3: tickets under a row, with a chain to the goal
 
-**State: 3.1 is built and merged into `dev` (#36). Of the rest, only the texts of 3.5 and 3.6 are
-written, and each was tried live (#37, #38).** Today one ticket is one row of the plan. A row that is too large for one
-agent cannot be split without a new plan row and a new approval, and a row says how it helps the
-goal in one short line.
+**State: 3.1 is built and merged into `dev` (#36). 3.2 is built, and waits for the merge of its
+pull request. Of the rest, only the texts of 3.5 and 3.6 are written, and each was tried live
+(#37, #38).** A row can be broken down into tickets without a new approval. It still says how it
+helps the goal in one short line, and a ticket does not say it at all.
 
 **What it looks like** (a proposal). A row holds tickets, such as 3.1 and 3.2. Each has one
 done-condition, the folders that it touches, its importance, and what it waits for. The row closes
@@ -100,7 +100,7 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
 | 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown, in place of the trivial and standard tiers. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal`. `change-scope.md` 3.2 and the skills no longer name a trivial or standard tier. **Done, #36**; not yet seen in a live run | — |
-| 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended | 3.1 |
+| 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended. **Built, tested by script; not seen in a live run.** The tickets are lines of a table under `## Tickets` in the plan. They join on the branch of their row, where one agent then writes and closes its record (`sequencing.md` 5.12). `Tickets.importance` in `tickets.py` states the importance of a ticket for 2.3, and `TICKET_COLUMNS` in `plan_steps.py` is where 3.3 adds the chain | 3.1 |
 | 3.3 | Write the chain at breakdown, and check it | `tickets.py` refuses an important ticket whose chain names nothing that exists or does not reach the goal, and prints the chain when asked how the ticket helps | 3.2 |
 | 3.4 | `marginal`: the fast check, no review, and the agent may merge it once the user has approved the breakdown. `important`: the full suite, the review, the chain | A live run with one ticket of each. The marginal one starts no reviewer, and the important one cannot end without one. A test refuses the merge of a marginal ticket whose breakdown is not approved | 2.3 and 3.3 |
 | 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Seen in a live trial on 2026-12-28, in two runs of two: the row was flagged, and no row changed. The record is `diagnostics/off-goal-result/` (#37) | — |
@@ -179,11 +179,16 @@ that were already built are left out.
 | L20 | `guard_checks.py` reads a `>` inside a quoted text as a redirect. While a row is in work it denies `git commit -m` with a message that ends in `<name@host>`, as an attribution line does | Task 3.6 |
 | L21 | Six defects that the trial of scientific rows met. First: `guard_checks.py` refuses a commit whose `-m` message ends with an address in angle brackets, and the `reviewed-state` of a review record is the hash of nothing once the code is committed. The others are in the table of `diagnostics/scientific-rows/README.md` | Task 1.4 |
 | L22 | A ticket that submits a job: its brief does not list `memory/runs.jsonl`, where rule 6.12 wants the run, so one agent registered its run and another did not. It does not say where the log of the job goes either, and `tickets.py end` refuses while it lies untracked in the row's folder | Task 1.3 |
+| L25 | Tickets inside a row: a live run with agents, their state on the research map, and a way to break down a row whose work has already started as one ticket. `step_record.py`, used by hand, counts rows and not tickets against the cap | Task 3.2 |
 
 ## Open decisions
 
 Only the user can take these. A new question goes here, and its answer moves to the table below
-it with its date. **None is open.**
+it with its date.
+
+| # | Question | Why it is open | Task |
+| --- | --- | --- | --- |
+| 4 | Is it enough that a marginal ticket inside a row goes straight to the branch of its row, and reaches the default branch with the row? | Point 4 under "What is decided" says that marginal work goes straight to `dev`. Since 3.2, the tickets of one row come together on its branch, so that they share one record, and the row is one pull request. A marginal row that is one ticket is not affected | 3.4 |
 
 **Decided**
 

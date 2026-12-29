@@ -7,6 +7,12 @@ one agent that owns it from its start to its last follow-up (``docs/rules/sequen
 holds the run is the **lead**. It dispatches, wakes and asks, as ``next`` says, and works no
 row itself.
 
+A row that the plan breaks down under ``## Tickets`` has several tickets, such as 3.1 and 3.2.
+Every command takes such an id where it takes a row. The first ticket opens the row: its
+worktree, its branch and its locked record. Each ticket works on a branch cut from the branch of
+the row, and ``join`` merges it back when it has ended. Once all have joined, ``start 3`` gives
+the row itself to one agent, who runs its done-condition and writes and closes its record.
+
 ``check`` prints one verdict, and Claude Code's ``/goal`` starts the next turn until that
 verdict ends the run. The evaluator of ``/goal`` reads the conversation and runs nothing, so
 the verdict has to stand in the output of a command.
@@ -28,6 +34,8 @@ Usage, by the lead
     Make the worktree, the branch, the locked step record and the brief of each row.
 ``python3 tools/tickets.py agent 3 <agent id>``
     Record which agent owns the ticket.
+``python3 tools/tickets.py join 3.1``
+    Merge a ticket that ended into the branch of its row.
 ``python3 tools/tickets.py watch``
     Block until a wait is over. Run in the background, it costs no turn.
 ``python3 tools/tickets.py wake 3`` and ``answer 3 "<the user's words>"``
@@ -79,7 +87,7 @@ HANDOFF_PARTS = (
     "What is verified, and what is not",
     "First action for whoever continues",
 )
-HANDOFF = "# Handoff of row {row}: {title}\n\n" + "\n".join(
+HANDOFF = "# Handoff of {label}: {title}\n\n" + "\n".join(
     f"## {part}\n\nTODO\n" for part in HANDOFF_PARTS
 )
 JOB_ID = re.compile(r"^\d+(_\d+)?$")
@@ -133,6 +141,21 @@ class Ticket:
     until: str = ""
     question: str = ""
     reopened: int = 0
+    # Only for a ticket of a row that is broken down: its number inside the row, the short name
+    # of the row, and the commit that ended it. A ticket that is a whole row has none of them.
+    part: int = 0
+    row_name: str = ""
+    commit: str = ""
+
+    @property
+    def id(self) -> str:
+        """Return what the commands call the ticket: ``3`` for a row, ``3.1`` inside one."""
+        return f"{self.row}.{self.part}" if self.part else str(self.row)
+
+    @property
+    def label(self) -> str:
+        """Return what a message calls the ticket, such as ``row 3`` or ``ticket 3.1``."""
+        return _name(self.id)
 
     @property
     def folder(self) -> Path:
@@ -141,8 +164,13 @@ class Ticket:
 
     @property
     def stem(self) -> str:
-        """Return the file name that the step record and the handoff note share."""
-        return f"{self.row:02d}-{self.name}.md"
+        """Return the name of the handoff note, which the step record of a row shares."""
+        return f"{self.row:02d}{f'.{self.part}' if self.part else ''}-{self.name}.md"
+
+    @property
+    def record(self) -> str:
+        """Return the file name of the step record, which the tickets of one row share."""
+        return f"{self.row:02d}-{self.row_name}.md" if self.part else self.stem
 
     @property
     def note(self) -> Path:
@@ -219,7 +247,7 @@ class Run:
 class Situation:
     """What the rows of a run need now, sorted by who can give it."""
 
-    dispatch: list[int] = field(default_factory=list)
+    dispatch: list[str] = field(default_factory=list)
     agent: list[str] = field(default_factory=list)
     user: list[str] = field(default_factory=list)
     held: list[str] = field(default_factory=list)
@@ -242,22 +270,24 @@ class Tickets:
                 found.append(Ticket(**json.loads(path.read_text(encoding="utf-8"))))
             except (ValueError, TypeError) as exc:
                 raise TicketError(f"{path} cannot be read: {exc}") from exc
-        return sorted(found, key=lambda t: t.row)
+        return sorted(found, key=lambda t: (t.row, t.part))
 
-    def find(self, row: int, *states: str) -> Ticket:
+    def find(self, row: int | str, *states: str) -> Ticket:
         """Return the ticket of *row*, and refuse one that is in none of *states*."""
         for ticket in self.all():
-            if ticket.row == row:
+            if ticket.id == str(row):
                 if states and ticket.state not in states:
-                    raise TicketError(
-                        f"the ticket of row {row} is {ticket.state}, not {' or '.join(states)}"
-                    )
+                    which = ticket.label if ticket.part else f"the ticket of row {row}"
+                    raise TicketError(f"{which} is {ticket.state}, not {' or '.join(states)}")
                 return ticket
-        raise TicketError(f"row {row} has no ticket; `tickets.py start {row}` makes one")
+        raise TicketError(f"{_name(row)} has no ticket; `tickets.py start {row}` makes one")
 
     def save(self, ticket: Ticket) -> None:
         """Write one ticket. Each has a file of its own, so two agents never write one file."""
-        write_json(self.root / TICKETS / f"{ticket.row}.json", asdict(ticket))
+        values = asdict(ticket)
+        if not ticket.part:  # the file of a whole row is what it was before rows held tickets
+            values = {k: v for k, v in values.items() if k not in ("part", "row_name", "commit")}
+        write_json(self.root / TICKETS / f"{ticket.id}.json", values)
 
     def run(self) -> Run | None:
         """Return the open run, or ``None``."""
@@ -289,29 +319,114 @@ class Tickets:
         records = {r.number for r, _ in plan.records.running(everywhere=True)}
         return records | {t.row for t in self.all() if t.state != ENDED}
 
-    def reasons(self, plan: step_record.Parallel, row: int) -> list[str]:
+    @staticmethod
+    def parts(plan: step_record.Parallel, row: int) -> list[plan_steps.TicketRow]:
+        """Return the tickets into which the plan breaks *row* down, or none."""
+        return plan.table.breakdown.of(row) if plan.table is not None else []
+
+    def planned(self, plan: step_record.Parallel, ident: int | str) -> plan_steps.StepRow | None:
+        """Return the line of the plan for a row or for a ticket inside one, or ``None``."""
+        row, part = _split(ident)
+        if not part:
+            return self.rows(plan).get(row)
+        return next((t for t in self.parts(plan, row) if t.part == part), None)
+
+    def importance(self, ticket: Ticket) -> str:
+        """Return ``marginal`` or ``important``: how much an error in *ticket* would matter.
+
+        This is the one place to ask, for a whole row and for a ticket inside one. A row that
+        holds an important ticket is important when it closes, because its check covers that
+        ticket's work. Whatever the plan does not state, or states wrongly, is important.
+        """
+        plan = self.plan()
+        line = self.planned(plan, ticket.id)
+        inside = [] if ticket.part else self.parts(plan, ticket.row)
+        gaps = plan.ticket_gaps(ticket.row)
+        if line is None or line.importance_problem or gaps:
+            return plan_steps.IMPORTANT
+        if any(t.importance != plan_steps.MARGINAL for t in inside):
+            return plan_steps.IMPORTANT
+        return line.importance
+
+    def busy(
+        self, plan: step_record.Parallel, beside: str = "", coming: list[str] | None = None
+    ) -> list[str]:
+        """Return what holds a place under the cap, without *beside* and with *coming* too.
+
+        Each ticket that has not ended holds one place. A row in work with no such ticket holds
+        one too, until its next ticket takes that place.
+        """
+        coming = coming or []
+        asked = [beside, *coming] if beside else coming
+        active = [t for t in self.all() if t.state != ENDED]
+        rows = self.in_work(plan) - {t.row for t in active}
+        rows -= {_split(i)[0] for i in asked}
+        held = {*(t.id for t in active), *map(str, rows), *coming}
+        return sorted(held - {beside}, key=_split)
+
+    # -- the tickets inside a row --------------------------------------------------------
+
+    def home(self, row: plan_steps.StepRow) -> Ticket:
+        """Return the worktree and the branch of a row, as the ticket that closes it has them."""
+        names = [t.row_name for t in self.all() if t.row == row.number and t.part]
+        name = names[0] if names else short_name(row.step)
+        folder = self.root / WORKTREES / f"{row.number}-{name}"
+        return Ticket(row.number, name, f"step/{row.number}-{name}", str(folder))
+
+    def opened(self, row: plan_steps.StepRow) -> bool:
+        """Return whether a ticket opened the row: its worktree holds its record."""
+        home = self.home(row)
+        return (home.folder / step_record.FOLDER / home.record).is_file()
+
+    def joined(self, ticket: Ticket) -> bool:
+        """Return whether the branch of the row holds the commit that ended *ticket*."""
+        if ticket.state != ENDED or not ticket.commit:
+            return False
+        branch = f"step/{ticket.row}-{ticket.row_name}"
+        return not git(self.root, "merge-base", "--is-ancestor", ticket.commit, branch).returncode
+
+    def unfinished(self, plan: step_record.Parallel, row: int) -> list[str]:
+        """Return the tickets of a row that have not ended and joined its branch, or none.
+
+        A ticket that was started counts also when the plan no longer lists it.
+        """
+        held = {t.id: t for t in self.all() if t.row == row and t.part}
+        known = {*held, *(t.id for t in self.parts(plan, row))}
+        return sorted((i for i in known if i not in held or not self.joined(held[i])), key=_split)
+
+    def reasons(self, plan: step_record.Parallel, row: int | str) -> list[str]:
         """Return why *row* may not be in work now, or none.
 
         ``step_record.py`` counts the open records. A reopened ticket has a settled record, so
         its place under the cap and its folders are counted here.
         """
-        found = plan.reasons(row)
+        number, part = _split(row)
+        found = plan.reasons(number)
         if found:
             return found
-        others = sorted(self.in_work(plan) - {row})
+        others = self.busy(plan, str(row))
         if len(others) >= plan.cap:
-            listed = ", ".join(str(n) for n in others)
+            listed = ", ".join(others)
             return [f"row(s) {listed} are in work, and {step_record.CAP_FILE} allows {plan.cap}"]
+        beside = [str(n) for n in sorted(self.in_work(plan) - {number})]
+        if part:  # a ticket keeps its folders until the branch of the row holds its work
+            siblings = [t for t in self.all() if t.row == number and t.part not in (0, part)]
+            beside += [t.id for t in siblings if not self.joined(t)]
         return [
-            f"row {row} and row {other} both change {', '.join(shared)}"
-            for other in others
+            f"{_name(row)} and {_name(other)} both change {', '.join(shared)}"
+            for other in beside
             if (shared := self.shared(plan, row, other))
         ]
 
-    def shared(self, plan: step_record.Parallel, first: int, second: int) -> list[str]:
-        """Return the folders that two rows both change."""
-        rows = self.rows(plan)
-        one, two = rows.get(first), rows.get(second)
+    def shared(self, plan: step_record.Parallel, first: int | str, second: int | str) -> list[str]:
+        """Return the folders that two rows, or two tickets of one row, both change.
+
+        A row in work holds all its folders until it closes, whichever of its tickets runs, so
+        a ticket is compared with another row by the folders of its own row.
+        """
+        if _split(first)[0] != _split(second)[0]:
+            first, second = _split(first)[0], _split(second)[0]
+        one, two = self.planned(plan, first), self.planned(plan, second)
         return plan_steps.shared_folders(one.touches if one else None, two.touches if two else None)
 
     def merged(self, ticket: Ticket) -> bool:
@@ -341,19 +456,20 @@ class Tickets:
         wanted = [n for n in (run.rows if run else sorted(rows)) if n in rows]
         wanted = [n for n in wanted if rows[n].status != "dropped"]
         now.open_rows = [n for n in wanted if not rows[n].settled]
-        tickets = {t.row: t for t in self.all()}
+        tickets = {t.id: t for t in self.all()}
         for ticket in tickets.values():
             self._place(ticket, rows.get(ticket.row), now)
         running = {r.number for r, _ in plan.records.running(everywhere=True)}
         approved = step_record.plan_approved(self.root)
         if now.open_rows and not approved:
             now.user.append("docs/plan/PLAN.md is not approved (/plan-project).")
-        free = plan.cap - len(self.in_work(plan))
         for number in now.open_rows:
             row = rows[number]
-            if number in tickets or not approved:
+            if str(number) in tickets and (late := self._late(plan, number)):
+                now.user.append(late)
+            if str(number) in tickets or not approved:
                 continue
-            if number in running:
+            if number in running and not self.opened(row):
                 now.agent.append(f"Row {number} is in work without a ticket: finish it.")
             elif row.record is not None:
                 now.user.append(self._result(row))
@@ -364,28 +480,55 @@ class Tickets:
                     f"Row {number} states no registration: write its record with "
                     "/register-step, and the user approves it (5.8)."
                 )
-            elif reasons := self.reasons(plan, number):
-                now.held.append(f"Row {number}: {'; '.join(reasons)}.")
-            elif len(now.dispatch) >= free:
-                now.held.append(f"Row {number} waits for a place: the cap is {plan.cap}.")
-            elif clash := [n for n in now.dispatch if self.shared(plan, number, n)]:
-                now.held.append(f"Row {number} shares a folder with row {clash[0]}.")
+            elif gaps := plan.ticket_gaps(number):
+                now.held.append(f"Row {number}: {' '.join(gaps)}")
+            elif left := self.unfinished(plan, number):
+                for part in self.parts(plan, number):
+                    if part.id in tickets:
+                        continue
+                    if before := [i for i in part.wait_ids if i in left]:
+                        now.held.append(f"Ticket {part.id} waits for {_names(before)}.")
+                    else:
+                        self._offer(plan, part.id, now)
             else:
-                now.dispatch.append(number)
+                self._offer(plan, str(number), now)
         return now
+
+    def _offer(self, plan: step_record.Parallel, ident: str, now: Situation) -> None:
+        """Dispatch a row or a ticket whose waits are over, or say what holds it."""
+        label = _name(ident).capitalize()
+        if reasons := self.reasons(plan, ident):
+            now.held.append(f"{label}: {'; '.join(reasons)}.")
+        elif len(self.busy(plan, ident, now.dispatch)) >= plan.cap:
+            now.held.append(f"{label} waits for a place: the cap is {plan.cap}.")
+        elif clash := [n for n in now.dispatch if self.shared(plan, ident, n)]:
+            now.held.append(f"{label} shares a folder with {_name(clash[0])}.")
+        else:
+            now.dispatch.append(ident)
+
+    def _late(self, plan: step_record.Parallel, row: int) -> str:
+        """Return what to say of tickets that came into the plan after their row had started."""
+        held = {t.id for t in self.all()}
+        left = [t.id for t in self.parts(plan, row) if t.id not in held]
+        if not left:
+            return ""
+        return (
+            f"The plan lists {_names(left)}, and row {row} was already given to one agent. Such "
+            "work is a new row, or its line is removed."
+        )
 
     def _place(self, ticket: Ticket, row: plan_steps.StepRow | None, now: Situation) -> None:
         """Add what one ticket needs to *now*."""
-        label, who = f"Row {ticket.row}", ticket.agent or "no agent recorded"
+        label, who = ticket.label.capitalize(), ticket.agent or "no agent recorded"
         if ticket.state == WORKING:
             now.agent.append(
                 f"{label} is with its agent ({who}). When that agent is not running, wake it: "
-                f"`python3 tools/tickets.py wake {ticket.row}` prints the message."
+                f"`python3 tools/tickets.py wake {ticket.id}` prints the message."
             )
         elif ticket.state == WAITING:
             over, seen = ticket.over()
             now.agent.append(
-                f"{label}: the wait is over ({seen}). `python3 tools/tickets.py wake {ticket.row}`"
+                f"{label}: the wait is over ({seen}). `python3 tools/tickets.py wake {ticket.id}`"
                 if over
                 else f"{label} waits ({seen}). Keep one `python3 tools/tickets.py watch` running "
                 "in the background, and do not poll."
@@ -393,8 +536,16 @@ class Tickets:
         elif ticket.state == ASKING:
             now.user.append(
                 f"{label} asks: {ticket.question} Record the user's words with "
-                f'`python3 tools/tickets.py answer {ticket.row} "<their words>"`.'
+                f'`python3 tools/tickets.py answer {ticket.id} "<their words>"`.'
             )
+        elif ticket.part:
+            closing = any(t.id == str(ticket.row) for t in self.all())
+            if not closing and not self.joined(ticket):
+                now.agent.append(
+                    f"{label} ended on {ticket.branch}. Read its handoff note, then "
+                    f"`python3 tools/tickets.py join {ticket.id}` merges it into the branch of "
+                    f"row {ticket.row}, which needs no answer of the user."
+                )
         elif not self.merged(ticket):
             if self.may_merge(row):
                 now.agent.append(
@@ -420,7 +571,7 @@ class Tickets:
     def verdict(self, run: Run) -> tuple[str, list[str]]:
         """Return the state of the run and the lines that explain it."""
         now = self.situation(run)
-        todo = [f"Dispatch {_rows(now.dispatch)}."] if now.dispatch else []
+        todo = [f"Dispatch {_names(now.dispatch)}."] if now.dispatch else []
         if not now.open_rows and not now.agent and not now.user:
             return "DONE", [f"Every row of the run is settled: {_rows(run.rows)}."]
         if run.spent():
@@ -435,7 +586,7 @@ class Tickets:
             run = self.run()
             if run is None or run.verdict == "DONE":
                 return None
-            states = ", ".join(f"row {t.row} {t.state}" for t in self.all()) or "no ticket yet"
+            states = ", ".join(f"{t.label} {t.state}" for t in self.all()) or "no ticket yet"
         except TicketError as exc:
             return f"The state of the unattended run cannot be read: {exc}."
         return (
@@ -448,7 +599,7 @@ class Tickets:
         """Return the record of the ticket in *folder* that is reopened and in work, or ``""``."""
         for t in self.all():
             if t.reopened and t.state != ENDED and t.folder.resolve() == folder.resolve():
-                return t.stem
+                return t.record
         return ""
 
     # -- the commands of the lead ------------------------------------------------------
@@ -481,26 +632,103 @@ class Tickets:
         if run is not None and run.spent():
             raise TicketError(f"the budget of the run is spent: {run.spent()}")
 
-    def start(self, number: int) -> Ticket:
+    def start(self, number: int | str) -> Ticket:
         """Make the worktree, the branch, the locked record and the handoff note of a row."""
         self._within_budget()
         plan = self.plan()
-        row = self.rows(plan).get(number)
+        row = self.rows(plan).get(_split(number)[0])
         if row is None:
-            raise TicketError(f"the plan has no row {number}")
-        if any(t.row == number for t in self.all()):
-            raise TicketError(f"row {number} has a ticket; a follow-up is `tickets.py reopen`")
-        if reasons := self.reasons(plan, number):
-            raise TicketError(f"row {number} cannot start now: {'; '.join(reasons)}")
+            raise TicketError(f"the plan has no row {_split(number)[0]}")
+        if any(t.id == str(number) for t in self.all()):
+            raise TicketError(f"{_name(number)} has a ticket; a follow-up is `tickets.py reopen`")
+        if reasons := self._inside(plan, row, number) or self.reasons(plan, number):
+            raise TicketError(f"{_name(number)} cannot start now: {'; '.join(reasons)}")
         dirty = git(self.root, "status", "--porcelain", "--", "docs/plan", "memory")
         if dirty.returncode != 0 or dirty.stdout.strip():
             raise TicketError(
                 "docs/plan or memory holds changes that are not committed, and a worktree is "
                 f"cut from the last commit:\n{dirty.stdout or dirty.stderr}"
             )
-        name = short_name(row.step)
-        folder = self.root / WORKTREES / f"{number}-{name}"
-        ticket = Ticket(number, name, f"step/{number}-{name}", str(folder))
+        line = self.planned(plan, number)
+        if isinstance(line, plan_steps.TicketRow):
+            ticket = self._cut(row, line)
+        else:
+            line, ticket = row, self.home(row) if self.opened(row) else self._open(row)
+        ticket.note.parent.mkdir(parents=True, exist_ok=True)
+        ticket.note.write_text(
+            HANDOFF.format(label=ticket.label, title=line.step), encoding="utf-8"
+        )
+        self.save(ticket)
+        return ticket
+
+    def _inside(
+        self, plan: step_record.Parallel, row: plan_steps.StepRow, ident: int | str
+    ) -> list[str]:
+        """Return why the breakdown of *row* does not let *ident* start now, or none."""
+        if gaps := plan.ticket_gaps(row.number):
+            return gaps
+        left = self.unfinished(plan, row.number)
+        if not _split(ident)[1]:
+            if not left:
+                return []
+            return [f"it holds tickets, and it closes after they have joined it: {', '.join(left)}"]
+        line = self.planned(plan, ident)
+        if not isinstance(line, plan_steps.TicketRow):
+            return [f"'## Tickets' of {step_record.PLAN_FILE} does not list it"]
+        if any(t.id == str(row.number) for t in self.all()):
+            return [
+                f"row {row.number} is with one agent already. A follow-up is `tickets.py reopen "
+                f"{row.number}`, and other work is a new row"
+            ]
+        running = {r.number for r, _ in plan.records.running(everywhere=True)}
+        if row.number in running and not self.opened(row):
+            return [f"row {row.number} is in work without a ticket"]
+        before = [i for i in line.wait_ids if i in left]
+        return [f"it waits for {_names(before)}"] if before else []
+
+    def _cut(self, row: plan_steps.StepRow, line: plan_steps.TicketRow) -> Ticket:
+        """Cut the worktree of a ticket from the branch of its row, and open the row first.
+
+        The locked record is committed on the branch of the row, so that every ticket has the
+        same copy of it and none writes it.
+        """
+        home = self.home(row)
+        if not self.opened(row):
+            self._open(row)
+            record = f"{step_record.FOLDER}/{home.record}"
+            title = f"chore(plan): lock the record of row {row.number} for its tickets"
+            git(home.folder, "add", "--", record)
+            kept = git(home.folder, "commit", "-q", "-m", title, "--", record)
+            if kept.returncode != 0:
+                self._undo(home)
+                raise TicketError(
+                    f"the record of row {row.number} could not be committed: "
+                    f"{(kept.stdout + kept.stderr).strip()}"
+                )
+        name = short_name(line.step)
+        folder = self.root / WORKTREES / f"{line.id}-{name}"
+        branch = f"step/{line.id}-{name}"
+        ticket = Ticket(row.number, name, branch, str(folder), part=line.part, row_name=home.name)
+        made = git(self.root, "worktree", "add", "-q", "-b", branch, str(folder), home.branch)
+        if made.returncode != 0:
+            raise TicketError(f"git could not make the worktree: {made.stderr.strip()}")
+        self._link(folder)
+        return ticket
+
+    def _undo(self, ticket: Ticket) -> None:
+        """Remove a worktree and a branch that were made a moment ago and hold no work."""
+        git(self.root, "worktree", "remove", "--force", ticket.worktree)
+        git(self.root, "branch", "-D", ticket.branch)
+
+    def _link(self, folder: Path) -> None:
+        """Give a worktree the untracked ``.local`` folder of the main checkout."""
+        if not (folder / ".local").exists():
+            (folder / ".local").symlink_to(self.root / ".local", target_is_directory=True)
+
+    def _open(self, row: plan_steps.StepRow) -> Ticket:
+        """Make the worktree, the branch and the locked record of a row."""
+        ticket = self.home(row)
+        number, name, folder = row.number, ticket.name, ticket.folder
         made = git(self.root, "worktree", "add", "-q", "-b", ticket.branch, str(folder), "HEAD")
         if made.returncode != 0:
             raise TicketError(f"git could not make the worktree: {made.stderr.strip()}")
@@ -512,19 +740,64 @@ class Tickets:
             check=False,
         )
         if locked.returncode != 0:
-            git(self.root, "worktree", "remove", "--force", str(folder))
-            git(self.root, "branch", "-D", ticket.branch)
+            self._undo(ticket)
             raise TicketError(f"row {number} has no locked record: {locked.stdout.strip()}")
-        if not (folder / ".local").exists():
-            (folder / ".local").symlink_to(self.root / ".local", target_is_directory=True)
-        ticket.note.parent.mkdir(parents=True, exist_ok=True)
-        ticket.note.write_text(HANDOFF.format(row=number, title=row.step), encoding="utf-8")
-        self.save(ticket)
+        self._link(folder)
         return ticket
+
+    def join(self, ident: int | str) -> str:
+        """Merge the commit that ended a ticket into the branch of its row.
+
+        Only the lead joins, one ticket after the other, so parallel tickets never write the
+        branch of the row. The commit that ``end`` checked is merged, and nothing after it.
+        """
+        ticket = self.find(ident, ENDED)
+        if not ticket.part:
+            raise TicketError(f"row {ident} is merged by its pull request, and not joined")
+        row = self.rows(self.plan()).get(ticket.row)
+        if row is None:
+            raise TicketError(f"the plan has no row {ticket.row}")
+        if any(t.id == str(ticket.row) for t in self.all()):
+            raise TicketError(f"row {ticket.row} is with one agent already, so nothing joins it")
+        home = self.home(row)
+        if self.joined(ticket):
+            return f"{ticket.label.capitalize()} is in {home.branch} already."
+        on = git(home.folder, "branch", "--show-current") if home.folder.is_dir() else None
+        if on is None or on.stdout.strip() != home.branch:
+            raise TicketError(f"{home.worktree} is not a worktree on the branch {home.branch}")
+        status = git(home.folder, "status", "--porcelain")
+        if status.returncode != 0 or status.stdout.strip():
+            raise TicketError(
+                f"{home.worktree} holds changes, and only joined tickets write there:\n"
+                f"{status.stdout or status.stderr}"
+            )
+        title = f"Join ticket {ticket.id} into row {ticket.row}"
+        done = git(home.folder, "merge", "-q", "--no-ff", "-m", title, ticket.commit)
+        if done.returncode != 0:
+            files = git(home.folder, "diff", "--name-only", "--diff-filter=U").stdout.split()
+            git(home.folder, "merge", "--abort")
+            raise TicketError(
+                f"{ticket.label} does not join ({', '.join(files) or done.stderr.strip()}), and "
+                f"the branch of the row is as it was. Its agent settles it: `python3 "
+                f'tools/tickets.py reopen {ticket.id} --reason "Merge {home.branch} into your '
+                'branch and settle the conflict"`'
+            )
+        return f"{ticket.label.capitalize()} is in {home.branch}. Run `next`."
 
     def brief(self, ticket: Ticket) -> str:
         """Return the prompt of the agent that gets a new ticket."""
-        row = self.rows(self.plan())[ticket.row]
+        plan = self.plan()
+        row = self.rows(plan)[ticket.row]
+        if ticket.part:
+            return self._part_brief(plan, ticket, row)
+        inside = [t for t in self.all() if t.row == ticket.row and t.part]
+        closes = (
+            f" The tickets {', '.join(t.id for t in inside)} did the work and have joined this "
+            f"branch: read {', '.join(f'{HANDOFFS}/{t.stem}' for t in inside)}, run the "
+            "done-condition of the row on the joined work, and write and close its record."
+            if inside
+            else ""
+        )
         blockers = [f"{HANDOFFS}/{t.stem}" for t in self.all() if t.row in row.blocked_by]
         read = f" Read first: {', '.join(blockers)}." if blockers else ""
         touches = ", ".join(row.touches or ()) or "no folder besides its own records"
@@ -535,24 +808,51 @@ class Tickets:
             f"(branch {ticket.branch}): start each command with `cd {shlex.quote(ticket.worktree)}"
             f" &&` and give each file tool a path below it. Change only {touches}, the record "
             f"docs/plan/steps/{ticket.stem}, the handoff note {HANDOFFS}/{ticket.stem} and your "
-            f"cells of the plan.{read} Follow .claude/agents/row-worker.md."
+            f"cells of the plan.{closes}{read} Follow .claude/agents/row-worker.md."
         )
 
-    def set_agent(self, row: int, agent: str) -> Ticket:
+    def _part_brief(
+        self, plan: step_record.Parallel, ticket: Ticket, row: plan_steps.StepRow
+    ) -> str:
+        """Return the prompt of the agent that gets a ticket inside a row."""
+        line = self.planned(plan, ticket.id)
+        if not isinstance(line, plan_steps.TicketRow):
+            raise TicketError(f"'## Tickets' of the plan no longer lists {ticket.label}")
+        notes = [
+            f"{HANDOFFS}/{t.stem}"
+            for t in self.all()
+            if t.id in line.wait_ids or (not t.part and t.row in row.blocked_by)
+        ]
+        read = f" Read first: {', '.join(notes)}." if notes else ""
+        touches = ", ".join(path or "." for path in line.touches or ()) or "no folder"
+        return (
+            f"You own ticket {ticket.id}: {line.step}. Done when: {line.done_when}. "
+            f"Importance: {line.importance_label} (change-scope.md 3.2). It is one ticket of row "
+            f"{row.number}: {row.step}. Budget: {row.budget or 'not stated'}, which the tickets "
+            f"of the row share. Work only in the worktree {ticket.worktree} "
+            f"(branch {ticket.branch}): start each command with `cd {shlex.quote(ticket.worktree)}"
+            f" &&` and give each file tool a path below it. Change only {touches}, the logs in "
+            f"memory/ and the handoff note {HANDOFFS}/{ticket.stem}. The registration in "
+            f"docs/plan/steps/{ticket.record} holds for you: read it and do not write that file "
+            f"or the cells of the row, because the row is closed after its tickets.{read} Follow "
+            ".claude/agents/row-worker.md."
+        )
+
+    def set_agent(self, row: int | str, agent: str) -> Ticket:
         """Record which agent owns the ticket."""
         ticket = self.find(row)
         ticket.agent = agent.strip()
         self.save(ticket)
         return ticket
 
-    def wake(self, row: int) -> str:
+    def wake(self, row: int | str) -> str:
         """Set a ticket to work again and return the message for its agent."""
         ticket = self.find(row, WORKING, WAITING)
         what = "Your turn ended while the ticket is open. Go on with the row."
         if ticket.state == WAITING:
             over, seen = ticket.over()
             if not over:
-                raise TicketError(f"row {row} still waits: {seen}")
+                raise TicketError(f"{ticket.label} still waits: {seen}")
             what = (
                 f"The wait is over: {seen}. That does not say that it succeeded: read its output "
                 "and its exit state first, then go on with the row."
@@ -566,13 +866,13 @@ class Tickets:
         return (
             f"Send this to {to} with SendMessage. Only when that agent cannot be reached, give "
             "it to a new row-worker with the brief below, and record the new id with "
-            f"`python3 tools/tickets.py agent {ticket.row} <agent id>`.\n\n"
-            f"MESSAGE: Row {ticket.row}. {what} Close the turn with `tickets.py end`, `pause` or "
-            f"`ask`.\n\nBRIEF: {self.brief(ticket)} An earlier agent worked here: read the "
-            "record, the handoff note and `git log` of the branch first."
+            f"`python3 tools/tickets.py agent {ticket.id} <agent id>`.\n\n"
+            f"MESSAGE: {ticket.label.capitalize()}. {what} Close the turn with `tickets.py "
+            f"end`, `pause` or `ask`.\n\nBRIEF: {self.brief(ticket)} An earlier agent worked here: "
+            "read the record, the handoff note and `git log` of the branch first."
         )
 
-    def answer(self, row: int, words: str) -> str:
+    def answer(self, row: int | str, words: str) -> str:
         """Write the user's answer beside the question and wake the ticket that asked."""
         ticket = self.find(row, ASKING)
         plan = ticket.folder / step_record.PLAN_FILE
@@ -584,7 +884,7 @@ class Tickets:
             raise TicketError(
                 "the answer is empty"
                 if at
-                else f"{plan} holds no open question of row {row} under Open decisions"
+                else f"{plan} holds no open question of {_name(row)} under Open decisions"
             )
         said = f"{_cell(words)} ({date.today().isoformat()})"
         lines[at[-1]] = lines[at[-1]].removesuffix("|  |") + f"| {said} |"
@@ -592,7 +892,7 @@ class Tickets:
         question = ticket.question
         return self._resume(ticket, f'You asked: {question} The user answered: "{words.strip()}".')
 
-    def reopen(self, row: int, reason: str) -> str:
+    def reopen(self, row: int | str, reason: str) -> str:
         """Give follow-up work on an ended ticket to the agent that did the work."""
         self._within_budget()
         ticket = self.find(row, ENDED)
@@ -603,8 +903,13 @@ class Tickets:
                 f"the worktree is gone; `git worktree add {ticket.worktree} {ticket.branch}` "
                 "brings it back while the branch exists. Otherwise the follow-up is a new row"
             )
+        if ticket.part and any(t.id == str(ticket.row) for t in self.all()):
+            raise TicketError(
+                f"row {ticket.row} is with one agent already, who has the work of {ticket.label} "
+                f"too: `tickets.py reopen {ticket.row}`, or a message while it is open"
+            )
         if reasons := self.reasons(self.plan(), row):
-            raise TicketError(f"row {row} cannot reopen now: {'; '.join(reasons)}")
+            raise TicketError(f"{_name(row)} cannot reopen now: {'; '.join(reasons)}")
         ticket.reopened += 1
         note = ticket.note.read_text(encoding="utf-8").rstrip("\n")
         ticket.note.write_text(
@@ -616,7 +921,8 @@ class Tickets:
             ticket,
             f"The ticket is reopened: {reason.strip()} The locked registration stays as it is, "
             "and a correction of a closed record is a dated entry under Amendments. Bring the "
-            "branch up to date first when it was merged.",
+            "branch up to date first when it was merged."
+            + (f" Yours follows step/{ticket.row}-{ticket.row_name}." if ticket.part else ""),
         )
 
     def watch(self, minutes: float, every: float) -> list[str]:
@@ -628,18 +934,18 @@ class Tickets:
             if not waiting:
                 return ["No ticket waits for a job."]
             seen = [(t, *t.over()) for t in waiting]
-            ready = [f"Row {t.row}: {text}. Wake it." for t, over, text in seen if over]
+            ready = [f"{t.label.capitalize()}: {text}. Wake it." for t, over, text in seen if over]
             if ready:
                 return ready
             unreadable = unreadable + 1 if any(over is None for _, over, _ in seen) else 0
             run = self.run()
             if unreadable >= UNREADABLE_LIMIT or time.time() >= end or (run and run.spent()):
-                return [f"Row {t.row} still waits: {text}." for t, _, text in seen]
+                return [f"{t.label.capitalize()} still waits: {text}." for t, _, text in seen]
             time.sleep(max(0.0, min(every, end - time.time())))
 
     # -- the commands of a ticket's agent ----------------------------------------------
 
-    def pause(self, row: int, job: str, until: str) -> Ticket:
+    def pause(self, row: int | str, job: str, until: str) -> Ticket:
         """Set a ticket to wait, after one check that the wait can be read at all."""
         ticket = self.find(row, WORKING)
         if bool(job) == bool(until.strip()):
@@ -671,7 +977,7 @@ class Tickets:
         if not JOB_ID.match(job):
             raise TicketError(f"{job!r} is not a Slurm job id")
 
-    def ask(self, row: int, question: str, needed_by: str) -> Ticket:
+    def ask(self, row: int | str, question: str, needed_by: str) -> Ticket:
         """Write a question under Open decisions in the ticket's plan, and set it to wait."""
         ticket = self.find(row, WORKING)
         if not question.strip():
@@ -691,15 +997,15 @@ class Tickets:
         self.save(ticket)
         return ticket
 
-    def end(self, row: int) -> Ticket:
+    def end(self, row: int | str) -> Ticket:
         """Close a ticket whose result, note and commit exist and whose work passes the check."""
         ticket = self.find(row, WORKING)
-        missing = []
+        missing = self._row_open(ticket)
         try:
-            state = step_record.StepRecords(ticket.folder).find(row).state
+            state = step_record.StepRecords(ticket.folder).find(ticket.row).state
         except LookupError as exc:
             state = str(exc)
-        if state not in ("closed", "awaiting acceptance"):
+        if not ticket.part and state not in ("closed", "awaiting acceptance"):
             missing.append(f"docs/plan/steps/{ticket.stem} is not settled ({state})")
         missing += [f"{HANDOFFS}/{ticket.stem}: {gap}" for gap in handoff_gaps(ticket.note)]
         status = git(ticket.folder, "status", "--porcelain")
@@ -708,10 +1014,32 @@ class Tickets:
         if not missing:  # the check judges the files on disk, which are now the commit
             missing += self._unverified(ticket)
         if missing:
-            raise TicketError(f"row {row} does not end yet:\n  " + "\n  ".join(missing))
+            raise TicketError(f"{_name(row)} does not end yet:\n  " + "\n  ".join(missing))
         ticket.state = ENDED
+        if ticket.part:
+            ticket.commit = git(ticket.folder, "rev-parse", "HEAD").stdout.strip()
         self.save(ticket)
         return ticket
+
+    def _row_open(self, ticket: Ticket) -> list[str]:
+        """Return what the tickets of a row and its record still ask for at ``end``, or none.
+
+        A row does not end before its tickets, and a ticket does not write the record of its
+        row, because the other tickets hold a copy of it.
+        """
+        if not ticket.part:
+            left = self.unfinished(self.plan(), ticket.row)
+            return [f"{_names(left)} of this row did not end and join it"] if left else []
+        branch = f"step/{ticket.row}-{ticket.row_name}"
+        range_ = f"{branch}...HEAD"
+        done = git(ticket.folder, "diff", "--name-only", range_, "--", step_record.FOLDER)
+        if done.returncode != 0:
+            return [f"the branch cannot be compared with {branch}: {done.stderr.strip()}"]
+        return [
+            f"{path} was changed, and only the agent that closes row {ticket.row} writes the "
+            f"record: move your text to the handoff note, and restore the file from {branch}"
+            for path in done.stdout.split()
+        ]
 
     @staticmethod
     def _unverified(ticket: Ticket) -> list[str]:
@@ -751,6 +1079,33 @@ def _cell(text: str) -> str:
     return re.sub(r"(?<!\\)\|", r"\\|", " ".join(text.split()))
 
 
+def _split(ident: int | str) -> tuple[int, int]:
+    """Return the row and the number inside it that an id names; a whole row has number 0."""
+    row, _, part = str(ident).partition(".")
+    return int(row), int(part or 0)
+
+
+def _name(ident: int | str) -> str:
+    """Return what a message calls a row or a ticket inside one."""
+    return f"{'ticket' if _split(ident)[1] else 'row'} {ident}"
+
+
+def _names(idents: list[str]) -> str:
+    """Return ids in words, such as ``row 1, tickets 3.1, 3.2``."""
+    rows = [_split(i)[0] for i in idents if not _split(i)[1]]
+    parts = [i for i in idents if _split(i)[1]]
+    inside = [("ticket " if len(parts) == 1 else "tickets ") + ", ".join(parts)] if parts else []
+    return ", ".join([_rows(rows)] * bool(rows) + inside)
+
+
+def _ident(text: str) -> str:
+    """Return a command-line id in its plain form, and refuse any other text."""
+    if not re.fullmatch(r"[0-9]+(\.0*[1-9][0-9]*)?", text):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a row such as 3 or a ticket such as 3.1")
+    row, part = _split(text)
+    return f"{row}.{part}" if part else str(row)
+
+
 def _rows(numbers: list[int]) -> str:
     """Return row numbers in words."""
     return ("row " if len(numbers) == 1 else "rows ") + ", ".join(str(n) for n in numbers)
@@ -773,9 +1128,11 @@ def cmd_next(tickets: Tickets) -> int:
         if run.spent():
             print(f"The budget is spent ({run.spent()}): start and wake nothing. Run `check`.")
     plan = tickets.plan()
-    print(f"Rows in work: {len(tickets.in_work(plan))} of at most {plan.cap}.")
+    busy = tickets.busy(plan)
+    units = "Rows and tickets" if any(_split(i)[1] for i in busy) else "Rows"
+    print(f"{units} in work: {len(busy)} of at most {plan.cap}.")
     if now.dispatch:
-        rows = " ".join(str(n) for n in now.dispatch)
+        rows = " ".join(now.dispatch)
         print(
             f"Dispatch now, {len(now.dispatch)} subagent(s):\n"
             f"  1. `python3 tools/tickets.py start {rows}` prints one brief for each row.\n"
@@ -823,8 +1180,8 @@ def _parser() -> argparse.ArgumentParser:
     goal.add_argument("--hours", type=float, default=8.0)
     sub.add_parser("next", help="what the lead does now")
     sub.add_parser("check", help="the verdict of the run; counts one turn")
-    start = sub.add_parser("start", help="make the ticket of each row")
-    start.add_argument("rows", type=int, nargs="+")
+    start = sub.add_parser("start", help="make the ticket of each row, or of each id such as 3.1")
+    start.add_argument("rows", type=_ident, nargs="+")
     watch = sub.add_parser("watch", help="block until a wait is over")
     watch.add_argument("--minutes", type=float, default=110.0)
     watch.add_argument("--every", type=float, default=60.0, help="seconds between two looks")
@@ -836,9 +1193,10 @@ def _parser() -> argparse.ArgumentParser:
         ("pause", "wait for a job"),
         ("ask", "ask the user"),
         ("end", "close a ticket"),
+        ("join", "merge an ended ticket into the branch of its row"),
     ):
         command = sub.add_parser(name, help=text)
-        command.add_argument("row", type=int)
+        command.add_argument("row", type=_ident, help="a row such as 3, or a ticket such as 3.1")
         if name in ("agent", "answer", "ask"):
             command.add_argument("text")
         if name == "ask":
@@ -869,8 +1227,11 @@ def _goal(tickets: Tickets, args: argparse.Namespace) -> int:
 def _one(tickets: Tickets, args: argparse.Namespace) -> str:
     """Run a command on one ticket and return what it says."""
     row = args.row
+    label = _name(row).capitalize()
+    if args.command == "join":
+        return tickets.join(row)
     if args.command == "agent":
-        return f"Row {row} is with {tickets.set_agent(row, args.text).agent}."
+        return f"{label} is with {tickets.set_agent(row, args.text).agent}."
     if args.command == "wake":
         return tickets.wake(row)
     if args.command == "answer":
@@ -879,12 +1240,12 @@ def _one(tickets: Tickets, args: argparse.Namespace) -> str:
         return tickets.reopen(row, args.reason)
     if args.command == "pause":
         wait = tickets.pause(row, args.job, args.until).waits_on()
-        return f"Row {row} waits for {wait}. End your turn now; the lead wakes you."
+        return f"{label} waits for {wait}. End your turn now; the lead wakes you."
     if args.command == "ask":
         tickets.ask(row, args.text, args.needed_by)
-        return f"The question of row {row} is under Open decisions. Commit it and end your turn."
+        return f"The question of {_name(row)} is under Open decisions. Commit it and end your turn."
     tickets.end(row)
-    return f"Row {row} ended. End your turn with one line for the lead."
+    return f"{label} ended. End your turn with one line for the lead."
 
 
 def main() -> int:
@@ -901,7 +1262,7 @@ def main() -> int:
         if args.command == "start":
             for row in args.rows:
                 ticket = tickets.start(row)
-                print(f"BRIEF of row {row}: {tickets.brief(ticket)}\n", flush=True)
+                print(f"BRIEF of {_name(row)}: {tickets.brief(ticket)}\n", flush=True)
             return 0
         if args.command == "watch":
             print("\n".join(tickets.watch(args.minutes, args.every)))

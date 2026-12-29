@@ -778,6 +778,36 @@ class MindMap:
             return ["Tier", row.tier]
         return ["Importance", row.importance_label]
 
+    def _tickets(self, row: StepRow) -> list[str]:
+        """Return one line for each ticket of a row that is broken down (sequencing.md 5.12).
+
+        A finished handoff note is the tracked sign that a ticket ended. The notes arrive in
+        the main version with the branch of the row, so the line names what this checkout holds.
+        """
+        inside = self.overview.steps.breakdown.of(row.number)
+        if not inside:
+            return []
+        from tickets import HANDOFFS, handoff_gaps
+
+        lines = []
+        for ticket in inside:
+            notes = sorted(
+                (self.overview.root / HANDOFFS).glob(f"{row.number:02d}.{ticket.part}-*")
+            )
+            ended = [note.name for note in notes if not handoff_gaps(note)]
+            state = (
+                f"ended, with its handoff note `{HANDOFFS}/{ended[0]}`"
+                if ended
+                else "no finished handoff note in this checkout"
+            )
+            waits = f" Waits for {', '.join(ticket.wait_ids)}." if ticket.waits else ""
+            lines.append(
+                f"{ticket.id}: {ticket.step}. Done when: {ticket.done_when}. "
+                f"{ticket.importance_label.capitalize()}. Changes {self._touches(ticket)}."
+                f"{waits} State: {state}."
+            )
+        return lines
+
     def _row_panel(self, row: StepRow) -> dict[str, Any]:
         plan = self.overview
         rows = plan.rows
@@ -802,6 +832,8 @@ class MindMap:
         ]
         if self.overview.steps.touches_column:
             details.insert(5, ["Touches", self._touches(row)])
+        if tickets := self._tickets(row):
+            details.append(["Tickets", tickets])
         if record is not None:
             verdict = f", verdict {record.verdict}" if record.verdict else ""
             details.append(
