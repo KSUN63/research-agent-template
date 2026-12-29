@@ -33,6 +33,8 @@ user's words for the end goal.
 - **No live run.** No agent has written a chain at a breakdown, and no plan critic has judged one.
 - **A true chain is not checked.** The tool finds names and links. "No result would be recorded"
   passes also when it is wrong. The critic and the user are asked to judge it.
+- **A breakdown after the approval is judged by nobody.** It needs no approval, so neither the critic
+  nor the user has read its chains. Task 3.4 decides who approves a breakdown.
 - **The two columns can be left out.** The table then counts as an earlier one. The critic is told
   to name that in a new plan.
 - **The order is not checked.** A ticket may name a user that ends before it starts (L27).

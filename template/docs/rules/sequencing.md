@@ -567,7 +567,8 @@ ticket. A marginal ticket may state no chain. For a whole row nothing is asked t
 `python3 tools/tickets.py chain 3.1` prints the chain, and `chain 3` that of a row. **When anybody
 asks how a piece of work helps, the answer is that output with the latest evidence**, and not a new
 explanation. The tool finds names and links. That the named user really needs the work, and that
-the loss is real, is **not enforced**: the plan critic judges it, and the user when approving.
+the loss is real, is **not enforced**: the plan critic judges it, and the user when approving. A
+chain that is written after the approval has been judged by neither, so say so when you present it.
 
 A table written before the last two columns existed keeps working. Its tickets start without a
 chain, and `chain` says what is not stated and goes on from the row. A breakdown that is
