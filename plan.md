@@ -49,7 +49,7 @@ These come from the user. An agent does not change them.
 
 | Part | State |
 | --- | --- |
-| `/goal` with auto mode and a budget of turns and hours | Built; each verdict seen in the live trial |
+| `/goal` with auto mode and a budget of turns and hours | Built; each verdict seen in the live trial, with `claude -p`. In the user's own trial no `/goal` line was produced (1.1, 1.2) |
 | The personal settings, with a one-line install (`python3 tools/auto_mode.py`) | Built; tested, and tried once in a terminal |
 | The dispatcher rule, with a cap of 3 by default | Built; three agents at once in the live trial |
 | One worktree and branch for each ticket | Built; seen in the live trial |
@@ -58,12 +58,12 @@ These come from the user. An agent does not change them.
 | A follow-up reopens the ticket | Built; seen in the live trial |
 | A handoff note as each ticket ends | Built; `end` refuses without it |
 
-What is left:
+The tasks after the first build, all closed:
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
-| 1.1 | Run a goal for several hours in VS Code's integrated terminal, on the user's machine | `diagnostics/long-runs/` states the hours, the turns, whether a compaction or a usage limit was met, and what the run did then | The user |
-| 1.2 | Try `/goal` and `watch` in the panel of the VS Code extension, whose documentation does not name `/goal` | `docs/long-runs.md` states what works there | The user |
+| 1.1 | Run a goal for several hours in VS Code's integrated terminal, on the user's machine | `diagnostics/long-runs/` states the hours, the turns, whether a compaction or a usage limit was met, and what the run did then. **Closed by the user on 2026-12-28.** Their report: the `/goal` part did not really work, probably because it was not set up correctly. No hours or turns were recorded, so nothing was added to `diagnostics/long-runs/` (L26) | — |
+| 1.2 | Try `/goal` and `watch` in the panel of the VS Code extension, whose documentation does not name `/goal` | `docs/long-runs.md` states what works there. **Closed by the user on 2026-12-28:** no `/goal` line was produced, so the panel itself was not tried (L26) | — |
 | 1.3 | Pause and wake a ticket on a real scheduler, with a job that succeeds and one that fails | Both outcomes are recorded, and the agent read the job's output before it called the job a success. **Done, #40:** `diagnostics/scheduler-wait/` | — |
 | 1.4 | Run one exploratory and one reportable row in a live run, with their reviews | Both records are closed, and the review of each was done by an agent that did not write the code. **Done, #39:** `diagnostics/scientific-rows/`. The lead of the trial accepted the records in the role of the user | — |
 | 1.5 | After `RUN WAITS`, the goal has ended, and a person pastes the `/goal` line again. Find out whether an answer alone can carry the run to its end | A trial without the second paste ends in `RUN DONE`, or the guide says why the paste is needed. **Done, #34.** With `claude -p`, the answer alone reached `RUN DONE`, because background work started the later turns. With nothing in the background the run stood still until the line was pasted, and the guide says so. The interactive form was not tried | — |
@@ -182,6 +182,7 @@ that were already built are left out.
 | L21 | Six defects that the trial of scientific rows met. First: `guard_checks.py` refuses a commit whose `-m` message ends with an address in angle brackets, and the `reviewed-state` of a review record is the hash of nothing once the code is committed. The others are in the table of `diagnostics/scientific-rows/README.md` | Task 1.4 |
 | L22 | A ticket that submits a job: its brief does not list `memory/runs.jsonl`, where rule 6.12 wants the run, so one agent registered its run and another did not. It does not say where the log of the job goes either, and `tickets.py end` refuses while it lies untracked in the row's folder | Task 1.3 |
 | L24 | A full verify that fails at the end of a run for a cause that no ticket can correct. The verdict stays `RUN CONTINUES` until the budget is used, and no verdict says that only the user can move it | Task 2.3 |
+| L26 | A user gets to the `/goal` line without help. In the user's trial none was produced. Checked on 2026-12-28: the release v0.0.2, which the README installs, holds neither `tools/tickets.py` nor the guide, so only a project made with `--vcs-ref dev` can print the line. Whether that was the user's case is not confirmed. In a project from `dev` the command prints it, with three gaps: no skill offers to start a run, `CLAUDE.md` does not name the command, and it prints the line for a plan that is not approved, where the first `check` says `RUN WAITS` | Tasks 1.1 and 1.2 |
 
 ## Open decisions
 
