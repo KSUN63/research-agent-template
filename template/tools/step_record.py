@@ -1158,7 +1158,7 @@ def _say_unreviewed(marked: dict[int, list[str]]) -> None:
     """Print what an approval lets through without a review."""
     if marked:
         names = ", ".join(name for found in marked.values() for name in found)
-        print(f"Approved as marginal, so nobody reviews it while its lines stay as they are: {names}.")
+        print(f"Approved as marginal: {names}. While the plan states it so, nobody reviews it.")
 
 
 def cmd_approve_breakdown(root: Path, row: int | None, by: str) -> int:

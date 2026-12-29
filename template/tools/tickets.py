@@ -422,9 +422,11 @@ class Tickets:
 
     def approved(self, plan: step_record.Parallel, row: int) -> bool:
         """Return whether the user approved the marginal work of *row* as *plan* states it now."""
-        held = step_record.approved_breakdowns(self.root).get(row)
-        known = plan.table is not None and row in plan.table.rows
-        return held is not None and known and plan.table.breakdown_hash(row) == held
+        if plan.table is None or row not in plan.table.rows:
+            return False
+        return step_record.approved_breakdowns(self.root).get(row) == (
+            plan.table.breakdown_hash(row)
+        )
 
     def _weight(self, plan: step_record.Parallel, ticket: Ticket) -> str:
         """Return the importance that *plan* gives to *ticket*."""
@@ -673,7 +675,8 @@ class Tickets:
             return []
         return [
             f"{', '.join(names)}: counts as important, with the full check, and a review unless "
-            "the row is a setup row. The run goes on. Tell the user once; they may approve the mark in this checkout with "
+            "the row is a setup row. The run goes on. Tell the user once; they may "
+            "approve the mark in this checkout with "
             f'`python3 tools/step_record.py approve breakdown --row {number} --by "<name>"`.'
             for number, row in sorted(plan.table.rows.items())
             if (run is None or number in run.rows)
@@ -1059,12 +1062,13 @@ class Tickets:
         touches = ", ".join(path or "." for path in line.touches or ()) or "no folder"
         return (
             f"You own ticket {ticket.id}: {line.step}. Done when: {line.done_when}. "
-            f"Importance: {self._stated(ticket, line)} (change-scope.md 3.2). It is one ticket of row "
-            f"{row.number}: {row.step}. Budget: {row.budget or 'not stated'}, which the tickets "
-            f"of the row share. Work only in the worktree {ticket.worktree} "
+            f"Importance: {self._stated(ticket, line)} (change-scope.md 3.2). It is one "
+            f"ticket of row {row.number}: {row.step}. Budget: {row.budget or 'not stated'}, "
+            f"which the tickets of the row share. Work only in the worktree {ticket.worktree} "
             f"(branch {ticket.branch}): start each command with `cd {shlex.quote(ticket.worktree)}"
             f" &&` and give each file tool a path below it. Change only {touches}, the logs in "
-            f"memory/, review records in {REVIEWS}/ and the handoff note {HANDOFFS}/{ticket.stem}. The registration in "
+            f"memory/, review records in {REVIEWS}/ and the handoff note "
+            f"{HANDOFFS}/{ticket.stem}. The registration in "
             f"docs/plan/steps/{ticket.record} holds for you: read it and do not write that file "
             f"or the cells of the row, because the row is closed after its tickets.{read} Follow "
             ".claude/agents/row-worker.md."

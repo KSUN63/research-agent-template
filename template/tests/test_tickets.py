@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import step_record  # noqa: E402
 import tickets as module  # noqa: E402
 
 REGISTRATION = """
@@ -190,7 +191,7 @@ def review(repo: Path, held: module.Ticket, *by: str, marginal: bool = False) ->
 
 def approve(repo: Path, row: int) -> bool:
     """Approve what the plan marks marginal in a row, as the user does; the caller commits."""
-    return module.step_record.cmd_approve_breakdown(repo, row, "A. Person") == 0
+    return step_record.cmd_approve_breakdown(repo, row, "A. Person") == 0
 
 
 def write_note(held: module.Ticket) -> None:

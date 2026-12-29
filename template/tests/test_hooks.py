@@ -558,7 +558,8 @@ def test_record_guard_denies_an_agent_approving_a_breakdown(working: Path) -> No
         return {"tool_name": "Edit", "tool_input": given, "cwd": str(working)}
 
     whole = text.replace("Status: approved", f"Status: approved\n{line}")
-    write = {"tool_name": "Write", "tool_input": {"file_path": PLAN, "content": whole}}
+    given = {"file_path": PLAN, "content": whole}
+    write: dict[str, object] = {"tool_name": "Write", "tool_input": given}
     for event in (
         change("Status: approved", f"Status: approved\n{line}"),
         write,

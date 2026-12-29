@@ -154,8 +154,8 @@ def main() -> None:
                 f"record in {REVIEWS}/ holds `reviewed-state: {state}`: {files}.\n\n"
                 "/review-component dispatches a reviewer that did not write the code, and "
                 "writes the record. A marginal change (Rule 3.2: a row that the plan marks "
-                "marginal and whose breakdown the user approved, or a comment, a docstring, formatting) needs no review: state "
-                "that it is marginal, and finish. This gate "
+                "marginal and whose breakdown the user approved, or a comment, a docstring, "
+                "formatting) needs no review: state that it is marginal, and finish. This gate "
                 "does not block the same state twice."
             ),
         }
