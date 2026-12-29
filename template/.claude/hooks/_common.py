@@ -292,10 +292,11 @@ def work_base(root: Path) -> str:
     """Return the commit that the work in the checkout *root* started from.
 
     In a linked worktree that is the commit where its branch left the main checkout, so the
-    work stays visible after it is committed. In the main checkout it is ``HEAD``.
+    work stays visible after it is committed. In the main checkout it is ``HEAD``, and also in
+    the worktree of a ticket, whose committed work ``tools/tickets.py end`` judges.
     """
     main = main_checkout(root)
-    if main == root:
+    if main == root or has_ticket(root):
         return "HEAD"
     lead = git(main, "rev-parse", "HEAD")
     base = git(root, "merge-base", "HEAD", lead.strip()) if lead else None

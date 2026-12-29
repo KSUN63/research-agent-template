@@ -1001,6 +1001,25 @@ def test_the_turn_end_gate_judges_the_checkout_in_which_the_session_works(
     assert gate(state(repo, 1).folder) == "block", "the lead is judged on its own checkout"
 
 
+def test_a_session_in_the_worktree_of_a_ticket_leaves_its_commits_to_end(repo: Path) -> None:
+    """`end` has its own state of a review, so the gate asks for no second one."""
+    ok(repo, "start", "1")
+    folder = state(repo, 1).folder
+    add_code(folder, "whole = 1\n")
+    finish(repo, 1)
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(folder)}
+    for hook in ("stop_gate.py", "verify_gate.py"):
+        done = subprocess.run(
+            [sys.executable, str(repo / ".claude" / "hooks" / hook)],
+            input=json.dumps({"hook_event_name": "Stop", "cwd": str(folder)}),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (done.returncode, done.stdout) == (0, ""), hook
+
+
 def test_a_new_session_hears_of_an_open_run(repo: Path) -> None:
     assert module.Tickets(repo).summary() is None
     ok(repo, "goal", "Measure A.", "--rows", "1")
