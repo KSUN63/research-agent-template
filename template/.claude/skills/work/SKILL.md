@@ -35,6 +35,11 @@ It lists the rows in work, here and in every other worktree of this repository, 
 ready row with whether it may start now. In a plan without a Touches column one row runs at
 a time: take the first ready row and go on to section 3.
 
+When several rows are left and no run is open, offer one in one sentence: with the user's yes,
+`python3 tools/tickets.py goal "<goal>"` prints the `/goal` line that the user pastes, and the
+session then works through the rows without a message for each (`docs/long-runs.md`). It refuses
+while the plan is not approved. Do not hold the work for the answer.
+
 When more than one row may start, or when a run is open (`tickets.py goal`), this session is the
 **lead**, and every row is a ticket (5.12). The lead works no row itself in a run. Each turn:
 

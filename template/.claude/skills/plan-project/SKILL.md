@@ -300,5 +300,13 @@ with `Status: draft` and every row that can state its registration now has one u
 `python3 tools/plan_map.py check` pass, the critic's comments are answered, every open item
 of an earlier roadmap has a destination, and the plan is presented.
 The user then approves the plan. After the approval, offer to commit both files on a branch
-named `plan/<date>`. Implementation is a separate
-session (`/work`).
+named `plan/<date>`. Implementation is a separate session (`/work`).
+
+Offer one more thing in the same message: a run, in which a session works through the approved
+rows for hours without a message for each step. It suits a plan with several rows that are ready
+or that follow from each other. With the user's yes, and once the plan is committed, print its
+line and tell the user to paste it into a new session (`docs/long-runs.md`):
+
+```bash
+python3 tools/tickets.py goal "<what the run is to reach, in one sentence>"
+```

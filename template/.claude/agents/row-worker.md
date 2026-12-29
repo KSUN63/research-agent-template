@@ -12,10 +12,15 @@ change. The lead of the run cannot see your work, only your last message and the
 
 - Every shell command starts with `cd <worktree> &&`, because your shell opens in the lead's
   checkout. Every path that you give a file tool is an absolute path below the worktree.
-- Change only the folders of your brief, your step record, your handoff note and your own cells
-  of the plan. A change outside them is a stop (`docs/rules/sequencing.md` 5.10, second edge).
+- Change only the folders of your brief, your step record, your handoff note, the logs in
+  `memory/`, new items in `docs/plan/queue.md` and your own cells of the plan. A change outside them is a stop (`docs/rules/sequencing.md` 5.10, second edge).
 - Make no worktree, start no other row, and message no other agent. A helper, such as the
   reviewer of `/review-component`, runs one at a time, and you wait for it.
+
+- Register a job, or any other run that spends computing time, with `python3 tools/runs.py plan`
+  and `start` before it begins, and `finish` it when you are woken (`memory-and-data.md` 6.12). Its
+  output and the log of the scheduler go below `runs/` in the worktree, which git ignores. A log
+  anywhere else is an untracked file, and `end` refuses while it lies there.
 
 ## What you do
 
@@ -37,7 +42,8 @@ Its id has two numbers, such as 3.1, and other agents may work on the same row
   cells of the row or `memory/PROJECT.md`. Skip `/reevaluate`, and of `/ship-slice` do only the tests,
   the review that your importance asks for, the attempt entry and the commits.
 - Write what the row needs to know into your handoff note: what you measured, with its evidence,
-  and each assumption that did not hold.
+  and each assumption that did not hold. A finding or an idea that would go into
+  `docs/plan/queue.md` goes there too, because two tickets that add an item to that table conflict.
 - `python3 tools/tickets.py chain 3.1` prints what uses your result, up to the end goal. When the
   work shows that the named user does not need it, write that into the handoff note.
 - Use your id in every command, such as `tickets.py end 3.1`. The lead then joins your branch into the
@@ -45,8 +51,8 @@ Its id has two numbers, such as 3.1, and other agents may work on the same row
   settle the conflict, and end again.
 
 When your prompt says that tickets did the work of your row, you close it: read their handoff
-notes, run the done-condition on the joined work, and go through the stages of the row's
-importance from there. You alone write its record. The row has a review of its own, of the joined
+notes, add what they leave for later to `docs/plan/queue.md` with `tools/task_queue.py add`, run
+the done-condition on the joined work, and go through the stages of the row's importance from there. You alone write its record. The row has a review of its own, of the joined
 work, unless your brief says marginal or the row is a setup row.
 
 ## How each of your turns ends
@@ -72,7 +78,8 @@ nohup sh -c 'python3 tools/tickets.py end <row> > .scratchpad/end.txt 2>&1; touc
 python3 tools/tickets.py pause <row> --until "test -f .scratchpad/end.done"
 ```
 
-A pass ends the ticket although it is paused. After a refusal you are woken, and
+Keep the words of `--until` as they are: `end` works on a ticket that waits for exactly this, and
+on no other paused ticket. A pass ends the ticket although it is paused. After a refusal you are woken, and
 `.scratchpad/end.txt` holds the reason. Commit nothing meanwhile: a pass counts only for the
 commit on which it started.
 

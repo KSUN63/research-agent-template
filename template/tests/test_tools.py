@@ -903,6 +903,41 @@ def test_the_approval_of_the_plan_covers_the_marginal_work_that_it_holds(repo: P
     assert plan.read_text().split("\n## ")[1:] == text.split("\n## ")[1:]
 
 
+@pytest.mark.parametrize("ends", [True, False])
+def test_the_effect_of_an_acceptance_is_stated_by_the_tool(repo: Path, ends: bool) -> None:
+    """A dead end starts nothing that waits for it, and a flagged row is held by nothing."""
+    row = "| {} | Step {} | `true` | exploratory | open | `src/{}` | {} |"
+    table = (
+        "| # | Step | Done when | Kind | Status | Touches | Blocked by |\n" + "| --- " * 7 + "|\n"
+    )
+    rows = ((1, "—"), (2, "1"), (3, "2"), (4, "—"))
+    body = "## Steps\n\n" + table + "\n".join(row.format(n, n, n, by) for n, by in rows) + "\n"
+    write_plan(repo, body=body)
+    (repo / "docs" / "plan" / "README.md").write_text("Rows in work at once: 3\n")
+    folder = repo / "docs" / "plan" / "steps"
+    folder.mkdir()
+    answer = "no, because the signal is absent" if ends else "yes"
+    text = LOCKED_RECORD.replace("Verdict: confirmed", "Verdict: contradicted")
+    text = text.replace("The expectation held", f"Reaches the end goal: {answer}\n\nIt was seen")
+    (folder / "01-loader.md").write_text(text)
+    before = (folder / "01-loader.md").read_text()
+
+    said = tool("step_record.py", repo, "effect", "1")
+    assert said.returncode == 0, said.stdout
+    start, rest = said.stdout.split("It leaves held")
+    held, free = rest.split("These may start before and after it")
+    assert ("row 2" in start) != ends and ("row 2: row 2 waits for row 1" in held) == ends
+    assert "row 3: row 3 waits for row 2" in held, "it waits through another row"
+    assert "row 4: Step 4" in free
+    assert ("only the user drops a row" in free) == ends
+    assert (folder / "01-loader.md").read_text() == before
+    (folder / "01-loader.md").write_text(
+        before.replace("Plan reviewed by: —", "Plan reviewed by: A")
+    )
+    closed = tool("step_record.py", repo, "effect", "1")
+    assert closed.returncode == 1 and "is closed" in closed.stdout
+
+
 @pytest.mark.adversarial
 def test_the_plan_is_not_approved_while_a_row_names_a_test_that_stays_locked(repo: Path) -> None:
     """The lock would refuse the edit in the middle of the row, where only the user can help."""

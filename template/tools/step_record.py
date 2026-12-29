@@ -34,6 +34,9 @@ Usage
 ``python3 tools/step_record.py ready``
     List the rows in work, in this checkout and in every other worktree of the repository,
     and the rows that may start now beside them (sequencing.md 5.1).
+``python3 tools/step_record.py effect 3``
+    State what the acceptance of record 3 would let start and what it would leave held, without
+    changing anything. ``/reevaluate`` gives the user this answer in place of a guess.
 ``python3 tools/step_record.py check [--staged | --base origin/main]``
     Check the format and the locks. With a git option, also check that no committed
     registration and no closed record was changed. Used by pre-commit and by CI.
@@ -1060,6 +1063,72 @@ def cmd_ready(records: StepRecords) -> int:
     return 0
 
 
+class _Accepted(StepRecords):
+    """The records of a repository as they would be once a person accepted one of them."""
+
+    def __init__(self, root: Path, number: int) -> None:
+        super().__init__(root)
+        self.number = number
+
+    def all(self) -> list[StepRecord]:
+        """Return every record, with the one of :attr:`number` accepted."""
+        return [
+            record.with_field("Plan reviewed by", "a person")
+            if record.number == self.number
+            else record
+            for record in super().all()
+        ]
+
+
+def cmd_effect(records: StepRecords, number: int) -> int:
+    """Print which rows the acceptance of one record lets start, and what holds the others."""
+    try:
+        record = records.find(number)
+    except LookupError as exc:
+        print(f"FAIL {exc}")
+        return 1
+    if record.state != "awaiting acceptance":
+        print(
+            f"FAIL {record.name} is {record.state}, and only a record that awaits acceptance can "
+            "be accepted. `python3 tools/step_record.py ready` states what may start now."
+        )
+        return 1
+    now, then = Parallel(records), Parallel(_Accepted(records.root, number))
+    if now.table is None or then.table is None:
+        print("FAIL the plan cannot be read, so what the acceptance lets start is not-verified.")
+        return 1
+    free: list[str] = []
+    already: list[str] = []
+    held: list[str] = []
+    for row in then.table.rows.values():
+        if row.record is not None or row.status in ("closed", "dropped"):
+            continue
+        reasons = then.reasons(row.number)
+        if reasons:
+            held.append(f"row {row.number}: {'; '.join(reasons)}")
+        elif now.reasons(row.number):
+            free.append(f"row {row.number}: {row.step}")
+        else:
+            already.append(f"row {row.number}: {row.step}")
+    ends = "a dead end" if record.reaches_goal == "no" else f"`{record.verdict}`"
+    print(f"{record.name} is {ends}. When a person accepts it:")
+    for title, lines in (
+        ("It lets start", free),
+        ("It leaves held", held),
+        ("These may start before and after it", already),
+    ):
+        print(f"{title}: {'nothing' if not lines else ''}".rstrip())
+        for line in lines:
+            print(f"  {line}")
+    if record.reaches_goal == "no" and (held or already):
+        print(
+            "A dead end is never settled, so the rows that wait for it stay held until a planning "
+            "session changes them. A row that does not wait for it is held by nothing: a remark in "
+            "the analysis that it lost its reason stops no tool, and only the user drops a row."
+        )
+    return 0
+
+
 def cmd_approve(records: StepRecords, number: int, by: str) -> int:
     """Lock the registration of one record, in the name of a person."""
     try:
@@ -1319,6 +1388,8 @@ def main() -> int:
 
     sub.add_parser("status", help="list every record with its state")
     sub.add_parser("ready", help="list the rows in work and the rows that may start now")
+    effect = sub.add_parser("effect", help="state what the acceptance of a record lets start")
+    effect.add_argument("number", type=int, help="the number of the plan row")
     done = sub.add_parser("done", help="close the record of a setup row; the agent runs this")
     done.add_argument("number", type=int, help="the number of the plan row")
 
@@ -1354,6 +1425,8 @@ def main() -> int:
         return cmd_approve(records, args.number, args.by)
     if args.command == "accept":
         return cmd_accept(records, args.number, args.by)
+    if args.command == "effect":
+        return cmd_effect(records, args.number)
     if args.command == "done":
         return cmd_done(records, args.number)
     return cmd_check(records, args.staged, args.base)
