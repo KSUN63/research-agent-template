@@ -83,10 +83,10 @@ checks are locked while a row is in work. The record is `diagnostics/verify/`.
 
 ## Change 3: tickets under a row, with a chain to the goal
 
-**State: 3.1 is built and merged into `dev` (#36). 3.2 is built, and waits for the merge of its
-pull request. Of the rest, only the texts of 3.5 and 3.6 are written, and each was tried live
-(#37, #38).** A row can be broken down into tickets without a new approval. It still says how it
-helps the goal in one short line, and a ticket does not say it at all.
+**State: 3.1 is built and merged into `dev` (#36). 3.2 and 3.3 are built, and wait for the merge of
+their pull requests. 3.4 is not started. Of 3.5 and 3.6 the texts are written, and each was tried
+live (#37, #38).** A row can be broken down into tickets without a new approval, and each important
+ticket states its chain to the goal.
 
 **What it looks like** (a proposal). A row holds tickets, such as 3.1 and 3.2. Each has one
 done-condition, the folders that it touches, its importance, and what it waits for. The row closes
@@ -101,7 +101,7 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 | --- | --- | --- | --- |
 | 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown, in place of the trivial and standard tiers. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal`. `change-scope.md` 3.2 and the skills no longer name a trivial or standard tier. **Done, #36**; not yet seen in a live run | — |
 | 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended. **Built, #44; tested by script, not seen in a live run.** The tickets are lines of a table under `## Tickets` in the plan. They join on the branch of their row, where one agent then writes and closes its record (`sequencing.md` 5.12). A ticket ends on the verify form of its own importance, and a row that holds an important ticket closes on the full one (with 2.3). `TICKET_COLUMNS` in `plan_steps.py` is where 3.3 adds the chain | 3.1 |
-| 3.3 | Write the chain at breakdown, and check it | `tickets.py` refuses an important ticket whose chain names nothing that exists or does not reach the goal, and prints the chain when asked how the ticket helps | 3.2 |
+| 3.3 | Write the chain at breakdown, and check it | `tickets.py` refuses an important ticket whose chain names nothing that exists or does not reach the goal, and prints the chain when asked how the ticket helps. **Built; tested by script only.** No agent has written or judged a chain in a live run. The table under `## Tickets` got two columns, `Used by` and `Lost without it`, and its Ticket cell says what is produced. A whole row states its chain in "At a glance" and "Overview", as before, and is not refused anew. `tickets.py chain <id>` prints either one, down to the quoted goal in `CLAUDE.md`. The record is `diagnostics/goal-chain/` | 3.2 |
 | 3.4 | `marginal`: the fast check, no review, and the agent may merge it once the user has approved the breakdown. `important`: the full suite, the review, the chain | A live run with one ticket of each. The marginal one starts no reviewer, and the important one cannot end without one. A test refuses the merge of a marginal ticket whose breakdown is not approved | 2.3 and 3.3 |
 | 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Seen in a live trial on 2026-12-28, in two runs of two: the row was flagged, and no row changed. The record is `diagnostics/off-goal-result/` (#37) | — |
 | 3.6 | A pilot's result is evidence, not a decision | Written into `change-scope.md` 3.2, in #30. Tried live on 2026-12-28, in two runs of two: the result was reported with its size, no later row changed, and no method was chosen. Neither session had read the sentence of 3.2, so its effect is not shown. The record is `diagnostics/pilot-as-evidence/` (#38) | — |
@@ -135,6 +135,9 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
 - A plan with a Tier column and no Importance column keeps working. Every row counts as important,
   none becomes marginal, and a load-bearing row stays load-bearing. A row marked trivial still needs
   no step record.
+- A table under `## Tickets` without the columns `Used by` and `Lost without it` keeps working, and
+  its tickets are not asked for a chain. When the table holds tickets, the update leaves a conflict
+  in `PLAN.md`: keep the old header, or take the new one and fill in both cells of each line.
 - Existing step records keep their hashes.
 - A run prints `RUN DONE` only after the full `tools/verify.py` passed, and a ticket that is not
   marginal ends only on the full form. A project without a committed `uv.lock` passes neither.
@@ -145,6 +148,9 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
   folder. The plan critic and the user's approval are the check.
 - `marginal` is refused by the kind of the row and by the paths in its Touches cell. No tool can tell
   that a marginal row changes the ledger schema or a scorer, whose paths differ between projects.
+- `tickets.py` checks that the names in a chain exist and that its links reach the goal. It cannot
+  check that a claim is true, and an agent that leaves out both columns is not asked for a chain.
+  The plan critic is.
 - Rows in work on another machine are not counted against the cap, and two starts at the same
   instant could both pass it.
 - After a second compaction the hook asks for a handoff, and nothing forces it. With several
@@ -185,6 +191,9 @@ that were already built are left out.
 | L24 | A full verify that fails at the end of a run for a cause that no ticket can correct. The verdict stays `RUN CONTINUES` until the budget is used, and no verdict says that only the user can move it | Task 2.3 |
 | L25 | Tickets inside a row: a live run with agents, their state on the research map, and a way to break down a row whose work has already started as one ticket. `step_record.py`, used by hand, counts rows and not tickets against the cap | Task 3.2 |
 | L26 | A user gets to the `/goal` line without help. In the user's trial none was produced. Checked on 2026-12-28: the release v0.0.2, which the README installs, holds neither `tools/tickets.py` nor the guide, so only a project made with `--vcs-ref dev` can print the line. Whether that was the user's case is not confirmed. In a project from `dev` the command prints it, with three gaps: no skill offers to start a run, `CLAUDE.md` does not name the command, and it prints the line for a plan that is not approved, where the first `check` says `RUN WAITS` | Tasks 1.1 and 1.2 |
+| L27 | The order inside a chain: nothing refuses a user that ends before the ticket starts, such as a ticket that is used by the one that it waits for. Today the plan critic is asked | Task 3.3 |
+| L28 | The analysis of a step says which link of a chain its result strengthened or weakened, as U3 of the study proposed. `chain` shows the state and the verdict of a row, and it does not stop at a dead end | Task 3.3 |
+| L29 | `notebook.py`, `report.py` and `session_start.py` each read the end goal from `CLAUDE.md` in their own way. `plan_steps.end_goal` could serve all of them | Task 3.3 |
 
 ## Open decisions
 

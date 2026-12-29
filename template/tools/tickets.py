@@ -34,6 +34,9 @@ Usage, by the lead
     Make the worktree, the branch, the locked step record and the brief of each row.
 ``python3 tools/tickets.py agent 3 <agent id>``
     Record which agent owns the ticket.
+``python3 tools/tickets.py chain 3.1`` or ``chain 3``
+    How the work helps: from what it produces, through what uses it, to the user's words for the
+    end goal. Exits 1 with the reason when the chain does not reach them.
 ``python3 tools/tickets.py join 3.1``
     Merge a ticket that ended into the branch of its row.
 ``python3 tools/tickets.py verify``
@@ -74,9 +77,13 @@ import time
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import plan_steps
 import step_record
+
+if TYPE_CHECKING:
+    from plan_map import PlanOverview
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 TICKETS = Path(".local") / "tickets"
@@ -499,6 +506,66 @@ class Tickets:
         path = self.root / step_record.CAP_FILE
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         return bool(MAY_MERGE.search(text)) and row is not None and not row.load_bearing
+
+    def chain(self, ident: str) -> str:
+        """Return how a row or a ticket helps, up to the user's words for the end goal (5.12).
+
+        A row states its chain in **At a glance** and **Overview**, and a ticket in its own line.
+        A ticket that need not state a user, and does not, is followed through its row, and the
+        text says so.
+        """
+        from plan_map import PlanOverview
+
+        plan = self.plan()
+        line = self.planned(plan, ident)
+        if line is None or plan.table is None:
+            raise TicketError(f"the plan has no {_name(ident)}")
+        if gaps := plan.ticket_gaps(line.number):
+            raise TicketError(
+                f"the chain of {_name(ident)} cannot be read:\n  " + "\n  ".join(gaps)
+            )
+        breakdown = plan.table.breakdown
+        unnamed = isinstance(line, plan_steps.TicketRow) and not line.users
+        way, stop = breakdown.path(str(line.number) if unnamed else ident)
+        if stop:
+            raise TicketError(f"the chain of {_name(ident)} does not reach the end goal: {stop}")
+        shown = PlanOverview(self.root)
+        text = [f"How {_name(ident)} helps the end goal:"]
+        for step in [ident, *way[:-1]] if unnamed else way[:-1]:
+            text += self._link_text(plan, shown, step)
+        settles = next((p.settles for p in shown.parts if p.name == way[-1]), "")
+        text += [
+            f"- The part '{way[-1]}' of the end goal settles: {settles or 'not stated'}",
+            f'- The end goal, in the words of {plan_steps.GOAL_FILE}: "{breakdown.goal}"',
+            "The names and the links were checked. Whether each claim is true was not: the plan "
+            "critic and the user judge that.",
+        ]
+        return "\n".join(text)
+
+    def _link_text(self, plan: step_record.Parallel, shown: PlanOverview, ident: str) -> list[str]:
+        """Return the lines of one row or ticket in a chain."""
+        line = self.planned(plan, ident)
+        if isinstance(line, plan_steps.TicketRow):
+            why = (
+                "a marginal ticket need not"
+                if line.importance == plan_steps.MARGINAL
+                else "the table is older than its chain columns"
+            )
+            return [
+                f"- Ticket {ident} produces: {line.step}",
+                f"    Without it: {line.lost or f'not stated ({why})'}",
+                "    Used by: "
+                + (line.users or f"not stated ({why}). It is a part of row {line.number}"),
+            ]
+        row = self.rows(plan)[int(ident)]
+        glance = shown.glance.get(row.number)
+        return [
+            f"- Row {ident} produces: {glance.plain if glance else row.step}",
+            f"    Why it is needed: {glance.why if glance else 'not stated'}",
+            f"    How it helps: {glance.helps if glance else 'not stated'}",
+            f"    Used by: the part '{shown.part_of.get(row.number, '')}' of the end goal",
+            f"    State: {row.label}",
+        ]
 
     # -- what comes next ---------------------------------------------------------------
 
@@ -1371,6 +1438,7 @@ def _parser() -> argparse.ArgumentParser:
         ("ask", "ask the user"),
         ("end", "close a ticket"),
         ("join", "merge an ended ticket into the branch of its row"),
+        ("chain", "how a row or a ticket helps the end goal"),
     ):
         command = sub.add_parser(name, help=text)
         command.add_argument("row", type=_ident, help="a row such as 3, or a ticket such as 3.1")
@@ -1405,6 +1473,8 @@ def _one(tickets: Tickets, args: argparse.Namespace) -> str:
     """Run a command on one ticket and return what it says."""
     row = args.row
     label = _name(row).capitalize()
+    if args.command == "chain":
+        return tickets.chain(row)
     if args.command == "join":
         return tickets.join(row)
     if args.command == "agent":

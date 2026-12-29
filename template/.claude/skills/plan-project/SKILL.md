@@ -193,6 +193,10 @@ other change of the path goes back to step 2.
 - **Break a row down into tickets where its work is too large for one agent**, in the table under
   `## Tickets`: one line each, with one done-condition, an importance, the folders inside the
   Touches cell of the row, and the tickets of that row that it waits for (`sequencing.md` 5.12).
+  For an important ticket, write its chain in the last two cells: what uses its product, which is a
+  ticket, a row or a part of the Overview by its name, and what would be lost without it. Then run
+  `python3 tools/tickets.py chain <id>` and read the chain down to the user's goal. A ticket for
+  which you find no honest user is a question to raise, and not a sentence to fill in.
   Give parts that can run at once separate folders. Most rows need no tickets, and work with a
   question of its own is a row. The registration stays with the row. Name the marginal tickets
   when you present the plan.

@@ -55,7 +55,8 @@ the check.
 A row may be broken down into tickets (`sequencing.md` 5.12). Each ticket states its own
 importance, and the same refusals hold for it. A load-bearing ticket needs a row that says so,
 because a person approves the pull request of the row. A marginal row with an important ticket
-closes as an important one.
+closes as an important one. An important ticket also states what uses its result and what would be
+lost without it, up to the end goal. A marginal one may leave that out.
 
 The approval locks the choice. A row that becomes marginal after its record was made breaks
 the lock of that record. A row may become important at any time.
@@ -222,7 +223,7 @@ expensive has a check.
 | Claude Code | `PostToolUse` and `Stop` → `update_map.py` | Builds the research map again when a file that it shows has changed. At `Stop`, **blocks** once per version while a published map is behind, so that the agent publishes it. |
 | Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Shows the user the command when a record waits for a person. |
 | Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
-| Ticket | `tools/tickets.py start` | **Refuses** a row or a ticket that is not ready, past the cap, or overlapping one in work, and a row whose lines under `## Tickets` cannot all be read (sequencing.md 5.12). |
+| Ticket | `tools/tickets.py start` | **Refuses** a row or a ticket that is not ready, past the cap, or overlapping one in work, and a row whose lines under `## Tickets` cannot all be read, or whose important tickets have no chain that reaches the end goal (sequencing.md 5.12). |
 | Ticket | `tools/tickets.py end` | **Refuses** to end a ticket while its record, its handoff note or its commit is missing, or while the verify command does not pass in its worktree. That is `python3 tools/verify.py --fast` for a marginal ticket and the full form for any other (sequencing.md 5.12). A ticket inside a row is also refused when it changed the record of the row, and the row while one of its tickets has not ended and joined it. |
 | Run | `tools/tickets.py check` | **Withholds** `RUN DONE` until `tools/tickets.py verify` has recorded a pass of the full `python3 tools/verify.py` for the present commit of a clean checkout (sequencing.md 5.12). |
 | pre-commit | `.pre-commit-config.yaml` | Lint, format and the repeated rules against `.baseline.json`, a baseline that only falls, locked checks, large files and data files, frozen diff, attempts record, feedback record, step records, run report, task queue, contract registry. |

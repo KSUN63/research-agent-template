@@ -536,17 +536,42 @@ row itself.
 ### A row may hold several tickets
 
 A row is broken down in the table under `## Tickets` of `docs/plan/PLAN.md`, one line for each
-ticket, such as 3.1 and 3.2. The line states one done-condition, the importance (3.2), the folders
-and the tickets that it waits for. **The registration stays with the row, so a breakdown needs no
-approval of its own.** It is written before the work of the row starts. A row without a line there
-is one ticket.
+ticket, such as 3.1 and 3.2. The line states one done-condition, the importance (3.2), the folders,
+the tickets that it waits for, and its chain to the end goal. **The registration stays with the
+row, so a breakdown needs no approval of its own.** It is written before the work of the row starts.
+A row without a line there is one ticket.
 
 | Point | Rule |
 | --- | --- |
-| What is refused | A line that is no whole ticket: a cell is missing, the id is unknown or repeated, a folder lies outside the Touches cell of the row, or a wait is unknown or runs in a circle. The tool names the line and does not start its row, or any row when the line names none |
+| What is refused | A line that is no whole ticket: a cell is missing, the id is unknown or repeated, a folder lies outside the Touches cell of the row, a wait is unknown or runs in a circle, or the chain is broken, as stated below. The tool names the line and does not start its row, or any row when the line names none |
 | Importance | A ticket that states none is important. What refuses a marginal row (3.2) refuses a marginal ticket, with the kind and the load-bearing mark of its row |
 | Running at once | Tickets of one row whose folders do not overlap run at once. One that overlaps another starts after that one has joined the row. Another row meets all the folders of this row until this row closes |
 | The cap | Each ticket in work counts. An open row with no ticket in work keeps one place |
+
+**Each important ticket states its chain to the end goal.** The chain has three parts:
+
+| Part | A ticket states it in | A whole row states it in |
+| --- | --- | --- |
+| What the work produces | **Ticket** | **At a glance**, "In plain words" |
+| What uses that | **Used by**: a ticket, a row, or a part of the end goal by its name in **Overview** | **Overview**, the part that lists the row |
+| What would be lost without it | **Lost without it** | **At a glance**, "Why it is needed" |
+
+Followed upward, each user has users of its own, up to a part of the end goal and so to the user's
+words, which are the quoted lines in `CLAUDE.md`. One user that leads there is enough. An important
+ticket is refused when a part is missing, when its users run in a circle, or when the chain stops
+before the goal: at a ticket that names no user, at a row that is dropped or in no part of the
+Overview, or because `CLAUDE.md` quotes no goal. A user that does not exist is refused in any
+ticket. A marginal ticket may state no chain. For a whole row nothing is asked twice:
+`tools/plan_map.py check` already refuses a row without its line or its part.
+
+`python3 tools/tickets.py chain 3.1` prints the chain, and `chain 3` that of a row. **When anybody
+asks how a piece of work helps, the answer is that output with the latest evidence**, and not a new
+explanation. The tool finds names and links. That the named user really needs the work, and that
+the loss is real, is **not enforced**: the plan critic judges it, and the user when approving.
+
+A table written before the last two columns existed keeps working. Its tickets start without a
+chain, and `chain` says what is not stated and goes on from the row. A breakdown that is
+written now has the columns.
 
 **The work comes together on the branch of the row.** Several worktrees share one step record, so
 one place holds it and one agent writes it:

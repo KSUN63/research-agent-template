@@ -53,12 +53,18 @@ nobody could check.
    (`sequencing.md` 5.1).
    For a row with lines under `## Tickets`, check that the tickets together reach the
    done-condition of the row, and judge the importance and the folders of each as for a row.
+   Then read the chain of each important ticket with `python3 tools/tickets.py chain <id>`
+   (`sequencing.md` 5.12). The tool has checked that the names exist and that the links reach the
+   end goal. You judge what it cannot: is each claim true? Would the named user really use this
+   product, does it come later than the ticket, and would the stated loss really happen? A chain
+   that is not true is a MAJOR comment, and so is a new table without the two columns of the chain.
 10. **Resources and decisions.** A row that needs a scheduler, an accelerator or a data file
    names the resource and who submits the job. A choice that only the user can make is
    under **Open decisions**, not settled by a default inside a row.
 
 Run only commands that read: `grep`, `git log`, `git show`, `python3 tools/step_record.py
-check`, `python3 tools/plan_map.py check`, `python3 tools/task_queue.py summary`. Run no test suite and no job.
+check`, `python3 tools/plan_map.py check`, `python3 tools/tickets.py chain <id>`, `python3
+tools/task_queue.py summary`. Run no test suite and no job.
 
 ## What to return
 

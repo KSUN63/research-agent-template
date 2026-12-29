@@ -90,7 +90,11 @@ work turns out to matter more than the row says, use the stages of the higher on
 so. When the step does not fit the limits of one pull request (3.4), split it and update
 the plan before any code. When it is one question with one result and only its work is too large
 for one agent, break it down into tickets instead: write them under **Tickets** in the plan
-before its work starts, and commit the plan. That needs no approval (5.12).
+before its work starts, each important one with its chain to the end goal, and commit the plan.
+That needs no approval (5.12).
+
+When the user asks how a row or a ticket helps the end goal, answer with what
+`python3 tools/tickets.py chain <id>` prints and the latest evidence from its record (5.12).
 
 For a step that needs a scheduler, an accelerator or a data file: run
 `python3 tools/environment.py check --compute`, derive the submission script from the

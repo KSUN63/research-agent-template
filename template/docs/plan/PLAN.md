@@ -105,14 +105,21 @@ before the work and the analysis after it.
 
 A row that is too large for one agent is broken down here into tickets, each worked by one
 agent (`docs/rules/sequencing.md` 5.12). A row without a ticket in this table is one ticket. A
-ticket has the number of its row and its own, such as the first ticket of row 2, `2.1`. Its
-done-condition is a command and its expected result. Its folders lie inside the Touches cell of
-its row, and it waits only for tickets of the same row. An Importance cell that reads `—` means
-important. The table keeps exactly these columns, and `tools/tickets.py` starts no row whose
-tickets it cannot read. The registration and the approval stay with the row.
+ticket has the number of its row and its own, such as the first ticket of row 2, `2.1`. The
+Ticket cell says what it produces. Its done-condition is a command and its expected result. Its
+folders lie inside the Touches cell of its row, and it waits only for tickets of the same row. An
+Importance cell that reads `—` means important. The table keeps exactly these columns, and
+`tools/tickets.py` starts no row whose tickets it cannot read. The registration and the approval
+stay with the row.
 
-| # | Ticket | Done when | Importance | Touches | Waits for |
-| --- | --- | --- | --- | --- | --- |
+An important ticket also says how it helps. **Used by** names what uses its product: a ticket, a
+row, or a part of the end goal as `## Overview` names it, separated by commas. **Lost without it**
+says in one short sentence what the project would lack. Followed upward, the users lead to the end
+goal in `CLAUDE.md`, and `python3 tools/tickets.py chain 2.1` prints the whole chain. A marginal
+ticket may leave both cells at `—`. A row states the same in **At a glance** and **Overview**.
+
+| # | Ticket | Done when | Importance | Touches | Waits for | Used by | Lost without it |
+| --- | --- | --- | --- | --- | --- | --- | --- |
 
 ## Proposed steps
 

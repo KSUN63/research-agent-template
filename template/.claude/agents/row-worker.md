@@ -38,6 +38,8 @@ Its id has two numbers, such as 3.1, and other agents may work on the same row
   the review that your importance asks for, the attempt entry and the commits.
 - Write what the row needs to know into your handoff note: what you measured, with its evidence,
   and each assumption that did not hold.
+- `python3 tools/tickets.py chain 3.1` prints what uses your result, up to the end goal. When the
+  work shows that the named user does not need it, write that into the handoff note.
 - Use your id in every command, such as `tickets.py end 3.1`. The lead then joins your branch into the
   branch of the row. When it reopens your ticket for a conflict, merge that branch into yours,
   settle the conflict, and end again.
