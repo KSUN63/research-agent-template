@@ -61,7 +61,7 @@ Rows that do not wait for each other may run at the same time, when the plan all
   overlaps every folder, so its row runs alone.
 - At most as many rows are in work as the line `Rows in work at once:` of
   `docs/plan/README.md` states, three by default. The line stands beside the budget, because
-  every row in work spends from it.
+  every row in work spends from it. Tickets inside a row count one by one (5.12).
 - Each parallel row has its own worktree, branch, step record, budget and brief, and it ends
   as its own pull request (`change-scope.md` 3.4). The lead writes the brief from files: the
   plan row, its registration, the attempts that it cites and the handoff rules (5.5).
@@ -478,11 +478,12 @@ usually end such a session early: nobody starts its next turn, and it does the r
 another because nobody told it to dispatch. Both are decided here instead of by the model.
 
 **A ticket** is one row in work: its worktree, its branch, its step record, its handoff note and
-the one agent that owns it. `tools/tickets.py` keeps the tickets, and every row of a run is one.
+the one agent that owns it. A row that is too large for one agent holds several tickets, as
+stated below. `tools/tickets.py` keeps the tickets, and every row of a run is one.
 A ticket ends only when `tickets.py end` has seen `python3 tools/verify.py` pass in its worktree
-(4.10): with `--fast` for a marginal row, and in full for every other row, one that states no
-importance included (3.2). The gate at the end of a turn judges the lead on its own checkout, and
-never on the work of a ticket.
+(4.10): with `--fast` for a marginal ticket, and in full for every other, one that states no
+importance included (3.2). A row that holds an important ticket closes on the full form. The gate
+at the end of a turn judges the lead on its own checkout, and never on the work of a ticket.
 
 ### The loop
 
@@ -506,7 +507,8 @@ runs `python3 tools/verify.py` in the lead's checkout and records the answer for
 `check` itself never runs it, because it runs at every turn. The verdict stays `RUN CONTINUES`,
 with the reason, when the verify failed, was cut off or took more than two hours. It stays so too
 when the record cannot be read, a commit came later, or a change is not committed. After a
-failure the lead reopens the ticket whose work is the cause. When no ticket is the cause, it
+failure the lead reopens the ticket whose work is the cause, and the row when its tickets have
+joined it. When no ticket is the cause, it
 tells the user. When the budget is used first, the verdict is `RUN SPENT` and says that the pass
 is missing.
 
@@ -531,10 +533,47 @@ place, because it still holds its folders.
 Outside a run the same table holds, except that a session which was asked for one row works that
 row itself.
 
+### A row may hold several tickets
+
+A row is broken down in the table under `## Tickets` of `docs/plan/PLAN.md`, one line for each
+ticket, such as 3.1 and 3.2. The line states one done-condition, the importance (3.2), the folders
+and the tickets that it waits for. **The registration stays with the row, so a breakdown needs no
+approval of its own.** It is written before the work of the row starts. A row without a line there
+is one ticket.
+
+| Point | Rule |
+| --- | --- |
+| What is refused | A line that is no whole ticket: a cell is missing, the id is unknown or repeated, a folder lies outside the Touches cell of the row, or a wait is unknown or runs in a circle. The tool names the line and does not start its row, or any row when the line names none |
+| Importance | A ticket that states none is important. What refuses a marginal row (3.2) refuses a marginal ticket, with the kind and the load-bearing mark of its row |
+| Running at once | Tickets of one row whose folders do not overlap run at once. One that overlaps another starts after that one has joined the row. Another row meets all the folders of this row until this row closes |
+| The cap | Each ticket in work counts. An open row with no ticket in work keeps one place |
+
+**The work comes together on the branch of the row.** Several worktrees share one step record, so
+one place holds it and one agent writes it:
+
+1. `tickets.py start 3.1` opens the row first: its worktree, its branch `step/3-<name>` and the
+   locked record, committed there. The ticket gets its own worktree on a branch cut from that one.
+2. The agent of a ticket reads the registration in its copy of the record and never writes that
+   file or the plan cells of the row. `end` refuses a ticket that changed the record. What the row needs to
+   know is in the handoff note.
+3. After `end`, the lead runs `tickets.py join 3.1`, one ticket at a time. It merges the commit
+   that `end` checked into the branch of the row. This is not a merge into the default branch, so
+   it needs no answer of the user. On a conflict nothing changes, and the ticket is reopened: its
+   agent merges the branch of the row into its own and ends again. Questions that several tickets
+   asked are no conflict: `join` puts the lines that `ask` wrote one after the other.
+4. When every ticket has ended and joined, `next` dispatches the row itself, and `start 3` gives
+   its worktree to one agent. That agent runs the done-condition of the row on the joined work,
+   goes through the stages of the row's importance, and writes and closes the record. Its review
+   may rest on the reviews of the tickets, and looks at how their parts fit. `end 3` runs the verify
+   command again, on the joined work, and in full when a ticket of the row was important.
+5. The row is one pull request, as any row (3.4). A follow-up after step 4 reopens the row, and
+   not one of its tickets.
+
 ### Tickets do not collide
 
 `tickets.py start` cuts one worktree and one branch per row under `.claude/worktrees/`, locks
-the record there, and links `.local/`. It refuses a row that is not ready, a row past the cap, a
+the record there, and links `.local/`. It does the same for a ticket inside a row, with the branch
+of the row as its base. It refuses a row that is not ready, a row past the cap, a
 row whose folders overlap a row in work, and any start while the plan holds uncommitted changes.
 The guards on frozen values, on registrations and on the code folders judge a file in the
 checkout that holds it, so an agent in a worktree meets the same guards as the lead.
@@ -582,6 +621,8 @@ record is not settled, while a change is not committed, or while the verify comm
 this one points to its note. That a note is true is **not enforced**; a reviewer opens what it cites.
 
 ### Merging
+
+This is about the default branch. A ticket inside a row joins the branch of its row instead.
 
 A row that waits for another needs that row's branch in the default branch. The lead merges a
 finished row only when the session-zero table of `docs/plan/README.md` answers "yes" to "May

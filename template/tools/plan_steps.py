@@ -26,6 +26,11 @@ The Importance column states how much an error in the row would matter (``change
 3.2). It is optional too. A cell that states nothing, and every row of a plan without the
 column, is important, and only a cell that says ``marginal`` makes a row marginal.
 
+A row may be broken down into tickets, such as 3.1 and 3.2, in the one table under
+``## Tickets`` (``sequencing.md`` 5.12). ``Breakdown`` reads it. A line of that table that is
+no whole ticket is named, and the row that it belongs to does not start, so no ticket is left
+out in silence. A plan without the section has one ticket for each row.
+
 Standard library only, because the tools run under the system ``python3``.
 """
 
@@ -451,11 +456,11 @@ class StepRow:
         self.load_bearing = self.load_bearing or load_bearing
         if stated is None:
             self.importance_problem = (
-                f"row {self.number} has the importance '{cell}', which is not '{MARGINAL}', "
+                f"{self.name} has the importance '{cell}', which is not '{MARGINAL}', "
                 f"'{IMPORTANT}' or '{IMPORTANT}, {LOAD_BEARING}', so its process is not known"
             )
         elif self.importance == MARGINAL and (why := self._not_marginal()):
-            self.importance_problem = f"row {self.number} cannot be {MARGINAL}: {why}"
+            self.importance_problem = f"{self.name} cannot be {MARGINAL}: {why}"
 
     def _not_marginal(self) -> str:
         """Return why this row cannot be a marginal one, or ``""``."""
@@ -474,6 +479,11 @@ class StepRow:
         if shared := shared_folders(lowered, LOAD_BEARING_PATHS):
             return f"it changes {', '.join(shared)}, which holds {LOAD_BEARING} files"
         return ""
+
+    @property
+    def name(self) -> str:
+        """Return what a message calls this row."""
+        return f"row {self.number}"
 
     @property
     def restarts(self) -> int | None:
@@ -505,6 +515,237 @@ class StepRow:
             waiting = "to accept" if record.state == "awaiting acceptance" else "not yet accepted"
             return f"{label} · {record.verdict}, {waiting}"
         return f"{label} · record {record.state}"
+
+
+# The columns of the table under ``## Tickets``. It holds these and no other.
+TICKET_COLUMNS = ("#", "ticket", "done when", "importance", "touches", "waits for")
+TICKET_ID = re.compile(r"^(0|[1-9][0-9]*)\.([1-9][0-9]*)$")
+TICKET_LIKE = re.compile(r"^[\s>]*(?:<!--)?\s*\|?\s*([0-9]+\.[0-9]+)\s*(?<!\\)\|")
+
+
+@dataclass
+class TicketRow(StepRow):
+    """One ticket of a row that is broken down. Its ``number`` is the number of that row.
+
+    The kind and the load-bearing mark come from the row, so the reasons that refuse a marginal
+    row refuse a marginal ticket too.
+    """
+
+    part: int = 0
+    # The tickets of the same row that this one waits for, by their second number.
+    waits: list[int] = field(default_factory=list)
+
+    @property
+    def id(self) -> str:
+        """Return the id, such as ``3.1``."""
+        return f"{self.number}.{self.part}"
+
+    @property
+    def name(self) -> str:
+        """Return what a message calls this ticket."""
+        return f"ticket {self.id}"
+
+    @property
+    def wait_ids(self) -> list[str]:
+        """Return the ids of the tickets that this one waits for."""
+        return [f"{self.number}.{part}" for part in self.waits]
+
+
+class Breakdown:
+    """The tickets of the plan's rows, and why a line under ``## Tickets`` is not one.
+
+    Each problem names the row that it belongs to, or ``None`` when no row can be told. A
+    problem without a row holds back every row, because any of them could be the one whose
+    ticket would be left out.
+    """
+
+    def __init__(self, visible: str, raw: str, rows: dict[int, StepRow]) -> None:
+        self.rows = rows
+        self.tickets: dict[int, list[TicketRow]] = {}
+        self.problems: list[tuple[int | None, str]] = []
+        found = section(visible, "Tickets")
+        body, first = found or ("", 0)
+        lines = range(first, first + len(body.split("\n"))) if found else range(0)
+        self._other_tables(visible, lines)
+        if found:
+            read = self._read(body, first)
+            self._left_out(visible, raw, lines, read)
+            self._waits()
+
+    def of(self, number: int) -> list[TicketRow]:
+        """Return the tickets of row *number*, by id, or none when it is not broken down."""
+        return sorted(self.tickets.get(number, []), key=lambda t: t.part)
+
+    def gaps(self, number: int) -> list[str]:
+        """Return why the breakdown of row *number* cannot be trusted, or none."""
+        return [text for row, text in self.problems if row in (None, number)]
+
+    def _note(self, first_cell: str, text: str) -> None:
+        """Keep a problem, with the row that the id in *first_cell* names when it exists."""
+        found = TICKET_ID.match(first_cell)
+        number = int(found.group(1)) if found else None
+        self.problems.append((number if number in self.rows else None, text))
+
+    def _other_tables(self, text: str, own: range) -> None:
+        """Name each table of tickets that stands outside the section that is read."""
+        lines = text.split("\n")
+        for index, line in enumerate(lines[:-1]):
+            if index + 1 in own or not line.strip().startswith("|"):
+                continue
+            names = [name.strip("`* ").lower() for name in cells(line)]
+            if {"#", "ticket", "waits for"} <= set(names) and SEPARATOR.fullmatch(
+                lines[index + 1].strip()
+            ):
+                self._note(
+                    "",
+                    f"{PLAN} line {index + 1} holds a table of tickets outside the first "
+                    "'## Tickets', so no tool reads it. Move its lines into that table.",
+                )
+
+    def _read(self, body: str, first: int) -> set[int]:
+        """Read the table, and return the numbers of the lines that were judged."""
+        if not any(line.strip().startswith("|") for line in body.split("\n")):
+            return set()
+        problems: list[str] = []
+        table = Table.read("Tickets", body, first, problems)
+        names = [name.strip("`* ") for name in table.header]
+        if sorted(names) != sorted(TICKET_COLUMNS):
+            wanted = ", ".join(TICKET_COLUMNS)
+            self._note(
+                "", f"{PLAN} '## Tickets' needs one table with exactly the columns {wanted}."
+            )
+            return set()
+        source = body.split("\n")
+        for line, text in table.skipped.items():
+            self._note(cells(source[line - first])[0], text)
+        for line, found in table.rows:
+            self._ticket(line, dict(zip(names, found, strict=True)))
+        return {line for line, _ in table.rows} | set(table.skipped)
+
+    def _left_out(self, visible: str, raw: str, lines: range, read: set[int]) -> None:
+        """Name each line that looks like a ticket and that the table does not hold.
+
+        The section is searched as the file holds it, so a ticket inside a comment, a code
+        fence or a quote is named too.
+        """
+        shown, held = visible.split("\n"), raw.split("\n")
+        for line in lines:
+            text = held[line - 1]
+            like = TICKET_LIKE.match(text)
+            bare = shown[line - 1].strip()
+            loose = not bare.startswith("|") and len(CELL_BREAK.findall(bare)) >= 3
+            if line not in read and (like or loose):
+                self._note(
+                    like.group(1) if like else "",
+                    f"{PLAN} line {line} looks like a ticket, and the table of '## Tickets' does "
+                    "not hold it. Make it a line of the table or remove it.",
+                )
+
+    def _ticket(self, line: int, cell: dict[str, str]) -> None:
+        """Add the ticket of one line, or name every reason why the line is not one."""
+        ident, where = cell["#"], f"{PLAN} line {line}"
+        found = TICKET_ID.match(ident)
+        row = self.rows.get(int(found.group(1))) if found else None
+        if found is None or row is None:
+            why = (
+                f"belongs to row {found.group(1)}, which the plan does not have"
+                if found
+                else "is not a row and a number, such as 3.1"
+            )
+            self._note(ident, f"{where}: the ticket id '{ident}' {why}.")
+            return
+        ticket = TicketRow(
+            number=row.number,
+            line=line,
+            step=cell["ticket"],
+            done_when=cell["done when"],
+            status="open",
+            budget=row.budget,
+            kind=row.kind,
+            touches=folders(cell["touches"]),
+            load_bearing=row.load_bearing,
+            part=int(found.group(2)),
+        )
+        ticket.set_importance(cell["importance"])
+        reasons = [
+            f"states no '{name}'"
+            for name in ("ticket", "done when", "touches")
+            if cell[name].strip("`* ").lower() in UNSTATED
+        ]
+        if any(t.part == ticket.part for t in self.of(row.number)):
+            reasons.append("appears more than once")
+        if ticket.importance_problem:
+            reasons.append(f"cannot start: {ticket.importance_problem}")
+        elif ticket.load_bearing and not row.load_bearing:
+            reasons.append(
+                f"is {LOAD_BEARING} and row {row.number} is not. A person approves the pull "
+                "request of the row, so the row says it"
+            )
+        reasons += self._outside(ticket, row)
+        waits = cell["waits for"].strip("`* ")
+        for token in [] if waits.lower() in NO_BLOCKER else waits.split(","):
+            other = TICKET_ID.match(token.strip())
+            if other is None or int(other.group(1)) != row.number:
+                reasons.append(
+                    f"waits for '{token.strip()}', which is no ticket id of row {row.number}. A "
+                    "wait for another row stands in the Blocked by cell of the row"
+                )
+            else:
+                ticket.waits.append(int(other.group(2)))
+        for reason in reasons:
+            self._note(ident, f"{where}: ticket {ident} {reason}.")
+        self.tickets.setdefault(row.number, []).append(ticket)
+
+    @staticmethod
+    def _outside(ticket: TicketRow, row: StepRow) -> list[str]:
+        """Return why the folders of a ticket are not folders that its row may change.
+
+        The user approved the folders of the row, and other rows are kept off them, so a
+        ticket stays inside.
+        """
+        if row.touches is None:
+            return [f"has a row whose Touches cell states no folder, so row {row.number} needs one"]
+        beyond = [
+            path or "the whole repository"
+            for path in ticket.touches or ()
+            if OUTSIDE.match(path)
+            or not any(not own or path == own or path.startswith(own + "/") for own in row.touches)
+        ]
+        if not beyond:
+            return []
+        return [f"changes {', '.join(beyond)}, which the Touches cell of row {row.number} lacks"]
+
+    def _waits(self) -> None:
+        """Name each wait for a ticket that does not exist, and each circle of waits."""
+        for number in self.tickets:
+            tickets = {t.part: t for t in self.of(number)}
+            for ticket in tickets.values():
+                for part in ticket.waits:
+                    if part not in tickets:
+                        self._note(
+                            ticket.id,
+                            f"{PLAN} line {ticket.line}: ticket {ticket.id} waits for ticket "
+                            f"{number}.{part}, which the plan does not have.",
+                        )
+            circle = [t.id for t in tickets.values() if t.part in self._behind(tickets, t.part)]
+            if circle:
+                self._note(
+                    circle[0],
+                    f"{PLAN}: the waits of ticket(s) {', '.join(circle)} form a circle, so none "
+                    "of them could start.",
+                )
+
+    @staticmethod
+    def _behind(tickets: dict[int, TicketRow], part: int) -> set[int]:
+        """Return every ticket that *part* waits for, directly or through another one."""
+        found: set[int] = set()
+        todo = list(tickets[part].waits)
+        while todo:
+            other = todo.pop()
+            if other in tickets and other not in found:
+                found.add(other)
+                todo += tickets[other].waits
+        return found
 
 
 class StepsTable:
@@ -557,6 +798,10 @@ class StepsTable:
         self._tables_elsewhere()
         self._read()
         self._uncounted_rows()
+        # The tickets of the rows that are broken down. The report states none of them.
+        self.breakdown = Breakdown(self.text, text, self.rows)
+        for _, problem in self.breakdown.problems:
+            self._note(problem, report=False)
 
     @classmethod
     def load(cls, root: Path, required: bool = True) -> StepsTable:

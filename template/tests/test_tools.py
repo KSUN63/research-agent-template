@@ -1346,6 +1346,45 @@ def test_plan_map_shows_each_row_s_budget_and_expected_outcome(repo: Path) -> No
 
 
 @pytest.mark.adversarial
+def test_plan_map_lists_the_tickets_of_a_row(repo: Path) -> None:
+    """Each ticket stands in the panel of its row, and a finished handoff note ends it."""
+    table = (
+        "## Tickets\n\n| # | Ticket | Done when | Importance | Touches | Waits for |\n"
+        "| --- | --- | --- | --- | --- | --- |\n"
+        "| 2.1 | The parser reads a file | `pytest` passes | — | `src/a` | — |\n"
+        "| 2.2 | The writer writes a file | `pytest` passes | — | `src/b` | 2.1 |\n\n"
+    )
+    plan = OVERVIEW_PLAN.replace(
+        "| Blocked by |\n| --- |", "| Blocked by | Touches |\n| --- | --- |"
+    )
+    for row, blocked, touches in ((1, "—", "data"), (2, "1", "src"), (3, "1, 2", "x")):
+        plan = re.sub(
+            rf"^(\| {row} \| The .*\| {blocked} \|)$", rf"\1 `{touches}` |", plan, flags=re.M
+        )
+    page = plan_map_repo(repo, plan.replace("## Open decisions", f"{table}## Open decisions"))
+    notes = repo / "docs" / "plan" / "handoffs"
+    notes.mkdir(parents=True, exist_ok=True)
+    parts = (
+        "What was decided, and why",
+        "What failed",
+        "What is verified, and what is not",
+        "First action for whoever continues",
+    )
+    (notes / "02.1-parser.md").write_text("".join(f"## {part}\n\nNothing.\n\n" for part in parts))
+    (notes / "02.2-writer.md").write_text("## What failed\n\nTODO\n")
+    done = tool("plan_map.py", repo, "build")
+    assert done.returncode == 0, done.stderr
+    text = page.read_text()
+    assert "2.1: The parser reads a file" in text and "handoffs/02.1-parser.md" in text
+    assert "Waits for 2.1. State: no finished handoff note" in text
+
+    bad = page.parent.parent / "plan" / "PLAN.md"
+    bad.write_text(bad.read_text().replace("| 2.1 |\n\n", "| 2.9 |\n\n"))
+    done = tool("plan_map.py", repo, "build")
+    assert done.returncode == 1 and "waits for ticket 2.9" in done.stderr
+    assert not page.exists()
+
+
 def test_plan_map_escapes_the_plan_and_keeps_its_placeholders_inert(repo: Path) -> None:
     plan = OVERVIEW_PLAN.replace(
         "The scorer ranks two inputs", "@@DATA@@ <b>bold</b> <!--<script> @@SVG@@"

@@ -190,6 +190,12 @@ other change of the path goes back to step 2.
   (`change-scope.md` 3.3). Its own step record and its own cells of the plan are not listed.
   List a folder that is in doubt, because an overlap only makes two rows take turns. Two
   ready rows whose cells do not overlap may then run at the same time (5.1).
+- **Break a row down into tickets where its work is too large for one agent**, in the table under
+  `## Tickets`: one line each, with one done-condition, an importance, the folders inside the
+  Touches cell of the row, and the tickets of that row that it waits for (`sequencing.md` 5.12).
+  Give parts that can run at once separate folders. Most rows need no tickets, and work with a
+  question of its own is a row. The registration stays with the row. Name the marginal tickets
+  when you present the plan.
 - **State the cap beside the budget.** The line `Rows in work at once:` under **Budget** in
   `docs/plan/README.md` says how many rows may be in work together, three by default. When
   you present the plan, say which rows could run together and what that costs from the

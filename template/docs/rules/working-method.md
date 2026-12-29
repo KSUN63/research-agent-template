@@ -176,7 +176,7 @@ cost of designing the wrong thing exceeds the cost of reviewing the design.
 with the approved result, and runs the checks (`/verify`). The fast version runs at each turn
 of the implementation phase, through the Stop hook. The full version adds every step of CI
 and runs before a step is closed (5.3). In the worktree of a ticket, `tickets.py end` runs the
-fast version for a marginal row and the full one for any other. A run is done only after the
+fast version for a marginal ticket and the full one for any other. A run is done only after the
 full version passed on the merged state (5.12). A check that is added to the command has five
 properties:
 

@@ -76,8 +76,8 @@ folders may run at once, each in its own worktree, up to the cap in `docs/plan/R
 A stop holds up its own row, and the questions are asked together at the end of the turn.
 
 **Dispatch by rule, without being told (5.12).** `python3 tools/tickets.py next` lists the rows
-to dispatch: start one background `row-worker` subagent for each, all in one message, at most
-three or four at once as the cap states. Do not dispatch rows that it holds back, and do not do
+and tickets to dispatch: start one background `row-worker` subagent for each, all in one message,
+at most three or four at once as the cap states. Do not dispatch rows that it holds back, and do not do
 in turn what it lists together. A follow-up reopens the row's own agent, and never starts a
 second one.
 

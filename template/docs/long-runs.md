@@ -17,6 +17,12 @@ rule for the agent; this page is for you.
 4. Everything under `docs/plan/` and `memory/` is committed, and Claude Code trusts the folder:
    you opened it once and accepted the question.
 
+A row that is too large for one agent can hold several tickets, such as 3.1 and 3.2, in the table
+under **Tickets** of the plan. The commands then take `3.1` where they take a row, and the cap
+counts each ticket. The tickets come together on the branch of the row, so you still get one pull
+request and one result to read for each row. Each ticket passes the verify command of its own
+importance, and the row passes it again on the joined work.
+
 ## What has to be in your personal settings
 
 Auto mode lets the session act without a permission prompt for each command, after a separate

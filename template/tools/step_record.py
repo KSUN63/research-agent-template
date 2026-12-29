@@ -731,10 +731,16 @@ class Parallel:
         table = self.table
         return None if table is None else table.rows.get(number) or table.counted.get(number)
 
+    def ticket_gaps(self, number: int) -> list[str]:
+        """Return why the tickets of row *number* in the plan cannot be read, or none (5.12)."""
+        return [] if self.table is None else self.table.breakdown.gaps(number)
+
     def reasons(self, number: int) -> list[str]:
         """Return each reason why row *number* may not start now, or none when it may."""
         if gap := importance_problem(self._row(number)):
             return [gap]
+        if gaps := self.ticket_gaps(number):
+            return gaps
         if not self.enabled:
             return [f"{r.name} is {r.state}" for r in self.records.in_work() if r.number != number]
         row = self._row(number)
@@ -948,7 +954,7 @@ def cmd_new(
         return 1
     parallel = Parallel(records)
     held = parallel.reasons(number)
-    if held and not parallel.enabled:
+    if held and not parallel.enabled and not parallel.ticket_gaps(number):
         print("FAIL a record is in work, and one step runs at a time:\n  " + "\n  ".join(held))
         return 1
     if held:

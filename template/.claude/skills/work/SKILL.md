@@ -42,7 +42,8 @@ When more than one row may start, or when a run is open (`tickets.py goal`), thi
    and what to ask. Follow it; do not choose other rows.
 2. **Dispatch.** `python3 tools/tickets.py start <rows>` makes each worktree, branch, locked
    record and handoff note, and prints one brief per row. Start one `row-worker` subagent per
-   brief, in the background, all in one message, with the brief as the prompt. Then record each
+   brief, in the background, all in one message, with the brief as the prompt. An id such as 3.1 is
+   a ticket inside a row and starts in the same way. Then record each
    id with `tickets.py agent <row> <id>`. Do not use the worktree option of the subagent tool:
    it makes a second worktree on another branch. Where the type is not loaded, run it from its file
    (`working-method.md` 4.7). Where the client has no subagents, give the user the briefs.
@@ -55,11 +56,13 @@ When more than one row may start, or when a run is open (`tickets.py goal`), thi
 5. **Ask.** Put the questions that `next` lists for the user in one message, once each. Never
    answer one yourself.
 6. **Read what ended.** Read the handoff note and the record of each ticket that ended, commit
-   nothing of it here, and merge it only where `next` says that the user allowed it.
+   nothing of it here, and merge it only where `next` says that the user allowed it. For a ticket
+   inside a row, run `tickets.py join <id>`, which merges it into the branch of the row.
 7. **Prove the finished state.** When every row is settled, `next` asks for
    `python3 tools/tickets.py verify`, the full verify command on this checkout. Run it as a
    background command, before the report of section 8, because a later commit needs a new pass.
-   When it fails, reopen the ticket whose work is the cause.
+   When it fails, reopen the ticket whose work is the cause; for a row that held several tickets,
+   that is the row.
 8. In a run, end the turn with `python3 tools/tickets.py check`. When it prints `RUN DONE`,
    `RUN WAITS` or `RUN SPENT`, go to section 8.
 
@@ -85,7 +88,9 @@ One sentence, a done-condition that is a command with its expected result, and t
 that its plan row states (3.2). A row that states none is important. Do not lower it; when the
 work turns out to matter more than the row says, use the stages of the higher one and say
 so. When the step does not fit the limits of one pull request (3.4), split it and update
-the plan before any code.
+the plan before any code. When it is one question with one result and only its work is too large
+for one agent, break it down into tickets instead: write them under **Tickets** in the plan
+before its work starts, and commit the plan. That needs no approval (5.12).
 
 For a step that needs a scheduler, an accelerator or a data file: run
 `python3 tools/environment.py check --compute`, derive the submission script from the

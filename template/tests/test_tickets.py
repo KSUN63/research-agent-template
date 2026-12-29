@@ -937,3 +937,459 @@ def test_a_new_session_hears_of_an_open_run(repo: Path) -> None:
     ok(repo, "start", "1")
     text = module.Tickets(repo).summary()
     assert text is not None and "row 1 working" in text and "tickets.py next" in text
+
+
+# -- a row that holds several tickets --------------------------------------------------
+
+TICKETS = """## Tickets
+
+| # | Ticket | Done when | Importance | Touches | Waits for |
+| --- | --- | --- | --- | --- | --- |
+{lines}
+"""
+TWO = (
+    "| 1.1 | The input is read | `pytest` passes | marginal | `src/a/x` | — |",
+    "| 1.2 | The output is written | `pytest` passes | — | `src/a/y` | — |",
+)
+
+
+def break_down(repo: Path, *lines: str) -> None:
+    """Write the tickets of the plan and commit them."""
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    text = plan.read_text().split("## Tickets")[0].split("## Open decisions")
+    rest = plan.read_text().split("## Open decisions")[1]
+    section = TICKETS.format(lines="\n".join(lines))
+    plan.write_text(f"{text[0]}{section}\n## Open decisions{rest}")
+    git(repo, "commit", "-qam", "tickets")
+
+
+def held_ticket(repo: Path, ident: str) -> module.Ticket:
+    return module.Tickets(repo).find(ident)
+
+
+def do_part(repo: Path, ident: str, file: str, text: str = "x = 1\n") -> module.Ticket:
+    """Do the work of a ticket's agent: one file, the handoff note and the commit."""
+    held = held_ticket(repo, ident)
+    path = held.folder / file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    git(held.folder, "add", "--", file)
+    write_note(held)
+    return held
+
+
+def test_two_tickets_of_one_row_run_at_once_and_the_row_stays_open(repo: Path) -> None:
+    """The row closes after both have ended and joined it, on their joined work."""
+    break_down(repo, *TWO)
+    allow_merge(repo)
+    ok(repo, "goal", "Measure A.", "--rows", "1")
+    assert "start 1.1 1.2`" in ok(repo, "next")
+    said = ok(repo, "start", "1.1", "1.2")
+    assert "BRIEF of ticket 1.1: You own ticket 1.1: The input is read." in said
+    one, two = held_ticket(repo, "1.1"), held_ticket(repo, "1.2")
+    assert (one.state, two.state) == (module.WORKING, module.WORKING)
+    assert one.folder != two.folder and one.branch == "step/1.1-the-input-is-read"
+    assert one.note.name == "01.1-the-input-is-read.md"
+    record = "docs/plan/steps/01-method-a-is-measured.md"
+    assert (one.folder / record).read_text() == (two.folder / record).read_text()
+    code = one.folder / "src" / "a" / "x" / "m.py"
+    assert decision(repo, "guard_phase.py", code) == "pass", "the locked record is there"
+
+    do_part(repo, "1.1", "src/a/x/m.py")
+    ok(repo, "end", "1.1")
+    assert "tickets.py join 1.1" in ok(repo, "next")
+    ok(repo, "join", "1.1")
+    assert "it closes after they have joined it: 1.2" in refused(repo, "start", "1")
+    assert verdict(repo) == "RUN CONTINUES" and "Dispatch now" not in ok(repo, "next")
+
+    do_part(repo, "1.2", "src/a/y/m.py")
+    ok(repo, "end", "1.2")
+    assert "closes after they have joined it: 1.2" in refused(repo, "start", "1")
+    ok(repo, "join", "1.2")
+    assert "start 1`" in ok(repo, "next") and verdict(repo) == "RUN CONTINUES"
+    brief = ok(repo, "start", "1")
+    assert "The tickets 1.1, 1.2 did the work" in brief and "01.2-the-output" in brief
+    row = state(repo, 1)
+    assert (row.folder / "src/a/x/m.py").is_file() and (row.folder / "src/a/y/m.py").is_file()
+    assert "is not settled (open)" in refused(repo, "end", "1")
+    finish(repo, 1)
+    ok(repo, "end", "1")
+    assert verdict(repo) == "RUN CONTINUES"
+    git(repo, "merge", "-q", "--no-edit", row.branch)
+    ok(repo, "verify")
+    assert verdict(repo) == "RUN DONE"
+
+
+def test_a_plan_without_tickets_keeps_its_state_files(repo: Path) -> None:
+    ok(repo, "start", "1")
+    folder = repo / ".local" / "tickets"
+    assert [p.name for p in folder.iterdir()] == ["1.json"]
+    assert set(json.loads((folder / "1.json").read_text())) == {
+        *("row", "name", "branch", "worktree", "state", "agent", "job", "until", "question"),
+        "reopened",
+    }
+    assert "ticket 1.1 cannot start now: '## Tickets'" in refused(repo, "start", "1.1")
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("line", "reason"),
+    [
+        ("| 1.1 | A | b | — | `src/a` |", "has 5 cells"),
+        ("1.1 | A | b | — | `src/a` | —", "looks like a ticket"),
+        ("<!-- | 1.1 | A | b | — | `src/a` | — | -->", "looks like a ticket"),
+        ("| 1,1 | A | b | — | `src/a` | — |", "the ticket id '1,1' is not a row and a number"),
+        ("| 1.0 | A | b | — | `src/a` | — |", "the ticket id '1.0' is not a row and a number"),
+        ("| 9.1 | A | b | — | `src/a` | — |", "belongs to row 9, which the plan does not have"),
+        ("| 1.1 | — | b | — | `src/a` | — |", "states no 'ticket'"),
+        ("| 1.1 | A | not-verified | — | `src/a` | — |", "states no 'done when'"),
+        ("| 1.1 | A | b | — | — | — |", "states no 'touches'"),
+        ("| 1.1 | A | b | — | `src/b` | — |", "changes src/b, which the Touches cell of row 1"),
+        ("| 1.1 | A | b | — | `src/a/../..` | — |", "changes the whole repository"),
+        ("| 1.1 | A | b | margnal | `src/a` | — |", "has the importance 'margnal'"),
+        ("| 1.1 | A | b | load-bearing | `src/a` | — |", "is load-bearing and row 1 is not"),
+        ("| 1.1 | A | b | — | `src/a` | 1.7 |", "waits for ticket 1.7, which the plan does not"),
+        ("| 1.1 | A | b | — | `src/a` | 2 |", "waits for '2', which is no ticket id of row 1"),
+        ("| 1.1 | A | b | — | `src/a` | 2.1 |", "waits for '2.1', which is no ticket id of row 1"),
+        ("| 1.1 | A | b | — | `src/a` | 1.1 |", "ticket(s) 1.1 form a circle"),
+        (f"{TWO[0]}\n{TWO[0]}", "appears more than once"),
+        (
+            "| 1.1 | A | b | — | `src/a` | 1.2 |\n| 1.2 | B | b | — | `src/a` | 1.1 |",
+            "ticket(s) 1.1, 1.2 form a circle",
+        ),
+    ],
+)
+def test_a_malformed_ticket_is_named_and_its_row_does_not_start(
+    repo: Path, line: str, reason: str
+) -> None:
+    """Neither the ticket, the row as one ticket, nor the row by hand starts without it."""
+    break_down(repo, line)
+    ok(repo, "goal", "Measure A.", "--rows", "1")
+    assert reason in ok(repo, "next") and "Dispatch now" not in ok(repo, "next")
+    for ident in ("1.1", "1"):
+        assert reason in refused(repo, "start", ident)
+    by_hand = [sys.executable, "tools/step_record.py", "new", "1", "x", "--from-plan"]
+    done = subprocess.run(by_hand, cwd=repo, capture_output=True, text=True, check=False)
+    assert done.returncode == 1 and reason in done.stdout
+    assert not (repo / ".claude" / "worktrees").exists()
+
+
+@pytest.mark.adversarial
+def test_a_table_of_tickets_that_no_tool_would_read_is_named(repo: Path) -> None:
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    break_down(repo, *TWO)
+    whole = plan.read_text()
+    for old, new, reason in (
+        ("## Tickets", "## Tickets of row 1", "outside the first '## Tickets'"),
+        ("| Waits for |", "| Waits |", "exactly the columns"),
+        ("| Importance |", "| Importence |", "exactly the columns"),
+    ):
+        plan.write_text(whole.replace(old, new))
+        git(repo, "commit", "-qam", "break the table")
+        assert reason in refused(repo, "start", "2"), "it could be a ticket of any row"
+
+
+@pytest.mark.adversarial
+def test_a_malformed_ticket_of_one_row_does_not_hold_another(repo: Path) -> None:
+    break_down(repo, "| 1.1 | A | b | — | — | — |")
+    ok(repo, "start", "2")
+
+
+@pytest.mark.adversarial
+def test_marginal_is_refused_for_a_ticket_as_for_a_row(repo: Path) -> None:
+    """The kind and the load-bearing mark come from the row, and the paths from the ticket."""
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace("| `src/a` |", "| `src/a`, `tools` |"))
+    break_down(
+        repo,
+        "| 1.1 | A | b | marginal | `Tools/x.py`, `tools/x.py` | — |",
+        "| 3.1 | C | b | marginal | `src/c` | — |",
+    )
+    said = refused(repo, "start", "1.1")
+    assert "ticket 1.1 cannot be marginal: it changes" in said and "load-bearing files" in said
+    ok(repo, "goal", "Compare.", "--rows", "3")
+    pages = module.Tickets(repo).plan().ticket_gaps(3)
+    assert "ticket 3.1 cannot be marginal: it is a reportable row" in pages[0]
+
+
+def test_a_ticket_states_its_importance_in_one_place(repo: Path) -> None:
+    break_down(repo, *TWO)
+    set_importance(repo, 1, "marginal")
+    set_importance(repo, 2, "marginal")
+    ok(repo, "start", "1.1", "1.2", "2")
+    tickets = module.Tickets(repo)
+    found = [tickets.importance(held_ticket(repo, i)) for i in ("1.1", "1.2", "2")]
+    assert found == ["marginal", "important", "marginal"], "unstated is important"
+    row = module.Ticket(1, "x", "x", "x")
+    assert tickets.importance(row) == "important", "the row closes on an important ticket's work"
+    assert "Importance: important (" in tickets.brief(row)
+    break_down(repo, TWO[0].replace("marginal", "margnal"))
+    assert tickets.importance(held_ticket(repo, "1.1")) == "important"
+
+
+@pytest.mark.adversarial
+def test_tickets_that_share_a_folder_take_turns(repo: Path) -> None:
+    """The second is cut after the first has joined, so it holds the first one's work."""
+    break_down(repo, TWO[0], "| 1.2 | B | b | — | `src/a` | — |")
+    assert "Ticket 1.2 shares a folder with ticket 1.1" in ok(repo, "next")
+    ok(repo, "start", "1.1")
+    assert "both change src/a" in refused(repo, "start", "1.2")
+    assert "row 4 and row 1" in refused(repo, "start", "4"), "another row meets the whole row"
+    do_part(repo, "1.1", "src/a/x/m.py")
+    ok(repo, "end", "1.1")
+    assert "both change src/a" in refused(repo, "start", "1.2")
+    ok(repo, "join", "1.1")
+    assert "row 4 and row 1" in refused(repo, "start", "4"), "the row is still open"
+    ok(repo, "start", "1.2")
+    assert (held_ticket(repo, "1.2").folder / "src/a/x/m.py").is_file()
+
+
+@pytest.mark.adversarial
+def test_the_cap_counts_tickets(repo: Path) -> None:
+    break_down(repo, *TWO)
+    assert "start 1.1 1.2 2`" in ok(repo, "next")
+    ok(repo, "start", "1.1", "1.2", "2")
+    assert "Rows and tickets in work: 3 of at most 3" in ok(repo, "next")
+    assert "row(s) 1.1, 1.2, 2 are in work" in refused(repo, "start", "5")
+    for ident in ("1.1", "1.2"):
+        do_part(repo, ident, f"src/a/{'x' if ident == '1.1' else 'y'}/m.py")
+        ok(repo, "end", ident)
+        ok(repo, "join", ident)
+    text = ok(repo, "next")
+    assert "Rows in work: 2 of at most 3" in text, "the open row keeps one place"
+    assert "start 1 5`" in text, "closing the row takes that place"
+
+
+def test_a_ticket_waits_until_the_one_before_it_has_joined(repo: Path) -> None:
+    break_down(
+        repo, TWO[0], TWO[1].replace("| — |", "| 1.1 |").replace("| 1.1 | `src", "| — | `src")
+    )
+    text = ok(repo, "next")
+    assert "Ticket 1.2 waits for ticket 1.1" in text and "start 1.1 2 5`" in text
+    ok(repo, "start", "1.1")
+    do_part(repo, "1.1", "src/a/x/m.py")
+    ok(repo, "end", "1.1")
+    assert "it waits for ticket 1.1" in refused(repo, "start", "1.2")
+    ok(repo, "join", "1.1")
+    assert "Read first: docs/plan/handoffs/01.1-the-input" in ok(repo, "start", "1.2")
+
+
+@pytest.mark.adversarial
+def test_a_ticket_does_not_write_the_record_of_its_row(repo: Path) -> None:
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1")
+    held = held_ticket(repo, "1.1")
+    record = held.folder / "docs" / "plan" / "steps" / held.record
+    whole = record.read_text()
+    record.write_text(whole.replace("## Result\n", "## Result\n\nDone.\n", 1))
+    write_note(held)
+    assert "only the agent that closes row 1 writes the record" in refused(repo, "end", "1.1")
+    record.write_text(whole)
+    git(held.folder, "commit", "-qam", "restore")
+    ok(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
+def test_join_takes_only_what_end_has_checked(repo: Path) -> None:
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1", "2")
+    assert "is working, not ended" in refused(repo, "join", "1.1")
+    held = do_part(repo, "1.1", "src/a/x/m.py")
+    ok(repo, "end", "1.1")
+    (held.folder / "src/a/x/m.py").write_text("broken = 1\n")
+    git(held.folder, "commit", "-qam", "after the end")
+    home = held.folder.parent / "1-method-a-is-measured"
+    (home / "stray").write_text("")
+    assert "holds changes" in refused(repo, "join", "1.1")
+    (home / "stray").unlink()
+    ok(repo, "join", "1.1")
+    assert (home / "src/a/x/m.py").read_text() == "x = 1\n"
+    assert "already" in ok(repo, "join", "1.1")
+    finish(repo, 2)
+    ok(repo, "end", "2")
+    assert "merged by its pull request" in refused(repo, "join", "2")
+
+
+@pytest.mark.adversarial
+def test_a_conflict_goes_back_to_the_agent_of_the_ticket(repo: Path) -> None:
+    """The branch of the row stays as it was until the agent has settled the conflict."""
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1", "1.2")
+    do_part(repo, "1.1", "shared.txt", "one\n")
+    held = do_part(repo, "1.2", "shared.txt", "two\n")
+    for ident in ("1.1", "1.2"):
+        ok(repo, "end", ident)
+    ok(repo, "join", "1.1")
+    said = refused(repo, "join", "1.2")
+    assert "does not join (shared.txt)" in said and "tickets.py reopen 1.2" in said
+    home = held.folder.parent / "1-method-a-is-measured"
+    assert git(home, "status", "--porcelain") == ""
+    assert "Yours follows step/1-method-a" in ok(repo, "reopen", "1.2", "--reason", "Conflict")
+    merge = ["git", "merge", "-q", "-X", "ours", "--no-edit", "step/1-method-a-is-measured"]
+    subprocess.run(merge, cwd=held.folder, check=True, capture_output=True)
+    write_note(held)
+    ok(repo, "end", "1.2")
+    ok(repo, "join", "1.2")
+    assert (home / "shared.txt").read_text() == "two\n"
+
+
+@pytest.mark.adversarial
+def test_a_row_that_one_agent_has_takes_no_more_tickets(repo: Path) -> None:
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1")
+    do_part(repo, "1.1", "src/a/x/m.py")
+    ok(repo, "end", "1.1")
+    ok(repo, "join", "1.1")
+    break_down(repo, TWO[0])
+    ok(repo, "start", "1")
+    assert "is with one agent already" in refused(repo, "reopen", "1.1", "--reason", "CI is red")
+    break_down(repo, *TWO)
+    assert "The plan lists ticket 1.2" in ok(repo, "next")
+    assert "is with one agent already" in refused(repo, "start", "1.2")
+    finish(repo, 1)
+    assert "ticket 1.2 of this row did not end" in refused(repo, "end", "1")
+
+
+def test_a_ticket_inside_a_row_asks_pauses_and_wakes_by_its_id(repo: Path) -> None:
+    break_down(repo, *TWO)
+    ok(repo, "goal", "Measure A.", "--rows", "1")
+    ok(repo, "start", "1.1", "1.2")
+    ok(repo, "agent", "1.1", "agent-7")
+    ok(repo, "ask", "1.1", "Which set?")
+    ok(repo, "pause", "1.2", "--until", "test -f DONE")
+    text = ok(repo, "next")
+    assert "Ticket 1.1 asks: Which set?" in text and "Ticket 1.2 waits (" in text
+    message = ok(repo, "answer", "1.1", "Set B")
+    assert "agent-7" in message and "MESSAGE: Ticket 1.1. You asked" in message
+    (held_ticket(repo, "1.2").folder / "DONE").write_text("")
+    assert "Ticket 1.2: `test -f DONE` exits 0. Wake it." in ok(repo, "watch")
+    assert "BRIEF: You own ticket 1.2" in ok(repo, "wake", "1.2")
+
+
+def test_a_run_with_tickets_is_done_only_after_its_row_closed_and_the_full_form_passed(
+    repo: Path,
+) -> None:
+    """The whole path: tickets, row, merge and the pass on the present commit."""
+    break_down(repo, *TWO)
+    allow_merge(repo)
+    ok(repo, "goal", "Measure A.", "--rows", "1")
+    ok(repo, "start", "1.1", "1.2")
+    for ident, file in (("1.1", "src/a/x/m.py"), ("1.2", "src/a/y/m.py")):
+        do_part(repo, ident, file)
+        ok(repo, "end", ident)
+        ok(repo, "join", ident)
+    ok(repo, "verify")
+    assert verdict(repo) == "RUN CONTINUES", "a pass before the row has closed is not the end"
+    ok(repo, "start", "1")
+    finish(repo, 1)
+    ok(repo, "end", "1")
+    assert verdict(repo) == "RUN CONTINUES", "the row is not merged"
+    git(repo, "merge", "-q", "--no-edit", state(repo, 1).branch)
+    text = ok(repo, "check")
+    assert text.startswith("RUN CONTINUES") and "not run on the present commit" in text
+    add_code(repo, "unfinished = 1\n")
+    assert "RESULT  FAIL: src/a/m.py" in refused(repo, "verify")
+    assert verdict(repo) == "RUN CONTINUES"
+    add_code(repo, "whole = 1\n")
+    ok(repo, "verify")
+    assert verdict(repo) == "RUN DONE"
+
+
+@pytest.mark.adversarial
+def test_the_form_is_that_of_the_ticket_and_not_of_its_row(repo: Path) -> None:
+    """A marginal row that holds an important ticket closes on the full form too."""
+    set_importance(repo, 1, "marginal")
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1", "1.2")
+    parts = [held_ticket(repo, ident).folder.name for ident in ("1.1", "1.2")]
+    for ident, file in (("1.1", "src/a/x/m.py"), ("1.2", "src/a/y/m.py")):
+        do_part(repo, ident, file)
+        ok(repo, "end", ident)
+        ok(repo, "join", ident)
+    ok(repo, "start", "1")
+    finish(repo, 1)
+    ok(repo, "end", "1")
+    assert calls(repo) == [
+        f"fast {parts[0]}",
+        f"full {parts[1]}",
+        f"full {state(repo, 1).folder.name}",
+    ]
+
+
+def test_a_marginal_ticket_of_an_important_row_ends_on_the_fast_form(repo: Path) -> None:
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1")
+    held = do_part(repo, "1.1", "src/a/x/m.py", "unfinished = 1\n")
+    ok(repo, "end", "1.1")
+    assert calls(repo) == [f"fast {held.folder.name}"]
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("at_start", "changed_by_the_lead", "later"),
+    [
+        ("marginal", True, "important"),
+        ("important", True, "marginal"),
+        ("important", False, "marginal"),
+    ],
+)
+def test_a_ticket_is_marginal_only_when_both_plans_say_so(
+    repo: Path, at_start: str, changed_by_the_lead: bool, later: str
+) -> None:
+    break_down(repo, TWO[0].replace("marginal", at_start))
+    ok(repo, "start", "1.1")
+    held = held_ticket(repo, "1.1")
+    break_down(repo if changed_by_the_lead else held.folder, TWO[0].replace("marginal", later))
+    do_part(repo, "1.1", "src/a/x/m.py", "unfinished = 1\n")
+    assert "RESULT  FAIL" in refused(repo, "end", "1.1")
+    assert calls(repo) == [f"full {held.folder.name}"]
+
+
+def ask_and_answer(repo: Path, ident: str, question: str) -> None:
+    ok(repo, "ask", ident, question)
+    ok(repo, "answer", ident, f"Yes to {ident}")
+    git(held_ticket(repo, ident).folder, "commit", "-qam", "question")
+
+
+def test_the_questions_of_two_tickets_join_without_a_conflict(repo: Path) -> None:
+    """Each is written at the end of one table, in the branch of its own ticket."""
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1", "1.2")
+    ask_and_answer(repo, "1.1", "Is A | B enough?")
+    ask_and_answer(repo, "1.2", "Is C enough?")
+    for ident, file in (("1.1", "src/a/x/m.py"), ("1.2", "src/a/y/m.py")):
+        do_part(repo, ident, file)
+        ok(repo, "end", ident)
+        ok(repo, "join", ident)
+    ok(repo, "reopen", "1.1", "--reason", "One more case")
+    ask_and_answer(repo, "1.1", "Is D enough?")
+    write_note(held_ticket(repo, "1.1"))
+    ok(repo, "end", "1.1")
+    ok(repo, "join", "1.1")
+    ok(repo, "start", "1")
+    home = state(repo, 1).folder
+    text = (home / "docs" / "plan" / "PLAN.md").read_text()
+    asked = [line.split(" | ")[0] for line in text.split("\n") if "| Yes to 1." in line]
+    assert asked == ["| Is A \\| B enough?", "| Is C enough?", "| Is D enough?"]
+    before = (repo / "docs" / "plan" / "PLAN.md").read_text()
+    added = [line for line in text.split("\n") if "| Yes to 1." not in line]
+    assert "\n".join(added) == before, "nothing else in the plan changed"
+    assert len(git(home, "log", "-1", "--format=%P").split()) == 2, "it is a merge commit"
+
+
+@pytest.mark.adversarial
+def test_a_plan_that_a_ticket_changed_otherwise_still_conflicts(repo: Path) -> None:
+    """Only the lines that the tool wrote are joined by the tool."""
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1", "1.2")
+    ask_and_answer(repo, "1.1", "Is A enough?")
+    ask_and_answer(repo, "1.2", "Is C enough?")
+    plan = held_ticket(repo, "1.2").folder / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace("Each is asked once.", "Each is asked twice."))
+    for ident, file in (("1.1", "src/a/x/m.py"), ("1.2", "src/a/y/m.py")):
+        do_part(repo, ident, file)
+        git(held_ticket(repo, ident).folder, "commit", "-qam", "plan", "--allow-empty")
+        ok(repo, "end", ident)
+    ok(repo, "join", "1.1")
+    assert "does not join (docs/plan/PLAN.md)" in refused(repo, "join", "1.2")
+    assert git(plan.parents[3] / "1-method-a-is-measured", "status", "--porcelain") == ""

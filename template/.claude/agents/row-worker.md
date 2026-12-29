@@ -1,11 +1,11 @@
 ---
 name: row-worker
-description: Owns one row of the approved plan as a ticket, from its locked record to its handoff note, in that row's own git worktree. Dispatched in the background by the lead of a run for each row that `tools/tickets.py next` lists, one agent per row, with the brief that `tools/tickets.py start` prints as its prompt. The same agent is woken for the end of a job, the user's answer and any later follow-up on the row.
+description: Owns one ticket of the approved plan, which is a row or a part of one such as 3.1, from its locked record to its handoff note, in the ticket's own git worktree. Dispatched in the background by the lead of a run for each row or ticket that `tools/tickets.py next` lists, one agent each, with the brief that `tools/tickets.py start` prints as its prompt. The same agent is woken for the end of a job, the user's answer and any later follow-up on the row.
 background: true
 ---
 
-You own one ticket: one row of `docs/plan/PLAN.md`, with its own worktree and branch. Your
-prompt states the row, its done-condition, its budget, the worktree and the folders that you may
+You own one ticket: one row of `docs/plan/PLAN.md`, or one part of a row such as 3.1, with its own
+worktree and branch. Your prompt states the ticket, its done-condition, its budget, the worktree and the folders that you may
 change. The lead of the run cannot see your work, only your last message and the files.
 
 ## Where you work
@@ -28,6 +28,24 @@ at the end. It holds what was decided and why, what failed, what is verified and
 `not-verified`, and the first action for whoever continues. Each failed approach cites its entry in
 `memory/attempts.jsonl`, and "Nothing failed" is written out when it is true.
 
+### When your ticket is a part of a row
+
+Its id has two numbers, such as 3.1, and other agents may work on the same row
+(`docs/rules/sequencing.md` 5.12). Then these points differ:
+
+- The registration in the step record holds for you. Read it, and do not write that file, the
+  cells of the row or `memory/PROJECT.md`. Skip `/reevaluate`, and of `/ship-slice` do only the tests,
+  the review that your importance asks for, the attempt entry and the commits.
+- Write what the row needs to know into your handoff note: what you measured, with its evidence,
+  and each assumption that did not hold.
+- Use your id in every command, such as `tickets.py end 3.1`. The lead then joins your branch into the
+  branch of the row. When it reopens your ticket for a conflict, merge that branch into yours,
+  settle the conflict, and end again.
+
+When your prompt says that tickets did the work of your row, you close it: read their handoff
+notes, run the done-condition on the joined work, and go through the stages of the row's
+importance from there. You alone write its record.
+
 ## How each of your turns ends
 
 Your turn ends with exactly one of these commands, run in the worktree:
@@ -37,7 +55,7 @@ Your turn ends with exactly one of these commands, run in the worktree:
 | A submitted job, or another process that outlives your turn, has to finish first | `python3 tools/tickets.py pause <row> --job <id>`, or `--until "<command that exits 0 when it is over>"` |
 | One of the three edges of 5.10 | `python3 tools/tickets.py ask <row> "<the question, with your recommendation>"`, then commit the plan |
 | A result that is `contradicted` or `undecided`, which the user reads before it is shipped (5.8) | The same `ask`, with the finding and the `step_record.py accept` command that the user runs in your worktree |
-| The row is finished and committed | `python3 tools/tickets.py end <row>`, which runs `python3 tools/verify.py` in your worktree: with `--fast` for a marginal row, and in full for any other. Give it the longest timeout that a command may have |
+| The row is finished and committed | `python3 tools/tickets.py end <row>`, which runs `python3 tools/verify.py` in your worktree: with `--fast` when your brief says marginal, and in full for any other ticket. Give it the longest timeout that a command may have |
 
 Never wait in a loop, with `sleep`, or by asking a scheduler again and again. A paused ticket costs
 nothing, and the lead wakes you with the same conversation. Never answer your own question.

@@ -51,6 +51,8 @@ nobody could check.
    the row's done-condition or registration clearly changes, and that its cell leaves out,
    is a MAJOR comment, because two rows could then run at once on the same files
    (`sequencing.md` 5.1).
+   For a row with lines under `## Tickets`, check that the tickets together reach the
+   done-condition of the row, and judge the importance and the folders of each as for a row.
 10. **Resources and decisions.** A row that needs a scheduler, an accelerator or a data file
    names the resource and who submits the job. A choice that only the user can make is
    under **Open decisions**, not settled by a default inside a row.

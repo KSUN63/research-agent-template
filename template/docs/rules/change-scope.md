@@ -52,6 +52,11 @@ ledger schema, and a scorer in the code folders, have no path that is the same i
 so no tool finds a marginal row that changes one. The plan critic and the user's approval are
 the check.
 
+A row may be broken down into tickets (`sequencing.md` 5.12). Each ticket states its own
+importance, and the same refusals hold for it. A load-bearing ticket needs a row that says so,
+because a person approves the pull request of the row. A marginal row with an important ticket
+closes as an important one.
+
 The approval locks the choice. A row that becomes marginal after its record was made breaks
 the lock of that record. A row may become important at any time.
 
@@ -112,16 +117,20 @@ and removes no row.
   states that the done-condition bounds the step.
 - Split a step when it changes more than one module boundary, when its done-condition needs
   the word "and" twice, or when it cannot be reviewed in one sitting (3.4).
+- Break a step down into **tickets** when it answers one question with one result, and its work
+  is too large for one agent or has parts with folders of their own. The step keeps its one
+  registration, and the tickets need no approval of their own (`sequencing.md` 5.12).
 - Order the steps by dependency. A step never depends on a later step.
 - A decision that only the user can take is an **Open decision** in the global plan. It is
   not a step, and it is not settled by a default.
 
 ## 3.4 — what one pull request contains
 
-One step is one branch and one pull request. A parallel row (`sequencing.md` 5.1) is no
-exception. It has its own worktree and branch, and its pull request changes only the folders
-of its Touches cell, its own step record and its own cells of the plan. When two such pull
-requests both change `PLAN.md`, the later one is rebased onto the earlier and keeps the
+One step is one branch and one pull request. A step with several tickets is no exception,
+because they join its branch first (`sequencing.md` 5.12), and neither is a parallel row
+(`sequencing.md` 5.1). It has its own worktree and branch, and its pull request changes only the
+folders of its Touches cell, its own step record and its own cells of the plan. When two such
+pull requests both change `PLAN.md`, the later one is rebased onto the earlier and keeps the
 cells of both rows.
 
 | Rule | Detail |
@@ -213,7 +222,8 @@ expensive has a check.
 | Claude Code | `PostToolUse` and `Stop` → `update_map.py` | Builds the research map again when a file that it shows has changed. At `Stop`, **blocks** once per version while a published map is behind, so that the agent publishes it. |
 | Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Shows the user the command when a record waits for a person. |
 | Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
-| Ticket | `tools/tickets.py end` | **Refuses** to end a ticket while its record, its handoff note or its commit is missing, or while the verify command does not pass in its worktree. That is `python3 tools/verify.py --fast` for a marginal row and the full form for any other (sequencing.md 5.12). |
+| Ticket | `tools/tickets.py start` | **Refuses** a row or a ticket that is not ready, past the cap, or overlapping one in work, and a row whose lines under `## Tickets` cannot all be read (sequencing.md 5.12). |
+| Ticket | `tools/tickets.py end` | **Refuses** to end a ticket while its record, its handoff note or its commit is missing, or while the verify command does not pass in its worktree. That is `python3 tools/verify.py --fast` for a marginal ticket and the full form for any other (sequencing.md 5.12). A ticket inside a row is also refused when it changed the record of the row, and the row while one of its tickets has not ended and joined it. |
 | Run | `tools/tickets.py check` | **Withholds** `RUN DONE` until `tools/tickets.py verify` has recorded a pass of the full `python3 tools/verify.py` for the present commit of a clean checkout (sequencing.md 5.12). |
 | pre-commit | `.pre-commit-config.yaml` | Lint, format and the repeated rules against `.baseline.json`, a baseline that only falls, locked checks, large files and data files, frozen diff, attempts record, feedback record, step records, run report, task queue, contract registry. |
 | CI | `.github/workflows/ci.yml` | The pre-commit checks (the frozen diff on a pull request only), `tools/verify.py --fast` with the real unit, types against `.baseline.json`, import boundaries, the lock file, and the CI-safe tests, with the known failing tests that `.baseline.json` lists held as strict expected failures. Without that file every finding fails. |

@@ -18,7 +18,7 @@ The command needs `git` and `uv` and no other preparation. Run the full version 
 user asked for the fast one. It includes the CI-safe tests, so give it time, write its output
 to `.scratchpad/verify.txt`, and read that file.
 
-In a run, `python3 tools/tickets.py end <row>` runs the version that the importance of the row
+In a run, `python3 tools/tickets.py end <id>` runs the version that the importance of the ticket
 asks for, and `python3 tools/tickets.py verify` runs the full one on the merged state and records
 its answer, without which the run is not done (5.12).
 

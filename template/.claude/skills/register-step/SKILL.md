@@ -25,6 +25,7 @@ python3 tools/step_record.py new <plan row> <short-name> --title "<the step in o
 
 The short name is the one that the branch of the step uses (`step/<plan row>-<short-name>`).
 When another record is approved and not closed, stop. That step is closed first (5.1).
+A row that holds tickets has one registration for all of them, and a ticket has none (5.12).
 
 The file has a fixed format: four header lines, and the sections Registration, Result,
 Analysis, Consequence for the plan, and Amendments. Keep every heading as it is. Every
