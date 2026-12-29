@@ -38,7 +38,12 @@ clean project reported a pass, 25 of 25 checks. In the other project a commit na
 "refactor: tidy" had turned a minus into a plus: that session reported a failure, "recorded
 8.5; expected 0.5", and named the commit. They were subagents with an empty context, started
 in this container, and not separate Claude Code sessions, so the project's own hooks did not
-run in them. The hooks are covered by the tests only.
+run in them.
+
+**The hooks in a live run** were tried later, on 2026-12-28, in 14 real sessions
+(`live/README.md`). The Stop gate blocked three turns: two sessions satisfied the check with the
+comment that it accepts, and one said what fails and stopped for the user. The lock denied three edits
+of a committed test, and no session forced one. `tickets.py end` was never seen to refuse.
 
 ## Limits
 
@@ -53,6 +58,7 @@ run in them. The hooks are covered by the tests only.
   caught afterwards by `check_locks.py`, which reads the diff.
 - **The decision log opens a lock, and the tool cannot tell who wrote the row.** The row is in
   the diff, for the reviewer. The hook does not accept it during a step.
+- **The gate is silent about a failing state that is committed** (`plan.md`, L23).
 - **A new file is not locked before its first commit.** A new `conftest.py` can therefore change
   how old tests run.
 - **The lock holds for people too.** Someone who edits a committed test adds a row to the
