@@ -1,0 +1,77 @@
+caught  no chain is checked
+          test_a_chain_with_a_missing_part_is_refused: 4 failed
+          test_a_user_that_does_not_exist_is_refused: 8 failed
+          test_a_chain_that_runs_in_a_circle_is_refused: 4 failed
+          test_a_chain_that_stops_before_the_goal_is_refused: 3 failed
+          test_a_chain_needs_the_words_of_the_user_for_the_goal: 1 failed
+          test_a_chain_through_a_ticket_and_a_row_reaches_the_goal_and_is_printed: 1 failed
+          test_one_user_that_leads_to_the_goal_is_enough: 1 failed
+          test_plan_map_lists_the_tickets_of_a_row: 1 failed
+caught  a marginal ticket needs a chain
+          test_a_chain_that_stops_before_the_goal_is_refused: 3 failed
+          test_one_user_that_leads_to_the_goal_is_enough: 1 failed
+          test_a_marginal_ticket_needs_no_chain: 1 failed
+caught  no user is needed
+          test_a_chain_with_a_missing_part_is_refused: 2 failed
+caught  no loss is needed
+          test_a_chain_with_a_missing_part_is_refused: 2 failed
+caught  a placeholder counts as a loss
+          test_a_chain_with_a_missing_part_is_refused: 2 failed
+caught  'nothing' counts as a loss
+          test_a_chain_with_a_missing_part_is_refused: 1 failed
+caught  an unknown user passes
+          test_a_user_that_does_not_exist_is_refused: 8 failed
+          test_a_chain_through_a_ticket_and_a_row_reaches_the_goal_and_is_printed: 1 failed
+          test_plan_map_lists_the_tickets_of_a_row: 1 failed
+caught  a marginal ticket may name an unknown user
+          test_a_user_that_does_not_exist_is_refused: 4 failed
+caught  the way to the goal is not followed
+          test_a_chain_that_runs_in_a_circle_is_refused: 4 failed
+          test_a_chain_that_stops_before_the_goal_is_refused: 3 failed
+          test_a_chain_needs_the_words_of_the_user_for_the_goal: 1 failed
+caught  a dropped row leads to the goal
+          test_a_chain_that_stops_before_the_goal_is_refused: 1 failed
+caught  a row in no part leads to the goal
+          test_a_chain_that_stops_before_the_goal_is_refused: 2 failed
+          test_a_plan_from_before_the_chain_keeps_working: 1 failed
+caught  the user's words are not needed
+          test_a_chain_needs_the_words_of_the_user_for_the_goal: 1 failed
+caught  a placeholder counts as the goal
+          test_a_chain_needs_the_words_of_the_user_for_the_goal: 1 failed
+caught  a user is visited again
+          test_a_chain_that_runs_in_a_circle_is_refused: 3 failed
+caught  only the first user is followed
+          test_one_user_that_leads_to_the_goal_is_enough: 1 failed
+caught  a comma always splits the name of a part
+          test_a_chain_through_a_ticket_and_a_row_reaches_the_goal_and_is_printed: 1 failed
+caught  the case of a part's name matters
+          test_a_chain_through_a_ticket_and_a_row_reaches_the_goal_and_is_printed: 1 failed
+          test_plan_map_lists_the_tickets_of_a_row: 1 failed
+caught  an earlier table is refused
+          test_a_marginal_ticket_of_an_important_row_ends_on_the_fast_form: 1 failed
+          test_a_plan_from_before_the_chain_keeps_working: 1 failed
+          test_plan_map_lists_the_tickets_of_a_row: 1 failed
+caught  one chain column is enough
+          test_a_table_with_one_of_the_two_chain_columns_is_refused: 1 failed
+caught  the tools do not read the goal
+          test_a_chain_that_stops_before_the_goal_is_refused: 3 failed
+          test_a_chain_through_a_ticket_and_a_row_reaches_the_goal_and_is_printed: 1 failed
+          test_one_user_that_leads_to_the_goal_is_enough: 1 failed
+          test_a_marginal_ticket_needs_no_chain: 1 failed
+          test_a_whole_row_states_its_chain_in_the_glance_and_the_overview: 1 failed
+          test_a_plan_from_before_the_chain_keeps_working: 1 failed
+caught  the map does not read the goal
+          test_plan_map_lists_the_tickets_of_a_row: 1 failed
+caught  the map does not show the chain
+          test_plan_map_lists_the_tickets_of_a_row: 1 failed
+caught  a broken chain is printed
+          test_a_chain_with_a_missing_part_is_refused: 4 failed
+          test_a_user_that_does_not_exist_is_refused: 8 failed
+          test_a_chain_that_runs_in_a_circle_is_refused: 4 failed
+          test_a_chain_that_stops_before_the_goal_is_refused: 3 failed
+caught  a chain that stops is printed
+          test_a_plan_from_before_the_chain_keeps_working: 1 failed
+caught  a ticket without a user is not followed through its row
+          test_a_marginal_ticket_needs_no_chain: 1 failed
+          test_a_plan_from_before_the_chain_keeps_working: 1 failed
+25 of 25 mutations caught
