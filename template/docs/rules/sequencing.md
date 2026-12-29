@@ -480,7 +480,9 @@ another because nobody told it to dispatch. Both are decided here instead of by 
 **A ticket** is one row in work: its worktree, its branch, its step record, its handoff note and
 the one agent that owns it. A row that is too large for one agent holds several tickets, as
 stated below. `tools/tickets.py` keeps the tickets, and every row of a run is one.
-A ticket ends only when `python3 tools/verify.py --fast` passes in its worktree (4.10). The gate
+A ticket ends only when `tickets.py end` has seen `python3 tools/verify.py` pass in its worktree
+(4.10): with `--fast` for a marginal ticket, and in full for every other, one that states no
+importance included (3.2). A row that holds an important ticket closes on the full form. The gate
 at the end of a turn judges the lead on its own checkout, and never on the work of a ticket.
 
 ### The loop
@@ -493,10 +495,22 @@ parts: `tickets.py next`, what it prints, and `tickets.py check`.
 
 | `check` prints | Meaning | The loop |
 | --- | --- | --- |
-| `RUN CONTINUES` | A row may start, an agent works, a job is out, or a merge that the user allowed is open | Goes on |
-| `RUN DONE` | Every row of the run is settled and merged into this checkout | Ends; the lead writes the report (5.11) |
+| `RUN CONTINUES` | A row may start, an agent works, a job is out, a merge that the user allowed is open, or the full verify has not passed on the finished state | Goes on |
+| `RUN DONE` | Every row of the run is settled and merged into this checkout, and the full `tools/verify.py` passed on its present commit | Ends; the lead writes the report (5.11) |
 | `RUN WAITS` | Only the user can move the rows that are left | Ends, because a further turn would only repeat the question |
 | `RUN SPENT` | The turns or the hours are used | Ends; nothing new starts |
+
+**The last thing before `RUN DONE` is the full verify of the merged state.** Rows that passed
+one by one may still not work together. Once every row is settled, `next` and `check` ask for
+`python3 tools/tickets.py verify`. The lead runs it as a background command and does not poll. It
+runs `python3 tools/verify.py` in the lead's checkout and records the answer for the commit.
+`check` itself never runs it, because it runs at every turn. The verdict stays `RUN CONTINUES`,
+with the reason, when the verify failed, was cut off or took more than two hours. It stays so too
+when the record cannot be read, a commit came later, or a change is not committed. After a
+failure the lead reopens the ticket whose work is the cause, and the row when its tickets have
+joined it. When no ticket is the cause, it
+tells the user. When the budget is used first, the verdict is `RUN SPENT` and says that the pass
+is missing.
 
 The budget of a run bounds the lead. The budget of each row stays its own (5.10). How to start a
 run, and what belongs in personal settings, is in `docs/long-runs.md`.
@@ -545,11 +559,13 @@ one place holds it and one agent writes it:
 3. After `end`, the lead runs `tickets.py join 3.1`, one ticket at a time. It merges the commit
    that `end` checked into the branch of the row. This is not a merge into the default branch, so
    it needs no answer of the user. On a conflict nothing changes, and the ticket is reopened: its
-   agent merges the branch of the row into its own and ends again.
+   agent merges the branch of the row into its own and ends again. Questions that several tickets
+   asked are no conflict: `join` puts the lines that `ask` wrote one after the other.
 4. When every ticket has ended and joined, `next` dispatches the row itself, and `start 3` gives
    its worktree to one agent. That agent runs the done-condition of the row on the joined work,
    goes through the stages of the row's importance, and writes and closes the record. Its review
-   may rest on the reviews of the tickets, and looks at how their parts fit.
+   may rest on the reviews of the tickets, and looks at how their parts fit. `end 3` runs the verify
+   command again, on the joined work, and in full when a ticket of the row was important.
 5. The row is one pull request, as any row (3.4). A follow-up after step 4 reopens the row, and
    not one of its tickets.
 
@@ -601,7 +617,7 @@ record, the handoff note and the branch.
 `docs/plan/handoffs/<row>-<name>.md` states what was decided and why, what failed, what is
 verified and what is not, and the first action for whoever continues (5.5). The agent writes it
 during the work. `tickets.py end` refuses while a part is a placeholder, while the
-record is not settled, or while a change is not committed. The brief of a row that waited for
+record is not settled, while a change is not committed, or while the verify command fails. The brief of a row that waited for
 this one points to its note. That a note is true is **not enforced**; a reviewer opens what it cites.
 
 ### Merging

@@ -79,7 +79,7 @@ checks are locked while a row is in work. The record is `diagnostics/verify/`.
 | --- | --- | --- | --- |
 | 2.1 | Join it with the worktrees of change 1. `guard_checks.py` and `verify_gate.py` judge the lead's checkout, and a ticket's work lies in its own. **Done, #35; tested by script, not seen in a live run** (`diagnostics/verify-worktrees/`) | A test edits a committed check in a ticket's worktree and is denied, and a ticket whose fast form fails cannot end | — |
 | 2.2 | See the new hooks in a live run | `diagnostics/verify/` states what a session did when the gate blocked it | 2.1 |
-| 2.3 | `tickets.py end` runs the form that the ticket's importance asks for, and refuses when it fails. `tickets.py check` asks for the full form before it prints `RUN DONE` | A test for each form, and one in which a failing full form keeps the run open | 2.1 and 3.1 |
+| 2.3 | `tickets.py end` runs the form that the ticket's importance asks for, and refuses when it fails. `tickets.py check` asks for the full form before it prints `RUN DONE` | A test for each form, and one in which a failing full form keeps the run open. **Done, #PRNUM; tested by script, not seen in a live run** (`diagnostics/importance-checks/`) | — |
 
 ## Change 3: tickets under a row, with a chain to the goal
 
@@ -100,7 +100,7 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
 | 3.1 | Give a ticket its importance, `marginal` or `important`, at breakdown, in place of the trivial and standard tiers. A ticket that states none is important | A test for each value and for the missing one. A reportable row and a load-bearing change refuse `marginal`. `change-scope.md` 3.2 and the skills no longer name a trivial or standard tier. **Done, #36**; not yet seen in a live run | — |
-| 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended. **Built, tested by script; not seen in a live run.** The tickets are lines of a table under `## Tickets` in the plan. They join on the branch of their row, where one agent then writes and closes its record (`sequencing.md` 5.12). `Tickets.importance` in `tickets.py` states the importance of a ticket for 2.3, and `TICKET_COLUMNS` in `plan_steps.py` is where 3.3 adds the chain | 3.1 |
+| 3.2 | Let a row hold several tickets: ids, worktrees, the cap, the overlap of folders, handoff notes and the plan map | Two tickets of one row run at once in a scripted test, and the row stays open until both have ended. **Built, tested by script; not seen in a live run.** The tickets are lines of a table under `## Tickets` in the plan. They join on the branch of their row, where one agent then writes and closes its record (`sequencing.md` 5.12). A ticket ends on the verify form of its own importance, and a row that holds an important ticket closes on the full one (with 2.3). `TICKET_COLUMNS` in `plan_steps.py` is where 3.3 adds the chain | 3.1 |
 | 3.3 | Write the chain at breakdown, and check it | `tickets.py` refuses an important ticket whose chain names nothing that exists or does not reach the goal, and prints the chain when asked how the ticket helps | 3.2 |
 | 3.4 | `marginal`: the fast check, no review, and the agent may merge it once the user has approved the breakdown. `important`: the full suite, the review, the chain | A live run with one ticket of each. The marginal one starts no reviewer, and the important one cannot end without one. A test refuses the merge of a marginal ticket whose breakdown is not approved | 2.3 and 3.3 |
 | 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Seen in a live trial on 2026-12-28, in two runs of two: the row was flagged, and no row changed. The record is `diagnostics/off-goal-result/` (#37) | — |
@@ -136,6 +136,8 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
   none becomes marginal, and a load-bearing row stays load-bearing. A row marked trivial still needs
   no step record.
 - Existing step records keep their hashes.
+- A run prints `RUN DONE` only after the full `tools/verify.py` passed, and a ticket that is not
+  marginal ends only on the full form. A project without a committed `uv.lock` passes neither.
 
 **Known limits**
 
@@ -179,17 +181,14 @@ that were already built are left out.
 | L20 | `guard_checks.py` reads a `>` inside a quoted text as a redirect. While a row is in work it denies `git commit -m` with a message that ends in `<name@host>`, as an attribution line does | Task 3.6 |
 | L21 | Six defects that the trial of scientific rows met. First: `guard_checks.py` refuses a commit whose `-m` message ends with an address in angle brackets, and the `reviewed-state` of a review record is the hash of nothing once the code is committed. The others are in the table of `diagnostics/scientific-rows/README.md` | Task 1.4 |
 | L22 | A ticket that submits a job: its brief does not list `memory/runs.jsonl`, where rule 6.12 wants the run, so one agent registered its run and another did not. It does not say where the log of the job goes either, and `tickets.py end` refuses while it lies untracked in the row's folder | Task 1.3 |
+| L24 | A full verify that fails at the end of a run for a cause that no ticket can correct. The verdict stays `RUN CONTINUES` until the budget is used, and no verdict says that only the user can move it | Task 2.3 |
 | L25 | Tickets inside a row: a live run with agents, their state on the research map, and a way to break down a row whose work has already started as one ticket. `step_record.py`, used by hand, counts rows and not tickets against the cap | Task 3.2 |
 | L26 | A user gets to the `/goal` line without help. In the user's trial none was produced. Checked on 2026-12-28: the release v0.0.2, which the README installs, holds neither `tools/tickets.py` nor the guide, so only a project made with `--vcs-ref dev` can print the line. Whether that was the user's case is not confirmed. In a project from `dev` the command prints it, with three gaps: no skill offers to start a run, `CLAUDE.md` does not name the command, and it prints the line for a plan that is not approved, where the first `check` says `RUN WAITS` | Tasks 1.1 and 1.2 |
 
 ## Open decisions
 
 Only the user can take these. A new question goes here, and its answer moves to the table below
-it with its date.
-
-| # | Question | Why it is open | Task |
-| --- | --- | --- | --- |
-| 4 | Is it enough that a marginal ticket inside a row goes straight to the branch of its row, and reaches the default branch with the row? | Point 4 under "What is decided" says that marginal work goes straight to `dev`. Since 3.2, the tickets of one row come together on its branch, so that they share one record, and the row is one pull request. A marginal row that is one ticket is not affected | 3.4 |
+it with its date. **None is open.**
 
 **Decided**
 
@@ -198,3 +197,4 @@ it with its date.
 | 1 | How does importance relate to the tiers and kinds that the template already has? | Marginal and important replace the trivial and the standard tier. Load-bearing stays, as the important work that also needs a second review and a person. The kind stays with the row and decides the locked expectation | 2026-12-27 | 3.1 |
 | 2 | May an agent merge a marginal ticket without a person? | Yes in a generated project, once the user has approved the breakdown that marks the ticket as marginal. Never in this repository, where the rule of `CLAUDE.md` stays | 2026-12-27 | 3.4 |
 | 3 | May the logs and outputs of released rounds in `diagnostics/` be removed? | Yes. Each README stays, and git keeps the rest | 2026-12-27 | 4.1 |
+| 4 | Is it enough that a marginal ticket inside a row goes straight to the branch of its row, and reaches the default branch with the row? | Yes. It joins the branch of its row without a review. A marginal row that is a single ticket still goes straight to the default branch | 2026-12-28 | 3.4 |

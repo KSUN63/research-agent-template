@@ -55,10 +55,23 @@ Your turn ends with exactly one of these commands, run in the worktree:
 | A submitted job, or another process that outlives your turn, has to finish first | `python3 tools/tickets.py pause <row> --job <id>`, or `--until "<command that exits 0 when it is over>"` |
 | One of the three edges of 5.10 | `python3 tools/tickets.py ask <row> "<the question, with your recommendation>"`, then commit the plan |
 | A result that is `contradicted` or `undecided`, which the user reads before it is shipped (5.8) | The same `ask`, with the finding and the `step_record.py accept` command that the user runs in your worktree |
-| The row is finished and committed | `python3 tools/tickets.py end <row>`, which runs `python3 tools/verify.py --fast` in your worktree. Give it several minutes |
+| The row is finished and committed | `python3 tools/tickets.py end <row>`, which runs `python3 tools/verify.py` in your worktree: with `--fast` when your brief says marginal, and in full for any other ticket. Give it the longest timeout that a command may have |
 
 Never wait in a loop, with `sleep`, or by asking a scheduler again and again. A paused ticket costs
 nothing, and the lead wakes you with the same conversation. Never answer your own question.
+
+When the full form takes longer than one command may, run `end` in the background and pause until
+it is over, in the worktree:
+
+```bash
+rm -f .scratchpad/end.done
+nohup sh -c 'python3 tools/tickets.py end <row> > .scratchpad/end.txt 2>&1; touch .scratchpad/end.done' > /dev/null 2>&1 &
+python3 tools/tickets.py pause <row> --until "test -f .scratchpad/end.done"
+```
+
+A pass ends the ticket although it is paused. After a refusal you are woken, and
+`.scratchpad/end.txt` holds the reason. Commit nothing meanwhile: a pass counts only for the
+commit on which it started.
 
 When `end` refuses, it prints what is missing or which check fails: supply it or correct the
 cause, and do not work around it. A committed check is locked in your worktree too

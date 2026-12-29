@@ -56,9 +56,10 @@ git diff --stat
    A parallel row (5.1) already has its branch in its own worktree, so commit there and skip
    `git switch`. Its pull request holds only the folders of its Touches cell, its own step
    record, its handoff note and its own cells of the plan (`change-scope.md` 3.4). When all is
-   committed, `python3 tools/tickets.py end <row>` closes the ticket (5.12). A ticket inside a
-   row, such as 3.1, does items 1, 2 and 4, commits and ends; the other items are for the agent
-   that closes the row.
+   committed, `python3 tools/tickets.py end <row>` closes the ticket (5.12). It runs the verify command
+   again, on the commit: with `--fast` for a marginal ticket, and in full for any other. A ticket
+   inside a row, such as 3.1, does items 1, 2 and 4, commits and ends; the other items are for the
+   agent that closes the row.
    `git add -A`, `git add .` and `git commit -a` are denied in `.claude/settings.json`.
 7. **Update the plan in the same commit** — the status of the row, the branch. Change only
    this row's cells. When another row's pull request changed `PLAN.md` first, rebase onto it

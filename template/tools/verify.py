@@ -16,7 +16,8 @@ Usage
     The unit and the quick checks, for every turn. The Stop hook ``verify_gate.py`` runs it.
 ``python3 tools/verify.py``
     The same, and then every step that CI runs on a push, read from
-    ``.github/workflows/ci.yml``. Run it before a step is closed.
+    ``.github/workflows/ci.yml``. Run it before a step is closed. ``tools/tickets.py`` runs it
+    before a ticket that is not marginal ends and before a run is done.
 
 To add a check, add a method and list it in ``Verifier.fast``. ``tests/test_verify.py`` then
 fails until it also holds a way to break the new check on purpose (``working-method.md`` 4.6).

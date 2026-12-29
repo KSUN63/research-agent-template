@@ -36,6 +36,9 @@ Usage, by the lead
     Record which agent owns the ticket.
 ``python3 tools/tickets.py join 3.1``
     Merge a ticket that ended into the branch of its row.
+``python3 tools/tickets.py verify``
+    Run the full ``tools/verify.py`` here and record its answer for the present commit, once
+    ``next`` asks for it. Without a recorded pass, ``check`` does not print ``RUN DONE``.
 ``python3 tools/tickets.py watch``
     Block until a wait is over. Run in the background, it costs no turn.
 ``python3 tools/tickets.py wake 3`` and ``answer 3 "<the user's words>"``
@@ -53,7 +56,8 @@ Usage, by the agent of a ticket
     Write the question under **Open decisions**, and end the turn.
 ``python3 tools/tickets.py end 3``
     Close the ticket. Refuses while its record, its handoff note or its commit is missing,
-    and while ``tools/verify.py --fast`` fails in its worktree.
+    and while ``tools/verify.py`` fails in its worktree: the full form, or ``--fast`` for a
+    marginal ticket.
 """
 
 from __future__ import annotations
@@ -95,6 +99,10 @@ DECISIONS = re.compile(r"^## Open decisions[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE
 # The session-zero answer that lets the lead merge a finished row (docs/plan/README.md).
 MAY_MERGE = re.compile(r"^\|[ \t]*May the agent merge\b[^|]*\|[ \t]*`?yes\b", re.M | re.I)
 UNREADABLE_LIMIT = 10
+# What the full form of tools/verify.py answered in the main checkout, and what it printed.
+PROOF = Path(".local") / "verified.json"
+PROOF_OUTPUT = Path(".local") / "verified.txt"
+VERIFY_TIMEOUT = 7200  # seconds for one run of tools/verify.py, whatever its form
 
 
 class TicketError(Exception):
@@ -111,6 +119,48 @@ def main_checkout(root: Path) -> Path:
     done = git(root, "worktree", "list", "--porcelain")
     first = done.stdout.split("\n", 1)[0] if done.returncode == 0 else ""
     return Path(first.removeprefix("worktree ")).resolve() if first else root
+
+
+def clean_commit(folder: Path) -> str:
+    """Return the commit that the files of *folder* are, or ``""`` when they differ from it."""
+    head = git(folder, "rev-parse", "HEAD")
+    status = git(folder, "status", "--porcelain", "--untracked-files=normal")
+    clean = head.returncode == 0 and status.returncode == 0 and not status.stdout.strip()
+    return head.stdout.strip() if clean else ""
+
+
+def run_verify(folder: Path, *form: str) -> tuple[str, str]:
+    """Run ``tools/verify.py`` in *folder*; return why it shows no pass, or ``""``, and its output.
+
+    Only an exit code of 0 with the line ``RESULT  PASS`` at the end, on a commit that is still
+    the state of the files afterwards, is a pass.
+    """
+    before = clean_commit(folder)
+    try:
+        done = subprocess.run(
+            [sys.executable, str(folder / "tools" / "verify.py"), *form],
+            cwd=folder,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+            timeout=VERIFY_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as exc:
+        out: str | bytes = exc.stdout or ""
+        said = out.decode(errors="replace") if isinstance(out, bytes) else out
+        return f"it did not end within {VERIFY_TIMEOUT / 60:g} minutes, which is no pass", said
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"it could not run ({exc})", ""
+    output = (done.stdout + done.stderr).strip()
+    last = (done.stdout.strip().splitlines() or ["it printed no result"])[-1]
+    if done.returncode != 0:
+        return f"it fails with exit code {done.returncode}: {last[:600]}", output
+    if not last.startswith("RESULT  PASS"):
+        return f"it ended without the line RESULT  PASS: {last[:600]}", output
+    if not before or clean_commit(folder) != before:
+        return "the files or the commit changed while it ran, so its pass is of no commit", output
+    return "", output
 
 
 def short_name(step: str) -> str:
@@ -338,7 +388,10 @@ class Tickets:
         holds an important ticket is important when it closes, because its check covers that
         ticket's work. Whatever the plan does not state, or states wrongly, is important.
         """
-        plan = self.plan()
+        return self._weight(self.plan(), ticket)
+
+    def _weight(self, plan: step_record.Parallel, ticket: Ticket) -> str:
+        """Return the importance that *plan* gives to *ticket*."""
         line = self.planned(plan, ticket.id)
         inside = [] if ticket.part else self.parts(plan, ticket.row)
         gaps = plan.ticket_gaps(ticket.row)
@@ -492,6 +545,8 @@ class Tickets:
                         self._offer(plan, part.id, now)
             else:
                 self._offer(plan, str(number), now)
+        if run is not None and not (now.open_rows or now.agent or now.user):
+            now.agent += self._unproven()
         return now
 
     def _offer(self, plan: step_record.Parallel, ident: str, now: Situation) -> None:
@@ -558,6 +613,42 @@ class Tickets:
         elif row is not None and not row.settled and row.record is not None:
             now.user.append(self._result(row))
 
+    def _unproven(self) -> list[str]:
+        """Return what is missing before a run whose rows are all settled is done, or none.
+
+        Each row passed in its own worktree, which does not show that they work together. The
+        full form is slow, so it is not run here, where every turn passes: its recorded answer
+        counts, and only for the commit that the files of this checkout are now.
+        """
+        how = (
+            "Run `python3 tools/tickets.py verify` as a background command with the longest "
+            "timeout, and do not poll."
+        )
+        settled = "Every row is settled, and the full `python3 tools/verify.py`"
+        commit = clean_commit(self.root)
+        if not commit:
+            return [
+                f"{settled} judges a commit, but this checkout holds changes that are not "
+                f"committed. Commit or restore them. {how}"
+            ]
+        try:
+            proof = json.loads((self.root / PROOF).read_text(encoding="utf-8"))
+            judged, passed, said = proof["commit"], proof["passed"], proof["said"]
+        except FileNotFoundError:
+            return [f"{settled} has not run here. {how}"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return [f"{settled} has no answer that can be read ({exc!r}). {how}"]
+        if judged != commit:
+            return [f"{settled} has not run on the present commit {commit[:10]}. {how}"]
+        if passed is not True:
+            return [
+                f"{settled} has not passed on commit {commit[:10]}: {said}. Its output is in "
+                f"{PROOF_OUTPUT}. Correct the cause, and not the check: reopen the ticket whose "
+                "work it is, or tell the user when it is no ticket's. After a cause outside the "
+                "files, or a run that was cut off, run `python3 tools/tickets.py verify` again."
+            ]
+        return []
+
     @staticmethod
     def _result(row: plan_steps.StepRow) -> str:
         """Return what the user does with a record that holds up other rows."""
@@ -573,7 +664,10 @@ class Tickets:
         now = self.situation(run)
         todo = [f"Dispatch {_names(now.dispatch)}."] if now.dispatch else []
         if not now.open_rows and not now.agent and not now.user:
-            return "DONE", [f"Every row of the run is settled: {_rows(run.rows)}."]
+            return "DONE", [
+                f"Every row of the run is settled: {_rows(run.rows)}.",
+                "The full `python3 tools/verify.py` passed on the present commit.",
+            ]
         if run.spent():
             return "SPENT", [f"{run.spent()}.", *todo, *now.agent, *now.user, *now.held]
         if todo or now.agent:
@@ -775,6 +869,9 @@ class Tickets:
         done = git(home.folder, "merge", "-q", "--no-ff", "-m", title, ticket.commit)
         if done.returncode != 0:
             files = git(home.folder, "diff", "--name-only", "--diff-filter=U").stdout.split()
+            if files == [str(step_record.PLAN_FILE)] and self._questions(home.folder, ticket):
+                done, files = git(home.folder, "commit", "-q", "-m", title), []
+        if done.returncode != 0:
             git(home.folder, "merge", "--abort")
             raise TicketError(
                 f"{ticket.label} does not join ({', '.join(files) or done.stderr.strip()}), and "
@@ -839,6 +936,32 @@ class Tickets:
             f"or the cells of the row, because the row is closed after its tickets.{read} Follow "
             ".claude/agents/row-worker.md."
         )
+
+    @staticmethod
+    def _questions(folder: Path, ticket: Ticket) -> bool:
+        """Settle a conflict over the plan that only the tool caused, and say whether it did.
+
+        ``ask`` adds each question at the end of one table, so the questions of two tickets
+        always conflict. When the lines of its own questions are all that *ticket* changed in
+        the plan, they go to the end of the table of the row. Any other change is left alone.
+        """
+        base = git(folder, "merge-base", "HEAD", ticket.commit).stdout.strip()
+        shown = [
+            git(folder, "show", f"{commit}:{step_record.PLAN_FILE}")
+            for commit in (base, ticket.commit, "HEAD")
+        ]
+        if any(one.returncode != 0 for one in shown):
+            return False
+        before, after, ours = (one.stdout for one in shown)
+        rest, old = _take_decisions(before, ticket.id)
+        same, new = _take_decisions(after, ticket.id)
+        if rest != same or new[: len(old)] != old:
+            return False
+        text = _add_decisions(ours, new[len(old) :])
+        if text is None:
+            return False
+        (folder / step_record.PLAN_FILE).write_text(text, encoding="utf-8")
+        return git(folder, "add", "--", str(step_record.PLAN_FILE)).returncode == 0
 
     def set_agent(self, row: int | str, agent: str) -> Ticket:
         """Record which agent owns the ticket."""
@@ -927,6 +1050,24 @@ class Tickets:
             + (f" Yours follows step/{ticket.row}-{ticket.row_name}." if ticket.part else ""),
         )
 
+    def verify(self) -> str:
+        """Run the full form in the main checkout, record its answer, and return its output."""
+        commit = clean_commit(self.root)
+        if not commit:
+            raise TicketError(
+                f"{self.root} holds changes that are not committed, and the answer has to hold "
+                "for a commit"
+            )
+        proof: dict[str, object] = {"commit": commit, "passed": False}
+        # Written first, so that a run that is cut off leaves no earlier pass behind.
+        write_json(self.root / PROOF, {**proof, "said": "it was started and has not ended"})
+        problem, output = run_verify(self.root)
+        (self.root / PROOF_OUTPUT).write_text(output + "\n", encoding="utf-8")
+        write_json(self.root / PROOF, {**proof, "passed": not problem, "said": problem})
+        if problem:
+            raise TicketError(f"the full form on commit {commit[:10]}: {problem}\n{output}")
+        return f"{output}\n\nThe pass is recorded for commit {commit[:10]}."
+
     def watch(self, minutes: float, every: float) -> list[str]:
         """Block until one wait is over, or until *minutes* have passed."""
         end = time.time() + minutes * 60
@@ -985,16 +1126,11 @@ class Tickets:
         if not question.strip():
             raise TicketError("the question is empty")
         plan = ticket.folder / step_record.PLAN_FILE
-        text = plan.read_text(encoding="utf-8")
-        found = DECISIONS.search(text)
-        lines = found.group(0).rstrip("\n").split("\n") if found else []
-        table = [i for i, line in enumerate(lines) if line.startswith("|")]
-        if found is None or len(table) < 2:
+        line = f"| {_cell(question)} | {row} | {_cell(needed_by)} |  |"
+        text = _add_decisions(plan.read_text(encoding="utf-8"), [line])
+        if text is None:
             raise TicketError(f"{plan} has no table under **Open decisions**")
-        lines.insert(table[-1] + 1, f"| {_cell(question)} | {row} | {_cell(needed_by)} |  |")
-        rest = text[found.end() :]
-        body = "\n".join(lines) + ("\n\n" if rest else "\n")
-        plan.write_text(text[: found.start()] + body + rest, encoding="utf-8")
+        plan.write_text(text, encoding="utf-8")
         ticket.state, ticket.question = ASKING, " ".join(question.split())
         self.save(ticket)
         return ticket
@@ -1013,13 +1149,16 @@ class Tickets:
         status = git(ticket.folder, "status", "--porcelain")
         if status.returncode != 0 or status.stdout.strip():
             missing.append(f"changes are not committed:\n{status.stdout or status.stderr}")
+        head = git(ticket.folder, "rev-parse", "HEAD").stdout.strip()
         if not missing:  # the check judges the files on disk, which are now the commit
             missing += self._unverified(ticket)
         if missing:
             raise TicketError(f"{_name(row)} does not end yet:\n  " + "\n  ".join(missing))
+        # The check may take long, and in the background its agent pauses until it is over.
+        ticket = self.find(row, WORKING, WAITING)
         ticket.state = ENDED
         if ticket.part:
-            ticket.commit = git(ticket.folder, "rev-parse", "HEAD").stdout.strip()
+            ticket.commit = head  # the commit that passed, whatever was committed meanwhile
         self.save(ticket)
         return ticket
 
@@ -1043,23 +1182,32 @@ class Tickets:
             for path in done.stdout.split()
         ]
 
-    @staticmethod
-    def _unverified(ticket: Ticket) -> list[str]:
+    def _unverified(self, ticket: Ticket) -> list[str]:
         """Return why the project in the ticket's worktree is not shown to work, or none.
 
         A check that cannot run has shown nothing, so it holds the ticket open too.
         """
-        command = [sys.executable, str(ticket.folder / "tools" / "verify.py"), "--fast"]
-        done = subprocess.run(
-            command, cwd=ticket.folder, capture_output=True, text=True, check=False
-        )
-        if done.returncode == 0:
+        form = self._form(ticket)
+        problem, output = run_verify(ticket.folder, *form)
+        if not problem:
             return []
-        said = (done.stdout + done.stderr)[-6000:].strip()
+        name = " ".join(["python3 tools/verify.py", *form])
         return [
-            "`python3 tools/verify.py --fast` fails in the worktree. Correct the cause, and not "
-            f"the check:\n{said}"
+            f"`{name}` fails in the worktree: {problem}. Correct the cause, and not "
+            f"the check:\n{output[-6000:]}"
         ]
+
+    def _form(self, ticket: Ticket) -> list[str]:
+        """Return the arguments of the verify command that the ticket's importance asks for (3.2).
+
+        ``--fast`` only when the plan of the lead and that of the worktree both call the ticket
+        marginal: it may become important at any time, and its agent does not lower it.
+        """
+        for root in (self.root, ticket.folder):
+            plan = step_record.Parallel(step_record.StepRecords(root))
+            if self._weight(plan, ticket) != plan_steps.MARGINAL:
+                return []
+        return ["--fast"]
 
 
 def handoff_gaps(path: Path) -> list[str]:
@@ -1074,6 +1222,32 @@ def handoff_gaps(path: Path) -> list[str]:
         for title, body in parts.items()
         if not body.strip() or step_record.PLACEHOLDER.search(body)
     ]
+
+
+def _add_decisions(text: str, new: list[str]) -> str | None:
+    """Return the plan with *new* lines at the end of its Open decisions table, or ``None``."""
+    found = DECISIONS.search(text)
+    lines = found.group(0).rstrip("\n").split("\n") if found else []
+    table = [i for i, line in enumerate(lines) if line.startswith("|")]
+    if found is None or len(table) < 2:
+        return None
+    lines[table[-1] + 1 : table[-1] + 1] = new
+    rest = text[found.end() :]
+    body = "\n".join(lines) + ("\n\n" if rest else "\n")
+    return text[: found.start()] + body + rest
+
+
+def _take_decisions(text: str, ident: str) -> tuple[str, list[str]]:
+    """Return the plan without the Open decisions lines that *ident* asked, and those lines."""
+    found = DECISIONS.search(text)
+    if found is None:
+        return text, []
+    kept: list[str] = []
+    own: list[str] = []
+    for line in found.group(0).split("\n"):
+        asked = line.startswith("|") and plan_steps.cells(line)[1:2] == [ident]
+        (own if asked else kept).append(line)
+    return text[: found.start()] + "\n".join(kept) + text[found.end() :], own
 
 
 def _cell(text: str) -> str:
@@ -1184,6 +1358,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("check", help="the verdict of the run; counts one turn")
     start = sub.add_parser("start", help="make the ticket of each row, or of each id such as 3.1")
     start.add_argument("rows", type=_ident, nargs="+")
+    sub.add_parser("verify", help="run the full check of the project for the end of a run")
     watch = sub.add_parser("watch", help="block until a wait is over")
     watch.add_argument("--minutes", type=float, default=110.0)
     watch.add_argument("--every", type=float, default=60.0, help="seconds between two looks")
@@ -1265,6 +1440,9 @@ def main() -> int:
             for row in args.rows:
                 ticket = tickets.start(row)
                 print(f"BRIEF of {_name(row)}: {tickets.brief(ticket)}\n", flush=True)
+            return 0
+        if args.command == "verify":
+            print(tickets.verify())
             return 0
         if args.command == "watch":
             print("\n".join(tickets.watch(args.minutes, args.every)))

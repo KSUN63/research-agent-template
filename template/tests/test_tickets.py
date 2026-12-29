@@ -8,7 +8,8 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
@@ -50,12 +51,19 @@ ROWS = (
 )
 NOTE = "docs/plan/handoffs"
 CHECK = "tests/test_a.py"
-# The real command needs uv and a whole project; tests/test_verify.py covers it.
+# The real command needs uv and a whole project; tests/test_verify.py covers it. This one fails
+# on the word "broken" in either form, and on the word "unfinished" in the full form only.
 VERIFY = """import pathlib, sys
-assert sys.argv[1:] == ["--fast"]
-broken = [str(p) for p in pathlib.Path("src").rglob("*.py") if "broken" in p.read_text()]
-print("RESULT  FAIL: " + broken[0] if broken else "RESULT  PASS")
-sys.exit(bool(broken))
+form = "fast" if sys.argv[1:] == ["--fast"] else "full"
+assert form == "fast" or not sys.argv[1:]
+if pathlib.Path(".local").is_dir():
+    with open(".local/calls.txt", "a") as calls:
+        calls.write(f"{form} {pathlib.Path.cwd().name}\\n")
+words = ["broken"] if form == "fast" else ["broken", "unfinished"]
+code = {str(p): p.read_text() for p in pathlib.Path("src").rglob("*.py")}
+found = [name for name, text in code.items() if any(word in text for word in words)]
+print("RESULT  FAIL: " + found[0] if found else "RESULT  PASS")
+sys.exit(bool(found))
 """
 
 
@@ -269,6 +277,8 @@ def test_the_loop_goes_on_until_every_row_is_settled_and_merged(repo: Path) -> N
     git(repo, "merge", "-q", "--no-edit", state(repo, 1).branch)
     assert verdict(repo) == "RUN CONTINUES"
     git(repo, "merge", "-q", "--no-edit", state(repo, 2).branch)
+    assert verdict(repo) == "RUN CONTINUES", "nothing has shown that the rows work together"
+    ok(repo, "verify")
     assert verdict(repo) == "RUN DONE"
 
 
@@ -301,7 +311,7 @@ def set_importance(repo: Path, row: int, cell: str) -> None:
     cells[5] = f" {cell} "
     lines[at] = "|".join(cells)
     plan.write_text("\n".join(lines))
-    git(repo, "commit", "-qam", "importance")
+    git(repo, "commit", "--allow-empty", "-qam", "importance")
 
 
 def test_the_brief_states_the_importance_of_the_row(repo: Path) -> None:
@@ -421,30 +431,259 @@ def test_end_refuses_without_the_result_the_note_and_the_commit(repo: Path) -> N
     ok(repo, "end", "1")
 
 
+def add_code(folder: Path, text: str) -> None:
+    """Commit one module in the folder of row 1."""
+    code = folder / "src" / "a" / "m.py"
+    code.parent.mkdir(parents=True, exist_ok=True)
+    code.write_text(text)
+    git(folder, "add", "--", "src")
+    git(folder, "commit", "-qm", "code")
+
+
+def calls(repo: Path) -> list[str]:
+    """Return each run of the verify command: its form and the checkout that it judged."""
+    path = repo / ".local" / "calls.txt"
+    return path.read_text().splitlines() if path.is_file() else []
+
+
 @pytest.mark.adversarial
-def test_a_ticket_whose_fast_check_fails_does_not_end(repo: Path) -> None:
+@pytest.mark.parametrize("cell", ["important", "important, load-bearing", "—"])
+def test_a_ticket_that_is_not_marginal_ends_on_the_full_form(repo: Path, cell: str) -> None:
     """The check runs in the ticket's worktree: the lead's checkout passes all the while."""
+    set_importance(repo, 1, cell)
     ok(repo, "start", "1")
     held = state(repo, 1)
-    code = held.folder / "src" / "a" / "m.py"
-    code.parent.mkdir(parents=True)
-    code.write_text("broken = 1\n")
-    git(held.folder, "add", "--", "src")
+    add_code(held.folder, "unfinished = 1\n")
+    finish(repo, 1)
+    said = refused(repo, "end", "1")
+    assert "`python3 tools/verify.py` fails" in said and "RESULT  FAIL: src/a/m.py" in said
+    assert state(repo, 1).state == module.WORKING
+    add_code(held.folder, "whole = 1\n")
+    ok(repo, "end", "1")
+    assert calls(repo) == [f"full {held.folder.name}"] * 2
+
+
+@pytest.mark.adversarial
+def test_a_marginal_ticket_ends_on_the_fast_form(repo: Path) -> None:
+    set_importance(repo, 1, "marginal")
+    ok(repo, "start", "1")
+    held = state(repo, 1)
+    add_code(held.folder, "broken = 1\n")
     finish(repo, 1)
     said = refused(repo, "end", "1")
     assert "verify.py --fast` fails" in said and "RESULT  FAIL: src/a/m.py" in said
-    assert state(repo, 1).state == module.WORKING
-    code.write_text("whole = 1\n")
-    git(held.folder, "commit", "-qam", "correct the code")
+    add_code(held.folder, "unfinished = 1\n")
     ok(repo, "end", "1")
+    assert calls(repo) == [f"fast {held.folder.name}"] * 2
 
 
 @pytest.mark.adversarial
-def test_a_fast_check_that_cannot_run_is_not_a_pass(repo: Path) -> None:
+@pytest.mark.parametrize("raised_by_the_lead", [True, False])
+def test_the_stricter_of_the_two_plans_decides_the_form(
+    repo: Path, raised_by_the_lead: bool
+) -> None:
+    """The lead's plan and the worktree's plan may differ: one alone does not lower a row."""
+    set_importance(repo, 1, "marginal" if raised_by_the_lead else "important")
+    ok(repo, "start", "1")
+    folder = state(repo, 1).folder
+    if raised_by_the_lead:
+        set_importance(repo, 1, "important")
+    else:
+        set_importance(folder, 1, "marginal")
+    finish(repo, 1)
+    ok(repo, "end", "1")
+    assert calls(repo) == [f"full {folder.name}"]
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("cell", ["marginal", "important"])
+def test_a_check_that_cannot_run_is_not_a_pass(repo: Path, cell: str) -> None:
+    set_importance(repo, 1, cell)
     ok(repo, "start", "1")
     git(state(repo, 1).folder, "rm", "-q", "tools/verify.py")
     finish(repo, 1)
-    assert "verify.py --fast` fails" in refused(repo, "end", "1")
+    assert "fails in the worktree" in refused(repo, "end", "1")
+
+
+def replace_verify(folder: Path, script: str) -> None:
+    (folder / "tools" / "verify.py").write_text(script)
+    git(folder, "commit", "-qam", "another verify")
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("script", "reason"),
+    [
+        ("print('all is well')\n", "without the line RESULT  PASS"),
+        ("", "it printed no result"),
+        ("print('RESULT  PASS'); raise SystemExit(3)\n", "exit code 3"),
+        ("open('left.txt', 'w'); print('RESULT  PASS')\n", "changed while it ran"),
+    ],
+)
+def test_an_answer_that_shows_no_pass_ends_nothing(repo: Path, script: str, reason: str) -> None:
+    ok(repo, "start", "1")
+    replace_verify(state(repo, 1).folder, script)
+    finish(repo, 1)
+    assert reason in refused(repo, "end", "1")
+
+
+@pytest.mark.adversarial
+def test_a_verify_that_does_not_end_is_a_failure(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pass that is printed before the time is over does not count either."""
+    slow = "import time\nprint('RESULT  PASS', flush=True)\ntime.sleep(60)\n"
+    settle(repo)
+    replace_verify(repo, slow)
+    monkeypatch.setattr(module, "VERIFY_TIMEOUT", 0.6)
+    tickets = module.Tickets(repo)
+    with pytest.raises(module.TicketError, match=r"did not end within 0\.01 minutes"):
+        tickets.verify()
+    text = ok(repo, "check")
+    assert text.startswith("RUN CONTINUES") and "did not end within" in text
+    ok(repo, "start", "2")
+    finish(repo, 2)
+    with pytest.raises(module.TicketError, match="did not end within"):
+        tickets.end(2)
+    assert state(repo, 2).state == module.WORKING
+
+
+def test_a_ticket_may_pause_while_its_check_runs_in_the_background(repo: Path) -> None:
+    """The recipe of row-worker.md for a full form that takes longer than one command may."""
+    ok(repo, "start", "1")
+    folder = state(repo, 1).folder
+    go, done = repo / ".local" / "go", ".scratchpad/end.done"
+    wait = (
+        f"import pathlib, time\npathlib.Path({str(repo / '.local' / 'on')!r}).touch()\n"
+        f"while not pathlib.Path({str(go)!r}).exists(): time.sleep(0.05)\n"
+    )
+    replace_verify(folder, wait + "print('RESULT  PASS')\n")
+    finish(repo, 1)
+    (folder / ".scratchpad").mkdir()
+    (folder / ".scratchpad" / "x").touch()
+    command = f"{sys.executable} tools/tickets.py end 1 > .scratchpad/end.txt 2>&1; touch {done}"
+    with subprocess.Popen(["sh", "-c", command], cwd=folder) as background:
+        for _ in range(400):
+            if (repo / ".local" / "on").exists():
+                break
+            time.sleep(0.05)
+        ok(repo, "pause", "1", "--until", f"test -f {done}")
+        ok(repo, "agent", "1", "agent-7")
+        go.touch()
+        background.wait(timeout=60)
+    held = state(repo, 1)
+    assert held.state == module.ENDED and held.agent == "agent-7"
+    assert "No ticket waits" in ok(repo, "watch", "--minutes", "0")
+
+
+# -- the full form before a run is done --------------------------------------------------
+
+
+def settle(repo: Path, text: str = "whole = 1\n") -> None:
+    """Open a run on row 1, end its ticket on the fast form, and merge it."""
+    set_importance(repo, 1, "marginal")
+    allow_merge(repo)
+    ok(repo, "goal", "Measure A.", "--rows", "1")
+    ok(repo, "start", "1")
+    add_code(state(repo, 1).folder, text)
+    finish(repo, 1)
+    ok(repo, "end", "1")
+    git(repo, "merge", "-q", "--no-edit", state(repo, 1).branch)
+    (repo / ".local" / "calls.txt").unlink()
+
+
+@pytest.mark.adversarial
+def test_a_failing_full_form_keeps_the_run_open(repo: Path) -> None:
+    settle(repo, "unfinished = 1\n")
+    text = ok(repo, "check")
+    assert text.startswith("RUN CONTINUES") and "tickets.py verify" in text
+    assert "RESULT  FAIL: src/a/m.py" in refused(repo, "verify")
+    for _ in range(2):
+        text = ok(repo, "check")
+        assert text.startswith("RUN CONTINUES") and "RESULT  FAIL: src/a/m.py" in text
+    assert "RESULT  FAIL: src/a/m.py" in ok(repo, "next")
+    assert "RESULT  FAIL" in (repo / ".local" / "verified.txt").read_text()
+    add_code(repo, "whole = 1\n")
+    assert verdict(repo) == "RUN CONTINUES", "the correction itself is not judged yet"
+    ok(repo, "verify")
+    assert verdict(repo) == "RUN DONE"
+
+
+def test_check_never_runs_the_full_form_itself(repo: Path) -> None:
+    """It runs once per turn, and the full form may take an hour (5.12)."""
+    settle(repo)
+    assert verdict(repo) == verdict(repo) == "RUN CONTINUES"
+    ok(repo, "next")
+    assert calls(repo) == []
+    ok(repo, "verify")
+    assert verdict(repo) == verdict(repo) == "RUN DONE"
+    assert calls(repo) == [f"full {repo.name}"]
+
+
+@pytest.mark.adversarial
+def test_only_a_pass_of_the_present_commit_ends_the_run(repo: Path) -> None:
+    settle(repo)
+    ok(repo, "verify")
+    code = repo / "src" / "a" / "m.py"
+    code.write_text("whole = 2\n")
+    assert "not committed" in ok(repo, "check")
+    assert "not committed" in refused(repo, "verify")
+    git(repo, "commit", "-qam", "later")
+    text = ok(repo, "check")
+    assert text.startswith("RUN CONTINUES") and "not run on the present commit" in text
+    ok(repo, "verify")
+    (repo / "src" / "a" / "new.py").write_text("x = 1\n")
+    assert verdict(repo) == "RUN CONTINUES", "a file that git does not know is not judged"
+    (repo / "src" / "a" / "new.py").unlink()
+    assert verdict(repo) == "RUN DONE"
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda text: "",
+        lambda text: text[:30],
+        lambda text: "[]",
+        lambda text: "null",
+        lambda text: '{"passed": true}',
+        lambda text: text.replace("true", '"no"'),
+        lambda text: text.replace("true", "1"),
+    ],
+)
+def test_a_record_that_cannot_be_read_is_not_a_pass(
+    repo: Path, damage: Callable[[str], str]
+) -> None:
+    settle(repo)
+    ok(repo, "verify")
+    proof = repo / ".local" / "verified.json"
+    proof.write_text(damage(proof.read_text()))
+    assert verdict(repo) == "RUN CONTINUES"
+
+
+@pytest.mark.adversarial
+def test_a_full_form_that_is_cut_off_leaves_no_earlier_pass(repo: Path) -> None:
+    settle(repo)
+    replace_verify(
+        repo,
+        "import os, pathlib, signal\n"
+        "if pathlib.Path('.local/cut').exists(): os.kill(os.getppid(), signal.SIGKILL)\n"
+        "print('RESULT  PASS')\n",
+    )
+    ok(repo, "verify")
+    assert verdict(repo) == "RUN DONE"
+    (repo / ".local" / "cut").touch()
+    assert ticket(repo, "verify").returncode < 0
+    text = ok(repo, "check")
+    assert text.startswith("RUN CONTINUES") and "has not ended" in text
+
+
+@pytest.mark.adversarial
+def test_a_spent_budget_does_not_turn_an_unproven_run_into_a_finished_one(repo: Path) -> None:
+    settle(repo)
+    ok(repo, "goal", "Measure A.", "--rows", "1", "--turns", "1")
+    text = ok(repo, "check")
+    assert text.startswith("RUN SPENT") and "tickets.py verify" in text
 
 
 def test_a_follow_up_goes_to_the_agent_that_ended_the_row(repo: Path) -> None:
@@ -472,6 +711,7 @@ def test_reopened_rows_count_against_the_cap_and_the_run_waits_for_them(repo: Pa
     ok(repo, "end", "1")
     git(repo, "merge", "-q", "--squash", state(repo, 1).branch)
     git(repo, "commit", "-qm", "squashed")
+    ok(repo, "verify")
     assert verdict(repo) == "RUN DONE"
     ok(repo, "reopen", "1", "--reason", "A reviewer asks for one more case")
     assert verdict(repo) == "RUN CONTINUES"
@@ -772,6 +1012,7 @@ def test_two_tickets_of_one_row_run_at_once_and_the_row_stays_open(repo: Path) -
     ok(repo, "end", "1")
     assert verdict(repo) == "RUN CONTINUES"
     git(repo, "merge", "-q", "--no-edit", row.branch)
+    ok(repo, "verify")
     assert verdict(repo) == "RUN DONE"
 
 
@@ -1019,3 +1260,128 @@ def test_a_ticket_inside_a_row_asks_pauses_and_wakes_by_its_id(repo: Path) -> No
     (held_ticket(repo, "1.2").folder / "DONE").write_text("")
     assert "Ticket 1.2: `test -f DONE` exits 0. Wake it." in ok(repo, "watch")
     assert "BRIEF: You own ticket 1.2" in ok(repo, "wake", "1.2")
+
+
+def test_a_run_with_tickets_is_done_only_after_its_row_closed_and_the_full_form_passed(
+    repo: Path,
+) -> None:
+    """The whole path: tickets, row, merge and the pass on the present commit."""
+    break_down(repo, *TWO)
+    allow_merge(repo)
+    ok(repo, "goal", "Measure A.", "--rows", "1")
+    ok(repo, "start", "1.1", "1.2")
+    for ident, file in (("1.1", "src/a/x/m.py"), ("1.2", "src/a/y/m.py")):
+        do_part(repo, ident, file)
+        ok(repo, "end", ident)
+        ok(repo, "join", ident)
+    ok(repo, "verify")
+    assert verdict(repo) == "RUN CONTINUES", "a pass before the row has closed is not the end"
+    ok(repo, "start", "1")
+    finish(repo, 1)
+    ok(repo, "end", "1")
+    assert verdict(repo) == "RUN CONTINUES", "the row is not merged"
+    git(repo, "merge", "-q", "--no-edit", state(repo, 1).branch)
+    text = ok(repo, "check")
+    assert text.startswith("RUN CONTINUES") and "not run on the present commit" in text
+    add_code(repo, "unfinished = 1\n")
+    assert "RESULT  FAIL: src/a/m.py" in refused(repo, "verify")
+    assert verdict(repo) == "RUN CONTINUES"
+    add_code(repo, "whole = 1\n")
+    ok(repo, "verify")
+    assert verdict(repo) == "RUN DONE"
+
+
+@pytest.mark.adversarial
+def test_the_form_is_that_of_the_ticket_and_not_of_its_row(repo: Path) -> None:
+    """A marginal row that holds an important ticket closes on the full form too."""
+    set_importance(repo, 1, "marginal")
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1", "1.2")
+    parts = [held_ticket(repo, ident).folder.name for ident in ("1.1", "1.2")]
+    for ident, file in (("1.1", "src/a/x/m.py"), ("1.2", "src/a/y/m.py")):
+        do_part(repo, ident, file)
+        ok(repo, "end", ident)
+        ok(repo, "join", ident)
+    ok(repo, "start", "1")
+    finish(repo, 1)
+    ok(repo, "end", "1")
+    assert calls(repo) == [
+        f"fast {parts[0]}",
+        f"full {parts[1]}",
+        f"full {state(repo, 1).folder.name}",
+    ]
+
+
+def test_a_marginal_ticket_of_an_important_row_ends_on_the_fast_form(repo: Path) -> None:
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1")
+    held = do_part(repo, "1.1", "src/a/x/m.py", "unfinished = 1\n")
+    ok(repo, "end", "1.1")
+    assert calls(repo) == [f"fast {held.folder.name}"]
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("raised_by_the_lead", [True, False])
+def test_a_ticket_is_marginal_only_when_both_plans_say_so(
+    repo: Path, raised_by_the_lead: bool
+) -> None:
+    break_down(repo, TWO[0] if raised_by_the_lead else TWO[0].replace("marginal", "important"))
+    ok(repo, "start", "1.1")
+    held = held_ticket(repo, "1.1")
+    if raised_by_the_lead:
+        break_down(repo, TWO[0].replace("marginal", "important"))
+    else:
+        break_down(held.folder, TWO[0])
+    do_part(repo, "1.1", "src/a/x/m.py", "unfinished = 1\n")
+    assert "RESULT  FAIL" in refused(repo, "end", "1.1")
+    assert calls(repo) == [f"full {held.folder.name}"]
+
+
+def ask_and_answer(repo: Path, ident: str, question: str) -> None:
+    ok(repo, "ask", ident, question)
+    ok(repo, "answer", ident, f"Yes to {ident}")
+    git(held_ticket(repo, ident).folder, "commit", "-qam", "question")
+
+
+def test_the_questions_of_two_tickets_join_without_a_conflict(repo: Path) -> None:
+    """Each is written at the end of one table, in the branch of its own ticket."""
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1", "1.2")
+    ask_and_answer(repo, "1.1", "Is A | B enough?")
+    ask_and_answer(repo, "1.2", "Is C enough?")
+    for ident, file in (("1.1", "src/a/x/m.py"), ("1.2", "src/a/y/m.py")):
+        do_part(repo, ident, file)
+        ok(repo, "end", ident)
+        ok(repo, "join", ident)
+    ok(repo, "reopen", "1.1", "--reason", "One more case")
+    ask_and_answer(repo, "1.1", "Is D enough?")
+    write_note(held_ticket(repo, "1.1"))
+    ok(repo, "end", "1.1")
+    ok(repo, "join", "1.1")
+    ok(repo, "start", "1")
+    home = state(repo, 1).folder
+    text = (home / "docs" / "plan" / "PLAN.md").read_text()
+    asked = [line.split(" | ")[0] for line in text.split("\n") if "| Yes to 1." in line]
+    assert asked == ["| Is A \\| B enough?", "| Is C enough?", "| Is D enough?"]
+    before = (repo / "docs" / "plan" / "PLAN.md").read_text()
+    added = [line for line in text.split("\n") if "| Yes to 1." not in line]
+    assert "\n".join(added) == before, "nothing else in the plan changed"
+    assert len(git(home, "log", "-1", "--format=%P").split()) == 2, "it is a merge commit"
+
+
+@pytest.mark.adversarial
+def test_a_plan_that_a_ticket_changed_otherwise_still_conflicts(repo: Path) -> None:
+    """Only the lines that the tool wrote are joined by the tool."""
+    break_down(repo, *TWO)
+    ok(repo, "start", "1.1", "1.2")
+    ask_and_answer(repo, "1.1", "Is A enough?")
+    ask_and_answer(repo, "1.2", "Is C enough?")
+    plan = held_ticket(repo, "1.2").folder / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace("Each is asked once.", "Each is asked twice."))
+    for ident, file in (("1.1", "src/a/x/m.py"), ("1.2", "src/a/y/m.py")):
+        do_part(repo, ident, file)
+        git(held_ticket(repo, ident).folder, "commit", "-qam", "plan", "--allow-empty")
+        ok(repo, "end", ident)
+    ok(repo, "join", "1.1")
+    assert "does not join (docs/plan/PLAN.md)" in refused(repo, "join", "1.2")
+    assert git(plan.parents[3] / "1-method-a-is-measured", "status", "--porcelain") == ""
