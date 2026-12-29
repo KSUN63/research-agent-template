@@ -680,8 +680,8 @@ class Tickets:
         if record is None or record.state != "awaiting acceptance" or record.verdict != "confirmed":
             return ""
         return (
-            f"Row {row.number}: {record.name} is confirmed, and the user reads and accepts it{when} "
-            f'with `python3 tools/step_record.py accept {row.number} --by "<name>"`.'
+            f"Row {row.number}: {record.name} is confirmed, and the user reads and accepts it"
+            f'{when} with `python3 tools/step_record.py accept {row.number} --by "<name>"`.'
         )
 
     def _offer(self, plan: step_record.Parallel, ident: str, now: Situation) -> None:

@@ -17,8 +17,9 @@ checkout, so a relative path is read after the ``cd`` of its command. A ticket t
 reopened for a follow-up (``sequencing.md`` 5.12) keeps its lock, although its record is settled.
 
 This guard fails closed, as ``guard_frozen.py`` does. ``_shell.py`` reads the command, so a
-``>`` in a commit message is text and a ``>`` in ``bash -c "..."`` is a write. It sees the file tools and the plain
-shell forms only, and it follows a ``cd`` only into a folder that is written out.
+``>`` in a commit message is text and a ``>`` in ``bash -c "..."`` is a write. It sees the file
+tools and the plain shell forms only, and it follows a ``cd`` only into a folder that is written
+out.
 ``tools/check_locks.py`` reads the diff in ``tools/verify.py``, pre-commit and CI, and that
 check holds for every way of writing a file.
 """

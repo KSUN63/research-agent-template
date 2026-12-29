@@ -135,6 +135,7 @@ def test_guard_allows_a_command_that_only_reads_a_frozen_file(project: Path, com
         f"python3 -c \"print(open('{FROZEN}').read())\" > {FROZEN}",
         f"python3 -c \"print(open('{FROZEN}').read())\" && rm {FROZEN}",
         f"python3 -c \"exec('...')\" {FROZEN}",
+        f"python3 -c \"import statistics; statistics.reduce(open, ['{FROZEN}', 'w'])\"",
         f"python3 tools/any.py {FROZEN}",
         f"python3 - < any.py {FROZEN}",
         f"bash -c $'echo 2 \\x3e {FROZEN}'",

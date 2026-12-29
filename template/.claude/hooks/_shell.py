@@ -390,6 +390,8 @@ METHODS = {
     *("read_text", "reader", "readline", "readlines", "DictReader", "rglob", "safe_load"),
     *("split", "splitlines", "startswith", "strip", "upper", "values", "Path"),
 }
+# Named one by one, because `statistics` also holds `reduce`, which would call `open`.
+STATISTICS = {"fmean", "mean", "median", "pstdev", "pvariance", "quantiles", "stdev", "variance"}
 VALUES = {"argv", "fieldnames", "inf", "name", "nan", "parent", "pi", "stem", "stdin", "suffix"}
 KEYWORDS = {"encoding", "end", "errors", "indent", "key", "mode", "newline", "reverse", "sep"}
 NODES = (
@@ -455,7 +457,8 @@ def _reading_call(call: ast.Call, modules: dict[str, str]) -> bool:
         name, mode = func.attr, call.args[:1]
         base = modules.get(func.value.id, "") if isinstance(func.value, ast.Name) else ""
         loads = base in ("json", "tomllib") and name == "load"
-        allowed = name in METHODS or loads or base in ("math", "statistics")
+        means = base == "statistics" and name in STATISTICS
+        allowed = name in METHODS or loads or means or base == "math"
     else:
         return False
     if name != "open" or not allowed:
