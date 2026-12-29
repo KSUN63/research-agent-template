@@ -141,6 +141,11 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
 - Existing step records keep their hashes.
 - A run prints `RUN DONE` only after the full `tools/verify.py` passed, and a ticket that is not
   marginal ends only on the full form. A project without a committed `uv.lock` passes neither.
+- `tickets.py end` asks for a review record of the committed work, with the lines `reviewed-state`
+  and `reviewed-by`, from every ticket that is not marginal and not in a setup row. A ticket that had
+  ended before the update and is not merged yet is asked for it too, and is reopened for it.
+- A plan that was approved before the update holds no line `Breakdown approved`. Its marginal work
+  counts as important until the user runs `step_record.py approve breakdown --row <n>`.
 
 **Known limits**
 
@@ -151,6 +156,10 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
 - `tickets.py` checks that the names in a chain exist and that its links reach the goal. It cannot
   check that a claim is true, and an agent that leaves out both columns is not asked for a chain.
   The plan critic is.
+- A tool cannot tell who wrote a line `Breakdown approved`, or whether a review took place. Hooks deny
+  an agent the command and the usual edits, and the commit shows the line.
+- The state of a review leaves out what closing writes, such as the handoff note and the step record.
+  A result that stands only there may change after the review without being noticed.
 - Rows in work on another machine are not counted against the cap, and two starts at the same
   instant could both pass it.
 - After a second compaction the hook asks for a handoff, and nothing forces it. With several
@@ -185,7 +194,7 @@ that were already built are left out.
 | L18 | A check of what a marginal ticket really changed: today its Touches cell is judged, and its commits are not | Task 3.1 |
 | L19 | `/reevaluate` states what the acceptance of a dead end lets start, from the tools and not from a guess. In both runs of the trial of 3.5 the session said that the flagged row would probably start, and the tools hold it. Look at the same time at a flagged row that does not wait for the dead end: the flag is text, and nothing was seen to hold such a row | Task 3.5 |
 | L20 | `guard_checks.py` reads a `>` inside a quoted text as a redirect. While a row is in work it denies `git commit -m` with a message that ends in `<name@host>`, as an attribution line does | Task 3.6 |
-| L21 | Six defects that the trial of scientific rows met. First: `guard_checks.py` refuses a commit whose `-m` message ends with an address in angle brackets, and the `reviewed-state` of a review record is the hash of nothing once the code is committed. The others are in the table of `diagnostics/scientific-rows/README.md` | Task 1.4 |
+| L21 | Five of the six defects that the trial of scientific rows met. First: `guard_checks.py` refuses a commit whose `-m` message ends with an address in angle brackets (also L20). The others are in the table of `diagnostics/scientific-rows/README.md`. **The second is solved by 3.4:** `reviewed-state` was the hash of nothing once the code was committed. In the worktree of a ticket it now covers the committed work, and elsewhere the command refuses when there is nothing to review. A row that is worked by hand, without a ticket, still has no state after its commit (L17) | Task 1.4 |
 | L22 | A ticket that submits a job: its brief does not list `memory/runs.jsonl`, where rule 6.12 wants the run, so one agent registered its run and another did not. It does not say where the log of the job goes either, and `tickets.py end` refuses while it lies untracked in the row's folder | Task 1.3 |
 | L23 | Four defects that the trial of the verify gate met. `verify_gate.py` says nothing once a failing state is committed. `stop_gate.py` asks for a review of a setup row after `step_record.py done`. Nothing refuses a plan whose row names a committed test without `Checks that change:`, and all four sessions that were to add a test there ended in a question. An agent clears a finding of the gate `rules` with a comment of its own that no tool lists. The table is in `diagnostics/verify/live/README.md` | Task 2.2 |
 | L24 | A full verify that fails at the end of a run for a cause that no ticket can correct. The verdict stays `RUN CONTINUES` until the budget is used, and no verdict says that only the user can move it | Task 2.3 |

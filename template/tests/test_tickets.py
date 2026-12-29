@@ -1728,11 +1728,11 @@ def test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits(
     plan = repo / "docs" / "plan" / "PLAN.md"
     plan.write_text(plan.read_text().replace("\n".join(before), "\n".join(later)))
     git(repo, "commit", "-qam", "another breakdown")
-    assert "Breakdown approved: row 1" in plan.read_text()
     said = refused(repo, "join", "1.1")
     assert "has not approved the breakdown" in said and "tickets.py reopen 1.1" in said
     home = held.folder.parent / "1-method-a-is-measured"
     assert not (home / CODE).exists()
+    assert "Breakdown approved: row 1" in plan.read_text()
 
 
 @pytest.mark.adversarial
