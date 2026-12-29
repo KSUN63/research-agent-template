@@ -41,6 +41,8 @@ Standard library only, because the tools run under the system ``python3``.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import posixpath
 import re
 import sys
@@ -1273,6 +1275,28 @@ class StepsTable:
     def waiting_on(self, number: int) -> list[int]:
         """Return the rows that list row *number* under Blocked by, in row order."""
         return [n for n, row in sorted(self.rows.items()) if number in row.blocked_by]
+
+    def marked_marginal(self, number: int) -> list[str]:
+        """Return the names of row *number* and of its tickets that the plan calls marginal."""
+        lines = [self.rows[number], *self.breakdown.of(number)] if number in self.rows else []
+        return [line.name for line in lines if line.importance == MARGINAL]
+
+    def breakdown_hash(self, number: int) -> str:
+        """Return the hash of what the user approves when marginal work skips its review.
+
+        It covers the step, the done-condition, the kind, the importance and the folders of the
+        row, and every cell of each of its tickets, so a ticket that is added, removed, changed
+        or lowered changes it. The status, the branch, the budget and the blockers of the row do
+        not (``change-scope.md`` 3.2).
+        """
+        row = self.rows[number]
+        cells: list[object] = [
+            [row.step, row.done_when, row.kind, row.importance_label, row.touches]
+        ]
+        for part in self.breakdown.of(number):
+            stated = [part.id, part.step, part.done_when, part.importance_label, part.touches]
+            cells.append([*stated, part.wait_ids, part.users, part.lost])
+        return hashlib.sha256(json.dumps(cells).encode()).hexdigest()[:16]
 
     def attach(self, records: list[StepRecord]) -> list[str]:
         """Give each row its step record, and return why each other record has no place.

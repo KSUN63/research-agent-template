@@ -54,7 +54,8 @@ When more than one row may start, or when a run is open (`tickets.py goal`), thi
    watch` running as a background command, with the longest timeout that the client allows. Do
    not poll, and do not `sleep`.
 5. **Ask.** Put the questions that `next` lists for the user in one message, once each. Never
-   answer one yourself.
+   answer one yourself. When `next` lists work that is marked marginal without the user's approval,
+   pass that on with its command and go on: the work gets a review meanwhile (3.2).
 6. **Read what ended.** Read the handoff note and the record of each ticket that ended, commit
    nothing of it here, and merge it only where `next` says that the user allowed it. For a ticket
    inside a row, run `tickets.py join <id>`, which merges it into the branch of the row.
@@ -91,7 +92,8 @@ so. When the step does not fit the limits of one pull request (3.4), split it an
 the plan before any code. When it is one question with one result and only its work is too large
 for one agent, break it down into tickets instead: write them under **Tickets** in the plan
 before its work starts, each important one with its chain to the end goal, and commit the plan.
-That needs no approval (5.12).
+The work starts without a new approval (5.12). A ticket that you mark marginal counts as important
+until the user approved the breakdown, so tell the user which ones you marked and the command of 3.2.
 
 When the user asks how a row or a ticket helps the end goal, answer with what
 `python3 tools/tickets.py chain <id>` prints and the latest evidence from its record (5.12).
@@ -142,7 +144,7 @@ and follow it, and say so in the handoff.
 
 | Importance | Stages |
 | --- | --- |
-| marginal | Implement with tests (3.5) → `python3 tools/verify.py --fast` → `/record-attempt` → `/reevaluate` → `/ship-slice`, which skips the review and the gap analysis; the user accepts the record (5.8) |
+| marginal, and the user approved that mark (3.2) | Implement with tests (3.5) → `python3 tools/verify.py --fast` → `/record-attempt` → `/reevaluate` → `/ship-slice`, which skips the review and the gap analysis; the user accepts the record (5.8) |
 | important | `/contract-first` → implement with tests (3.5) → `/stress-fixtures` → `/review-component` → `/gap-analysis` → `/record-attempt` → `/reevaluate` → `/ship-slice`; the user accepts the record (5.8) |
 | important, load-bearing | The stages of important work, a second review from a different angle, a run against real inputs, and approval of the pull request by a person. |
 

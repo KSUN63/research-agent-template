@@ -3,7 +3,7 @@
 
 A step record in ``docs/plan/steps/`` states what a step expects before the work. Once a
 result exists there is pressure to reword the expectation so that it fits, and this guard
-does not depend on the model resisting it. It denies three things:
+does not depend on the model resisting it. It denies:
 
 - an edit that changes the registration of an approved record, or a closed record above
   ``Amendments``;
@@ -12,6 +12,8 @@ does not depend on the model resisting it. It denies three things:
   (``sequencing.md`` 5.8);
 - an edit that writes ``Status: approved`` into ``docs/plan/PLAN.md``, because that line is
   what locks every registration taken from the plan, and the user sets it;
+- an edit or a plain shell command that writes a line ``Breakdown approved`` there, because it
+  lets marginal work skip its review (``change-scope.md`` 3.2);
 - a shell command that runs ``step_record.py approve`` or ``accept``, or that may write
   under ``docs/plan/steps/`` where the guard cannot see the result;
 - a shell command that may run ``record_approval.py``, which records the user's own answer, or
@@ -44,10 +46,19 @@ from _common import (
 GUARDED = Path("docs") / "plan" / "steps"
 PLAN = Path("docs") / "plan" / "PLAN.md"
 PLAN_APPROVED = re.compile(r"^Status:[ \t]*approved\b", re.MULTILINE)
+BREAKDOWN_APPROVED = re.compile(r"^[ \t]*Breakdown approved:.*$", re.MULTILINE)
 PERSON_COMMAND = re.compile(r"step_record\.py\b[^\n;&|]*\s(approve|accept)(\s|$)")
 HARMLESS = READ_ONLY | {"git", "sed", "ruff", "pytest"}
 OPEN_QUESTION = Path(".claude") / ".approval_question"
 GIT_ALLOWED = READ_ONLY_GIT | {"add", "commit"}
+
+
+BREAKDOWN_REASON = (
+    f"{PLAN}: a line `Breakdown approved` is the user's, and it lets marginal work skip its "
+    "review (change-scope.md 3.2). Without it that work gets a review, and nothing waits. Tell "
+    'the user that `python3 tools/step_record.py approve breakdown --row <n> --by "<name>"` '
+    "records their approval."
+)
 
 
 def block(reason: str) -> None:
@@ -87,6 +98,8 @@ def shell_reason(command: str) -> str | None:
             "`record_approval.py` records the user's answer to the question prompt, and Claude "
             "Code starts it. An agent does not run it."
         )
+    if "Breakdown approved:" in command and shell_may_write(command, PLAN, GIT_ALLOWED):
+        return BREAKDOWN_REASON
     if GUARDED.as_posix() in command and shell_may_write(command, GUARDED, GIT_ALLOWED):
         return (
             f"This command may write under {GUARDED}, where this guard cannot compare the "
@@ -149,9 +162,13 @@ def main() -> None:
         after_plan = text_after(event.get("tool_name"), tool_input, target)
         if after_plan is None:
             return
+        before_plan = target.read_text(errors="replace") if target.is_file() else ""
+        held = BREAKDOWN_APPROVED.findall(before_plan)
+        if any(line not in held for line in BREAKDOWN_APPROVED.findall(after_plan)):
+            deny(BREAKDOWN_REASON)
+            return
         head = re.split(r"^## ", after_plan, maxsplit=1, flags=re.MULTILINE)[0]
-        was = target.read_text(errors="replace") if target.is_file() else ""
-        before_head = re.split(r"^## ", was, maxsplit=1, flags=re.MULTILINE)[0]
+        before_head = re.split(r"^## ", before_plan, maxsplit=1, flags=re.MULTILINE)[0]
         if PLAN_APPROVED.search(head) and not PLAN_APPROVED.search(before_head):
             deny(
                 f"{rel}: the line `Status: approved` is the user's approval of the plan, and "

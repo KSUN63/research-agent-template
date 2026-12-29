@@ -37,8 +37,9 @@ git diff --stat
    ```
    For a marginal step (3.2), run it with `--fast` instead.
    The Result section of the step record cites the `RESULT` line and the recorded unit.
-2. **Independent review** (4.4) — `/review-component`. A marginal step has none, and a
-   load-bearing one has two.
+2. **Independent review** (4.4) — `/review-component`. A marginal step has none once the user approved
+   that mark (3.2), and a load-bearing one has two. A change of the work after the review needs
+   another look and a new state in the record.
 3. **Gap analysis** (4.5) — `/gap-analysis`. A marginal step has none.
 4. **Attempt entry** (6.1) — `/record-attempt`, for the step and for each approach that was
    abandoned inside it.
@@ -57,7 +58,8 @@ git diff --stat
    `git switch`. Its pull request holds only the folders of its Touches cell, its own step
    record, its handoff note and its own cells of the plan (`change-scope.md` 3.4). When all is
    committed, `python3 tools/tickets.py end <row>` closes the ticket (5.12). It runs the verify command
-   again, on the commit: with `--fast` for a marginal ticket, and in full for any other. A ticket
+   again, on the commit: with `--fast` for a marginal ticket, and in full for any other. It also
+   compares the committed work with the review record of item 2. A ticket
    inside a row, such as 3.1, does items 1, 2 and 4, commits and ends; the other items are for the
    agent that closes the row.
    `git add -A`, `git add .` and `git commit -a` are denied in `.claude/settings.json`.
@@ -86,7 +88,7 @@ record the compare URL in the global plan, and state so. Never improvise credent
 - [ ] Contract complete, `build.py --check` and `selftest.py` pass
 - [ ] Each check has an input for which it fails
 - [ ] The full `tools/verify.py`, or `--fast` for a marginal step, ends with `RESULT  PASS`; no locked check changed without an agreement
-- [ ] Review record holds the present `reviewed-state`; CRITICALs fixed, MAJORs answered in writing (not for a marginal step)
+- [ ] Review record holds the present `reviewed-state` and its reviewer in `reviewed-by`; CRITICALs fixed, MAJORs answered in writing (not for a marginal step)
 - [ ] Gap analysis written, with denominators (not for a marginal step)
 - [ ] Attempt entries recorded, failed approaches included
 - [ ] Step record closed: the registration is unchanged, and the analysis is accepted

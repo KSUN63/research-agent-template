@@ -35,7 +35,7 @@ important, and so is one in doubt.
 
 | Importance | Change | Required before merge |
 | --- | --- | --- |
-| **marginal** | An error in it would be seen soon, cost little and reach no result: the style of a plot, a message, a page of documentation, a helper that no result uses | Lint, tests (3.5) and `python3 tools/verify.py --fast`. The step record that the kind asks for, the attempt entry, one pull request. No contract, no battery, no review, no gap table. |
+| **marginal**, once the user approved the breakdown that says so | An error in it would be seen soon, cost little and reach no result: the style of a plot, a message, a page of documentation, a helper that no result uses | Lint, tests (3.5) and `python3 tools/verify.py --fast`. The step record that the kind asks for, the attempt entry, one pull request. No contract, no battery, no review, no gap table. |
 | **important** | Anything else, such as the behavior of one module or one endpoint | An approved step record before the work (5.8). Contract, tests (3.5), battery for an endpoint, one independent review, gap table, attempt entry, the accepted analysis in the step record, one pull request. |
 | **important, load-bearing** | A number that the end goal reports; a frozen value; the ledger schema; a check that guards a reported result (a frozen-value check, the validation of a scorer, a hook, a CI workflow, `selftest.py`, a tool in `tools/`) | Everything that important work needs, a second review from a different angle (4.4), a run against real inputs before the word "working" is used, and approval of the pull request by a person. |
 
@@ -58,14 +58,41 @@ because a person approves the pull request of the row. A marginal row with an im
 closes as an important one. An important ticket also states what uses its result and what would be
 lost without it, up to the end goal. A marginal one may leave that out.
 
+**The mark `marginal` counts only once the user approved the breakdown that holds it.** Nobody
+reviews marginal work, and the agent may merge it, so the user has to have seen which work that
+is. `step_record.py approve plan`, which the question prompt of `/plan-project` runs, approves the
+marginal work that the plan holds at that moment. For a breakdown that is written or changed
+later, the user runs
+
+```bash
+python3 tools/step_record.py approve breakdown --row <n> --by "<name>"
+```
+
+Both write a line `Breakdown approved` above the first section of `docs/plan/PLAN.md`, with the row,
+the name, the date and a hash of the row and its tickets. The line stops counting as soon as a
+ticket of that row is added, removed or changed, or the step, the done-condition, the kind, the
+importance or the folders of the row change. Then the user approves again.
+
+**Without that approval the work counts as important, and the run goes on.** It gets the full
+check and a review. A run therefore never waits for this approval, and forgetting it costs a review
+and not a result. `tickets.py next`, the brief of the ticket and `tickets.py end` say so and state the
+command. The agent passes that on to the user once, and never runs the command itself.
+
+What the tools cannot prove is who wrote the line. A hook denies an agent the command and the
+usual edits, but a script could still write it. The line is in the commit that adds it, with its
+name and date, and the user reads it there.
+
 The approval locks the choice. A row that becomes marginal after its record was made breaks
-the lock of that record. A row may become important at any time.
+the lock of that record. A row may become important at any time, and its other marginal work then
+needs the approval again.
 
 A change is never called marginal to avoid a stage. A stage that does not apply is
 recorded as "not applicable" with one line of reason.
 
-A plan written before the Importance column existed states a Tier instead and keeps
-working: every row counts as important, and a load-bearing row stays load-bearing.
+A plan that was approved before these lines existed keeps working: its marginal work counts as
+important until the user approves the breakdown. A plan written before the Importance column
+existed states a Tier instead and keeps working: every row counts as important, and a
+load-bearing row stays load-bearing.
 
 ### The kind of a row
 
@@ -120,7 +147,7 @@ and removes no row.
   the word "and" twice, or when it cannot be reviewed in one sitting (3.4).
 - Break a step down into **tickets** when it answers one question with one result, and its work
   is too large for one agent or has parts with folders of their own. The step keeps its one
-  registration, and the tickets need no approval of their own (`sequencing.md` 5.12).
+  registration, and the tickets need no approval of their own to start (`sequencing.md` 5.12).
 - Order the steps by dependency. A step never depends on a later step.
 - A decision that only the user can take is an **Open decision** in the global plan. It is
   not a step, and it is not settled by a default.
@@ -214,7 +241,7 @@ expensive has a check.
 | Claude Code | The four guards below | Judge a file in the checkout that holds it. An agent that works in a worktree meets the plan, the records, the frozen values and the committed checks of that worktree. |
 | Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. A shell command whose text names the folder, a heredoc included, passes only when it is a plain reader (`ls`, `cat`, `grep`, `git diff`, …); the Read tool always passes, and a script that must name the folder is written with the Write tool. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
 | Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit in the code folders until setup and planning are complete, and then until a person approved the step record of the step in work. A ticket reopened for a follow-up passes in its own worktree (sequencing.md 5.12). A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. Allows input that it cannot read, because it keeps the order of the work and protects no result. |
-| Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, a change to the four lines that a person sets, and the commands `step_record.py approve` and `accept`. Blocks on input that it cannot read. |
+| Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, a change to the four lines that a person sets, a line `Breakdown approved` in the plan (3.2), and the commands `step_record.py approve` and `accept`. Blocks on input that it cannot read. |
 | Claude Code | `PreToolUse` → `guard_checks.py` | **Denies** a change to a committed test, tool, hook or CI file while a row is in work, unless its approved registration names it under `Checks that change` (4.10). A new test in a new file is free. A relative path in a shell command is read after the command's `cd`. A ticket reopened for a follow-up keeps the lock (sequencing.md 5.12). Blocks on input that it cannot read. A person overrides with `UNLOCK_CHECKS=1`. |
 | Claude Code | `PostToolUse` → `lint_after_edit.py` | Lints and format-checks an edited file; reports when no ruff was found. |
 | Claude Code | `Stop` → `verify_gate.py` | Runs `python3 tools/verify.py --fast` in the implementation phase when the code, the checks or the plan's records changed in the checkout where the session works. **Blocks** once per state that fails. The worktree of a ticket is left to `tickets.py end`. |
@@ -224,15 +251,17 @@ expensive has a check.
 | Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Shows the user the command when a record waits for a person. |
 | Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
 | Ticket | `tools/tickets.py start` | **Refuses** a row or a ticket that is not ready, past the cap, or overlapping one in work, and a row whose lines under `## Tickets` cannot all be read, or whose important tickets have no chain that reaches the end goal (sequencing.md 5.12). |
-| Ticket | `tools/tickets.py end` | **Refuses** to end a ticket while its record, its handoff note or its commit is missing, or while the verify command does not pass in its worktree. That is `python3 tools/verify.py --fast` for a marginal ticket and the full form for any other (sequencing.md 5.12). A ticket inside a row is also refused when it changed the record of the row, and the row while one of its tickets has not ended and joined it. |
+| Ticket | `tools/tickets.py end` | **Refuses** to end a ticket while its record, its handoff note or its commit is missing, or while the verify command does not pass in its worktree. That is `python3 tools/verify.py --fast` for a marginal ticket and the full form for any other (sequencing.md 5.12). **Refuses** also a ticket that is not marginal, or whose mark the user has not approved (3.2), without a review record that holds the state of its committed work and names a reviewer who is not its agent; a load-bearing row needs two. A setup row needs none. A ticket inside a row is also refused when it changed the record of the row, and the row while one of its tickets has not ended and joined it. |
+| Ticket | `tools/tickets.py join` and `next` | `join` **refuses** a ticket that ended without a review when the approval of its breakdown no longer fits, or when its review does not. `next` lists no such row for the lead to merge (sequencing.md 5.12). |
 | Run | `tools/tickets.py check` | **Withholds** `RUN DONE` until `tools/tickets.py verify` has recorded a pass of the full `python3 tools/verify.py` for the present commit of a clean checkout (sequencing.md 5.12). |
 | pre-commit | `.pre-commit-config.yaml` | Lint, format and the repeated rules against `.baseline.json`, a baseline that only falls, locked checks, large files and data files, frozen diff, attempts record, feedback record, step records, run report, task queue, contract registry. |
 | CI | `.github/workflows/ci.yml` | The pre-commit checks (the frozen diff on a pull request only), `tools/verify.py --fast` with the real unit, types against `.baseline.json`, import boundaries, the lock file, and the CI-safe tests, with the known failing tests that `.baseline.json` lists held as strict expected failures. Without that file every finding fails. |
 
 Some things are not enforced, and therefore depend on the author and the reviewer. Nothing
 enforces that an attempt entry exists and is true, that the lead dispatches what
-`tools/tickets.py next` lists, that an answer recorded with `tickets.py answer` is the user's, that a review record reflects a real
-review, or that the submitted job script was copied beside its output. Nothing enforces
+`tools/tickets.py next` lists, that an answer recorded with `tickets.py answer` is the user's, that a
+person wrote a line `Breakdown approved`, that a review record reflects a real
+review or that the reviewer whom it names exists, or that the submitted job script was copied beside its output. Nothing enforces
 either that the person who approved a step record read it, or that the approval came from a
 person and not from another agent session. Nothing enforces that the agent reads a rule in
 `docs/rules/` before the work that it governs; the skills name the sections, and the hooks

@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import step_record  # noqa: E402
 import tickets as module  # noqa: E402
 
 REGISTRATION = """
@@ -170,6 +171,27 @@ def finish(repo: Path, row: int, verdict: str = "confirmed") -> None:
         text = text.replace(old, new, 1)
     record.write_text(text)
     write_note(held)
+    review(repo, held)
+
+
+def review(repo: Path, held: module.Ticket, *by: str, marginal: bool = False) -> None:
+    """Write the record of a review of the committed work, unless the ticket needs none."""
+    tickets = module.Tickets(repo)
+    if tickets.importance(held) == "marginal" and not marginal:
+        return
+    said = tickets.review_lines(held.folder)
+    assert said is not None
+    names = "".join(f"reviewed-by: {name}\n" for name in by or ("reviewer-1", "reviewer-2"))
+    record = held.folder / "docs" / "reviews" / f"{held.id}.md"
+    record.parent.mkdir(exist_ok=True)
+    record.write_text(f"# Review\n\n{said.splitlines()[0]}\n{names}")
+    git(held.folder, "add", "--", "docs/reviews")
+    git(held.folder, "commit", "--allow-empty", "-qm", "review")
+
+
+def approve(repo: Path, row: int) -> bool:
+    """Approve what the plan marks marginal in a row, as the user does; the caller commits."""
+    return step_record.cmd_approve_breakdown(repo, row, "A. Person") == 0
 
 
 def write_note(held: module.Ticket) -> None:
@@ -311,6 +333,7 @@ def set_importance(repo: Path, row: int, cell: str) -> None:
     cells[5] = f" {cell} "
     lines[at] = "|".join(cells)
     plan.write_text("\n".join(lines))
+    approve(repo, row)
     git(repo, "commit", "--allow-empty", "-qam", "importance")
 
 
@@ -459,6 +482,7 @@ def test_a_ticket_that_is_not_marginal_ends_on_the_full_form(repo: Path, cell: s
     assert "`python3 tools/verify.py` fails" in said and "RESULT  FAIL: src/a/m.py" in said
     assert state(repo, 1).state == module.WORKING
     add_code(held.folder, "whole = 1\n")
+    review(repo, held)
     ok(repo, "end", "1")
     assert calls(repo) == [f"full {held.folder.name}"] * 2
 
@@ -960,6 +984,7 @@ def break_down(repo: Path, *lines: str) -> None:
     rest = plan.read_text().split("## Open decisions")[1]
     section = TICKETS.format(lines="\n".join(lines))
     plan.write_text(f"{text[0]}{section}\n## Open decisions{rest}")
+    approve(repo, 1)
     git(repo, "commit", "-qam", "tickets")
 
 
@@ -975,6 +1000,7 @@ def do_part(repo: Path, ident: str, file: str, text: str = "x = 1\n") -> module.
     path.write_text(text)
     git(held.folder, "add", "--", file)
     write_note(held)
+    review(repo, held)
     return held
 
 
@@ -1611,3 +1637,308 @@ def test_a_table_with_one_of_the_two_chain_columns_is_refused(repo: Path) -> Non
     chained(repo, "1.1 | — | 1 | X")
     change_plan(repo, "| Used by |", "| Helps |")
     assert "exactly the columns" in refused(repo, "start", "1.1")
+
+
+# -- what a marginal and an important ticket have to pass --------------------------------
+
+IMPORTANT = "| 1.1 | The input is read | `pytest` passes | important | `src/a/x` | — |"
+CODE = "src/a/x/m.py"
+
+
+def unreviewed(repo: Path, *lines: str, approved: bool = True) -> module.Ticket:
+    """Start ticket 1.1 and do its work, but no review."""
+    break_down(repo, *(lines or (IMPORTANT,)))
+    if not approved:
+        withdraw(repo)
+    ok(repo, "start", "1.1")
+    held = held_ticket(repo, "1.1")
+    commit_file(held, CODE, "x = 1\n")
+    write_note(held)
+    return held
+
+
+def withdraw(repo: Path) -> None:
+    """Take the user's approval of the breakdown out of the lead's plan."""
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    lines = plan.read_text().split("\n")
+    plan.write_text("\n".join(x for x in lines if not x.startswith("Breakdown approved")))
+    git(repo, "commit", "--allow-empty", "-qam", "no approval")
+
+
+def commit_file(held: module.Ticket, file: str, text: str) -> None:
+    path = held.folder / file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    git(held.folder, "add", "--", file)
+    git(held.folder, "commit", "-qm", file)
+
+
+def test_an_approved_marginal_ticket_ends_and_joins_without_a_review(repo: Path) -> None:
+    held = unreviewed(repo, TWO[0])
+    ok(repo, "end", "1.1")
+    ok(repo, "join", "1.1")
+    assert calls(repo) == [f"fast {held.folder.name}"]
+    assert "without the user's approval" not in ok(repo, "next")
+
+
+@pytest.mark.adversarial
+def test_a_marginal_ticket_that_nobody_approved_needs_what_important_work_needs(
+    repo: Path,
+) -> None:
+    """The run goes on without a person: the ticket gets the full check and a review."""
+    held = unreviewed(repo, TWO[0], approved=False)
+    command = "step_record.py approve breakdown --row 1"
+    assert "Importance: important, because the user has not" in module.Tickets(repo).brief(held)
+    text = ok(repo, "next")
+    assert "ticket 1.1: counts as important" in text and command in text
+    said = refused(repo, "end", "1.1")
+    assert "has not approved the breakdown" in said and command in said
+    review(repo, held)
+    ok(repo, "end", "1.1")
+    ok(repo, "join", "1.1")
+    assert calls(repo) == [f"full {held.folder.name}"]
+
+
+@pytest.mark.adversarial
+def test_an_approval_in_the_plan_of_the_ticket_does_not_count(repo: Path) -> None:
+    """The user approves in the lead's checkout, and an agent writes in its worktree."""
+    held = unreviewed(repo, TWO[0], approved=False)
+    assert approve(held.folder, 1)
+    git(held.folder, "commit", "-qam", "approval")
+    assert "has not approved the breakdown" in refused(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
+def test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan(repo: Path) -> None:
+    """The lead's approval holds, and that of the worktree fits only the worktree's plan."""
+    held = unreviewed(repo, TWO[0])
+    plan = held.folder / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace(TWO[0], TWO[0].replace("read", "kept")))
+    assert approve(held.folder, 1)
+    git(held.folder, "commit", "-qam", "another ticket, approved by its own agent")
+    assert "It needs a review" in refused(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("before", "later"),
+    [
+        (TWO[:1], ("| 1.1 | The input is read | `pytest` passes | marginal | `src/a` | — |",)),
+        (TWO[:1], ("| 1.1 | The input is kept | `pytest` passes | marginal | `src/a/x` | — |",)),
+        (TWO, (TWO[0], TWO[1].replace("| — | `src", "| marginal | `src"))),
+        (TWO[:1], TWO),
+    ],
+    ids=["its folders", "its sentence", "a lowered sibling", "a new sibling"],
+)
+def test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits(
+    repo: Path, before: tuple[str, ...], later: tuple[str, ...]
+) -> None:
+    """It ended while the approval held. The plan changed before the merge."""
+    held = unreviewed(repo, *before)
+    ok(repo, "end", "1.1")
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace("\n".join(before), "\n".join(later)))
+    git(repo, "commit", "-qam", "another breakdown")
+    said = refused(repo, "join", "1.1")
+    assert "has not approved the breakdown" in said and "tickets.py reopen 1.1" in said
+    home = held.folder.parent / "1-method-a-is-measured"
+    assert not (home / CODE).exists()
+    assert "Breakdown approved: row 1" in plan.read_text()
+
+
+@pytest.mark.adversarial
+def test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits(repo: Path) -> None:
+    """`next` lets the lead merge it. A row that lost its approval gets a review first."""
+    set_importance(repo, 1, "marginal")
+    allow_merge(repo)
+    ok(repo, "goal", "Measure A.", "--rows", "1")
+    ok(repo, "start", "1")
+    finish(repo, 1)
+    ok(repo, "end", "1")
+    assert "The user allowed the merge" in ok(repo, "next")
+    withdraw(repo)
+    text = ok(repo, "next")
+    assert "The user allowed the merge" not in text and "tickets.py reopen 1" in text
+    ok(repo, "reopen", "1", "--reason", "It needs a review")
+    write_note(state(repo, 1))
+    review(repo, state(repo, 1))
+    ok(repo, "end", "1")
+    assert "The user allowed the merge" in ok(repo, "next")
+    commit_file(state(repo, 1), "src/a/m.py", "x = 2\n")
+    assert "The user allowed the merge" not in ok(repo, "next"), "nobody reviewed this commit"
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("record", "reason"),
+    [
+        (None, "no record in docs/reviews/ is of its committed work (1 files)"),
+        ("reviewed-state: e3b0c44298fc1c14\nreviewed-by: r\n", "no record in docs/reviews/"),
+        ("The old reviewed-state: {state}.\nreviewed-by: r\n", "no record in docs/reviews/"),
+        ("reviewed-state: {state}\n", "names no reviewer"),
+        ("reviewed-state: {state}\nreviewed-by:\n", "names no reviewer"),
+        ("reviewed-state: {state}\nreviewed-by: <the id>\n", "names no reviewer"),
+        ("reviewed-state: {state}\nreviewed-by: not-verified\n", "names no reviewer"),
+        ("reviewed-state: {state}\nreviewed-by: Agent-7 (row-worker)\n", "names no reviewer"),
+    ],
+)
+def test_an_important_ticket_does_not_end_without_a_review_of_its_work(
+    repo: Path, record: str | None, reason: str
+) -> None:
+    held = unreviewed(repo)
+    ok(repo, "agent", "1.1", "agent-7")
+    if record is not None:
+        lines = module.Tickets(repo).review_lines(held.folder)
+        assert lines is not None
+        state = lines.split("\n")[0].split()[1]
+        commit_file(held, "docs/reviews/a.md", record.replace("{state}", state))
+    assert reason in refused(repo, "end", "1.1")
+    assert calls(repo) == [], "the slow check waits for the review"
+    review(repo, held, "agent-8")
+    ok(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
+def test_a_change_after_the_review_is_noticed(repo: Path) -> None:
+    """Every file of the work counts, and the records that closing writes do not."""
+    held = unreviewed(repo)
+    review(repo, held)
+    commit_file(held, "docs/plan/queue.md", "Closing.\n")
+    commit_file(held, "memory/attempts.jsonl", "{}\n")
+    for file in (CODE, "tests/test_new.py", "notes.md", "docs/plan/frozen/x.yaml"):
+        commit_file(held, file, "y = 2\n")
+        assert "before a later change" in refused(repo, "end", "1.1"), file
+        git(held.folder, "revert", "--no-edit", "HEAD")
+    ok(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
+def test_a_review_belongs_to_one_ticket(repo: Path) -> None:
+    """Two tickets with no file of their own would otherwise have the same state."""
+    break_down(repo, IMPORTANT, TWO[1])
+    ok(repo, "start", "1.1", "1.2")
+    one, two = held_ticket(repo, "1.1"), held_ticket(repo, "1.2")
+    for held in (one, two):
+        write_note(held)
+    review(repo, one)
+    ok(repo, "end", "1.1")
+    commit_file(two, "docs/reviews/a.md", (one.folder / "docs/reviews/1.1.md").read_text())
+    assert "(0 files)" in refused(repo, "end", "1.2")
+
+
+@pytest.mark.adversarial
+def test_the_stricter_plan_decides_whether_a_review_is_needed(repo: Path) -> None:
+    held = unreviewed(repo, TWO[0])
+    plan = held.folder / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace("| marginal |", "| important |"))
+    git(held.folder, "commit", "-qam", "it matters more")
+    assert "It needs a review" in refused(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
+def test_a_load_bearing_row_needs_two_reviewers(repo: Path) -> None:
+    set_importance(repo, 1, "important, load-bearing")
+    ok(repo, "start", "1")
+    finish(repo, 1)
+    review(repo, state(repo, 1), "agent-8", "agent-8")
+    assert "only agent-8 reviewed it, not two" in refused(repo, "end", "1")
+    review(repo, state(repo, 1), "agent-8", "agent-9")
+    ok(repo, "end", "1")
+
+
+@pytest.mark.adversarial
+def test_a_row_with_an_important_ticket_needs_a_review_of_the_joined_work(repo: Path) -> None:
+    """The review of its ticket is of another state than the row."""
+    held = unreviewed(repo)
+    review(repo, held)
+    ok(repo, "end", "1.1")
+    ok(repo, "join", "1.1")
+    set_importance(repo, 1, "marginal")
+    ok(repo, "start", "1")
+    finish(repo, 1)
+    git(state(repo, 1).folder, "rm", "-q", "docs/reviews/1.md")
+    git(state(repo, 1).folder, "commit", "-qm", "no review of the row")
+    said = refused(repo, "end", "1")
+    assert "because it is important" in said and "or of another ticket" in said
+
+
+def test_a_setup_row_ends_without_a_review(repo: Path) -> None:
+    ok(repo, "start", "5")
+    held = state(repo, 5)
+    record = held.folder / "docs" / "plan" / "steps" / held.stem
+    block = "## Result\n\n```\nimported\n```\n"
+    record.write_text(record.read_text().replace("## Result\n", block, 1))
+    done = [sys.executable, "tools/step_record.py", "done", "5"]
+    subprocess.run(done, cwd=held.folder, check=True, capture_output=True)
+    commit_file(held, "src/read.py", "x = 1\n")
+    write_note(held)
+    ok(repo, "end", "5")
+
+
+@pytest.mark.adversarial
+def test_a_follow_up_is_reviewed_when_it_changes_the_work(repo: Path) -> None:
+    held = unreviewed(repo)
+    review(repo, held)
+    ok(repo, "end", "1.1")
+    ok(repo, "join", "1.1")
+    ok(repo, "reopen", "1.1", "--reason", "State one more limit")
+    write_note(held)
+    ok(repo, "end", "1.1")
+    ok(repo, "join", "1.1")
+    ok(repo, "reopen", "1.1", "--reason", "Correct the reader")
+    commit_file(held, CODE, "x = 2\n")
+    write_note(held)
+    assert "It needs a review" in refused(repo, "end", "1.1")
+    review(repo, held)
+    ok(repo, "end", "1.1")
+
+
+def shown_state(folder: Path) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    command = [sys.executable, ".claude/hooks/stop_gate.py", "--state"]
+    return subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True, check=False)
+
+
+@pytest.mark.adversarial
+def test_the_state_of_a_review_is_never_the_hash_of_nothing(repo: Path) -> None:
+    """Once the work is committed, nothing differs from the last commit (rule 4.4)."""
+    held = unreviewed(repo)
+    done = shown_state(held.folder)
+    assert done.returncode == 0 and f"  {CODE}" in done.stdout, done.stderr
+    assert "e3b0c44298fc1c14" not in done.stdout and "reviewed-by: <" in done.stdout
+    (held.folder / CODE).write_text("x = 2\n")
+    assert "commit the work first" in shown_state(held.folder).stderr
+    empty = shown_state(repo)
+    assert empty.returncode == 1 and "Nothing in src/ differs" in empty.stderr
+    assert "reviewed-state" not in empty.stdout
+
+
+@pytest.mark.adversarial
+def test_the_user_approves_the_breakdown_of_one_row(repo: Path) -> None:
+    """The line holds the name, the date and what was approved, and it replaces an earlier one."""
+    tool = [sys.executable, "tools/step_record.py", "approve", "breakdown"]
+
+    def said(*args: str) -> tuple[int, str]:
+        done = subprocess.run([*tool, *args], cwd=repo, capture_output=True, text=True, check=False)
+        return done.returncode, done.stdout
+
+    for args, reason in (
+        (("--by", "A"), "--row states"),
+        (("--by", " ", "--row", "1"), "--by states"),
+        (("--by", "A", "--row", "1"), "marks nothing in row 1"),
+        (("--by", "A", "--row", "9"), "marks nothing in row 9"),
+    ):
+        code, text = said(*args)
+        assert code == 1 and reason in text
+    break_down(repo, *TWO)
+    withdraw(repo)
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    for name in ("A. Person", "B,  Person"):
+        code, text = said("--by", name, "--row", "1")
+        assert code == 0 and "nobody reviews it" in text and "ticket 1.1." in text
+    held = [x for x in plan.read_text().split("\n") if x.startswith("Breakdown approved")]
+    assert len(held) == 1 and held[0].startswith("Breakdown approved: row 1, B, Person, 20")
+    tickets = module.Tickets(repo)
+    assert tickets.approved(tickets.plan(), 1)
+    plan.write_text(plan.read_text().replace("Status: approved", "Status: draft"))
+    assert "is not approved" in said("--by", "A", "--row", "1")[1]

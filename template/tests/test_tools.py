@@ -877,6 +877,32 @@ def test_a_person_approves_the_plan_with_one_command(repo: Path) -> None:
     assert plan.read_text() == after
 
 
+def test_the_approval_of_the_plan_covers_the_marginal_work_that_it_holds(repo: Path) -> None:
+    """Only rows that hold some get a line, and a later approval replaces the earlier lines."""
+    row = "| {} | Step {} | `true` | exploratory | {} | open | `src/{}` | — |"
+    table = [
+        "## Steps\n",
+        "| # | Step | Done when | Kind | Importance | Status | Touches | Blocked by |",
+        "|" + " --- |" * 8,
+        *(row.format(n, n, w, n) for n, w in ((1, "marginal"), (2, "important"), (3, "marginal"))),
+    ]
+    plan = write_plan(repo, status="draft\nApproved by: —", body="\n".join(table) + "\n")
+    done = tool("step_record.py", repo, "approve", "plan", "--by", "A. Author")
+    assert done.returncode == 0 and "nobody reviews it" in done.stdout
+    assert "row 1, row 3." in done.stdout
+    first = step_record.approved_breakdowns(repo)
+    assert sorted(first) == [1, 3]
+    text = plan.read_text().replace("Status: approved", "Status: draft")
+    text = text.replace("| Step 1 |", "| Another step |")
+    text = text.replace("marginal | open | `src/3`", "important | open | `src/3`")
+    plan.write_text(text)
+    assert tool("step_record.py", repo, "approve", "plan", "--by", "A").returncode == 0
+    second = step_record.approved_breakdowns(repo)
+    assert sorted(second) == [1] and second[1] != first[1]
+    assert plan.read_text().count("Breakdown approved:") == 1
+    assert plan.read_text().split("\n## ")[1:] == text.split("\n## ")[1:]
+
+
 @pytest.mark.adversarial
 def test_the_plan_is_not_approved_without_a_name_a_header_or_a_file(repo: Path) -> None:
     def approve(by: str) -> str:

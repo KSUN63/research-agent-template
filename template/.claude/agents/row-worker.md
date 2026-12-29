@@ -46,7 +46,8 @@ Its id has two numbers, such as 3.1, and other agents may work on the same row
 
 When your prompt says that tickets did the work of your row, you close it: read their handoff
 notes, run the done-condition on the joined work, and go through the stages of the row's
-importance from there. You alone write its record.
+importance from there. You alone write its record. The row has a review of its own, of the joined
+work, unless your brief says marginal or the row is a setup row.
 
 ## How each of your turns ends
 
@@ -74,6 +75,10 @@ python3 tools/tickets.py pause <row> --until "test -f .scratchpad/end.done"
 A pass ends the ticket although it is paused. After a refusal you are woken, and
 `.scratchpad/end.txt` holds the reason. Commit nothing meanwhile: a pass counts only for the
 commit on which it started.
+
+Unless your brief says marginal, or the row is a setup row, `end` also asks for the record of a
+review of your committed work, by a reviewer that you started and that is not you
+(`/review-component`). A change of the work after that review needs another look before you `end`.
 
 When `end` refuses, it prints what is missing or which check fails: supply it or correct the
 cause, and do not work around it. A committed check is locked in your worktree too

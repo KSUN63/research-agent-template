@@ -46,7 +46,7 @@ nobody could check.
 8. **The importance.** A row is `marginal`, `important` or `important, load-bearing`
    (`change-scope.md` 3.2), and `—` means important. A marginal row whose error could reach a
    number that the end goal reports, or that changes the ledger schema, a frozen value or a
-   check, is a CRITICAL comment, because nobody reviews it.
+   check, is a CRITICAL comment, because nobody reviews it once the user approves the plan.
 9. **The Touches cells.** Every row lists the folders or files that it changes. A folder that
    the row's done-condition or registration clearly changes, and that its cell leaves out,
    is a MAJOR comment, because two rows could then run at once on the same files

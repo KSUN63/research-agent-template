@@ -1,0 +1,142 @@
+caught  a mark counts without an approval
+          test_a_marginal_ticket_that_nobody_approved_needs_what_important_work_needs: 1 failed
+          test_an_approval_in_the_plan_of_the_ticket_does_not_count: 1 failed
+          test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan: 1 failed
+          test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits: 4 failed
+          test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits: 1 failed
+caught  an approval counts whatever it approved
+          test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan: 1 failed
+          test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits: 4 failed
+caught  the ticket's own plan can hold the approval
+          test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan: 1 failed
+caught  only the lead's plan is read
+          test_the_stricter_of_the_two_plans_decides_the_form: 1 failed
+          test_a_ticket_is_marginal_only_when_both_plans_say_so: 1 failed
+          test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan: 1 failed
+          test_the_stricter_plan_decides_whether_a_review_is_needed: 1 failed
+caught  the approval does not cover the tickets
+          test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan: 1 failed
+          test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits: 4 failed
+caught  the approval does not cover the folders
+          test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits: 1 failed
+caught  the approval does not cover the sentence of a ticket
+          test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan: 1 failed
+          test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits: 1 failed
+caught  the approval does not cover the importance of a ticket
+          test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits: 1 failed
+caught  the approval does not cover the row
+          test_the_approval_of_the_plan_covers_the_marginal_work_that_it_holds: 1 failed
+caught  the approval of the plan skips the breakdown
+          test_the_approval_of_the_plan_covers_the_marginal_work_that_it_holds: 1 failed
+caught  an earlier line stays after a new approval of the plan
+          test_the_approval_of_the_plan_covers_the_marginal_work_that_it_holds: 1 failed
+caught  a breakdown can be approved in a draft
+          test_the_user_approves_the_breakdown_of_one_row: 1 failed
+caught  an agent may edit the line in
+          test_record_guard_denies_an_agent_approving_a_breakdown: 1 failed
+caught  an agent may write the line by shell
+          test_record_guard_denies_an_agent_approving_a_breakdown: 1 failed
+caught  next does not name the missing approval
+          test_a_marginal_ticket_that_nobody_approved_needs_what_important_work_needs: 1 failed
+caught  the brief does not name the missing approval
+          test_a_marginal_ticket_that_nobody_approved_needs_what_important_work_needs: 1 failed
+caught  end asks for no review
+          test_a_marginal_ticket_that_nobody_approved_needs_what_important_work_needs: 1 failed
+          test_an_approval_in_the_plan_of_the_ticket_does_not_count: 1 failed
+          test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan: 1 failed
+          test_an_important_ticket_does_not_end_without_a_review_of_its_work: 8 failed
+          test_a_change_after_the_review_is_noticed: 1 failed
+          test_a_review_belongs_to_one_ticket: 1 failed
+          test_the_stricter_plan_decides_whether_a_review_is_needed: 1 failed
+          test_a_load_bearing_row_needs_two_reviewers: 1 failed
+          test_a_row_with_an_important_ticket_needs_a_review_of_the_joined_work: 1 failed
+          test_a_follow_up_is_reviewed_when_it_changes_the_work: 1 failed
+caught  join does not ask again
+          test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits: 4 failed
+caught  next does not ask again before a merge
+          test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits: 1 failed
+caught  a marginal ticket needs a review
+          test_a_marginal_ticket_ends_on_the_fast_form: 1 failed
+          test_a_check_that_cannot_run_is_not_a_pass: 1 failed
+          test_a_marginal_ticket_of_an_important_row_ends_on_the_fast_form: 1 failed
+          test_an_approved_marginal_ticket_ends_and_joins_without_a_review: 1 failed
+          test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits: 4 failed
+          test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits: 1 failed
+caught  a setup row needs a review
+          test_a_setup_row_ends_without_a_review: 1 failed
+caught  any record is enough
+          test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits: 1 failed
+          test_an_important_ticket_does_not_end_without_a_review_of_its_work: 2 failed
+          test_a_change_after_the_review_is_noticed: 1 failed
+          test_a_review_belongs_to_one_ticket: 1 failed
+          test_a_row_with_an_important_ticket_needs_a_review_of_the_joined_work: 1 failed
+          test_a_follow_up_is_reviewed_when_it_changes_the_work: 1 failed
+caught  the state may stand anywhere in the text
+          test_an_important_ticket_does_not_end_without_a_review_of_its_work: 1 failed
+caught  the state does not hold the content
+          test_a_change_after_the_review_is_noticed: 1 failed
+          test_a_follow_up_is_reviewed_when_it_changes_the_work: 1 failed
+caught  the state does not hold the ticket
+          test_a_review_belongs_to_one_ticket: 1 failed
+          test_a_row_with_an_important_ticket_needs_a_review_of_the_joined_work: 1 failed
+caught  the records of closing count as work
+          test_a_load_bearing_row_is_never_the_leads_to_merge: 1 failed
+          test_a_ticket_that_is_not_marginal_ends_on_the_full_form: 3 failed
+          test_the_stricter_of_the_two_plans_decides_the_form: 3 failed
+          test_a_follow_up_goes_to_the_agent_that_ended_the_row: 1 failed
+          test_a_ticket_is_marginal_only_when_both_plans_say_so: 3 failed
+          test_a_marginal_ticket_that_nobody_approved_needs_what_important_work_needs: 1 failed
+          test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits: 1 failed
+          test_an_important_ticket_does_not_end_without_a_review_of_its_work: 8 failed
+          test_a_change_after_the_review_is_noticed: 1 failed
+          test_a_review_belongs_to_one_ticket: 1 failed
+          test_a_load_bearing_row_needs_two_reviewers: 1 failed
+          test_a_row_with_an_important_ticket_needs_a_review_of_the_joined_work: 1 failed
+          test_a_follow_up_is_reviewed_when_it_changes_the_work: 1 failed
+caught  a frozen value is no work
+          test_a_change_after_the_review_is_noticed: 1 failed
+caught  the state is that of the last commit only
+          test_an_approval_in_the_plan_of_the_ticket_does_not_count: 1 failed
+          test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan: 1 failed
+          test_an_important_ticket_does_not_end_without_a_review_of_its_work: 8 failed
+          test_a_change_after_the_review_is_noticed: 1 failed
+          test_a_review_belongs_to_one_ticket: 1 failed
+          test_the_stricter_plan_decides_whether_a_review_is_needed: 1 failed
+          test_a_load_bearing_row_needs_two_reviewers: 1 failed
+          test_a_row_with_an_important_ticket_needs_a_review_of_the_joined_work: 1 failed
+          test_a_follow_up_is_reviewed_when_it_changes_the_work: 1 failed
+          test_the_state_of_a_review_is_never_the_hash_of_nothing: 1 failed
+caught  nobody has to be named
+          test_a_load_bearing_row_is_never_the_leads_to_merge: 1 failed
+          test_a_ticket_that_is_not_marginal_ends_on_the_full_form: 1 failed
+          test_a_marginal_ticket_that_nobody_approved_needs_what_important_work_needs: 1 failed
+          test_an_approval_in_the_plan_of_the_ticket_does_not_count: 1 failed
+          test_a_ticket_cannot_approve_what_it_changed_in_its_own_plan: 1 failed
+          test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits: 4 failed
+          test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits: 1 failed
+          test_an_important_ticket_does_not_end_without_a_review_of_its_work: 8 failed
+          test_a_change_after_the_review_is_noticed: 1 failed
+          test_a_review_belongs_to_one_ticket: 1 failed
+          test_the_stricter_plan_decides_whether_a_review_is_needed: 1 failed
+          test_a_load_bearing_row_needs_two_reviewers: 1 failed
+          test_a_row_with_an_important_ticket_needs_a_review_of_the_joined_work: 1 failed
+          test_a_follow_up_is_reviewed_when_it_changes_the_work: 1 failed
+caught  a placeholder is a reviewer
+          test_an_important_ticket_does_not_end_without_a_review_of_its_work: 2 failed
+caught  the agent of the ticket may review it
+          test_an_important_ticket_does_not_end_without_a_review_of_its_work: 1 failed
+caught  one reviewer is enough for a load-bearing row
+          test_a_load_bearing_row_needs_two_reviewers: 1 failed
+caught  a follow-up without a change needs a review
+          test_a_follow_up_is_reviewed_when_it_changes_the_work: 1 failed
+caught  no work at all needs no review
+          test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits: 1 failed
+          test_a_review_belongs_to_one_ticket: 1 failed
+          test_a_load_bearing_row_needs_two_reviewers: 1 failed
+caught  the state is printed for work that is not committed
+          test_the_state_of_a_review_is_never_the_hash_of_nothing: 1 failed
+caught  the hash of nothing is printed
+          test_the_state_of_a_review_is_never_the_hash_of_nothing: 1 failed
+caught  the hook does not know the ticket
+          test_the_state_of_a_review_is_never_the_hash_of_nothing: 1 failed
+37 of 37 mutations caught

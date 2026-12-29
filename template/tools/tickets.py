@@ -60,12 +60,14 @@ Usage, by the agent of a ticket
 ``python3 tools/tickets.py end 3``
     Close the ticket. Refuses while its record, its handoff note or its commit is missing,
     and while ``tools/verify.py`` fails in its worktree: the full form, or ``--fast`` for a
-    marginal ticket.
+    marginal ticket. Also while no review record is of the committed work of a ticket that is
+    not marginal, or of one that the plan marks marginal and the user has not approved as such.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -109,6 +111,14 @@ UNREADABLE_LIMIT = 10
 # What the full form of tools/verify.py answered in the main checkout, and what it printed.
 PROOF = Path(".local") / "verified.json"
 PROOF_OUTPUT = Path(".local") / "verified.txt"
+REVIEWS = "docs/reviews"
+# What closing a ticket writes after its review: no change there makes the review stale. The
+# frozen values below docs/plan are the exception, because they judge results.
+RECORDS = ("docs/plan/", "docs/reviews/", "docs/reports/", "docs/notebook/", "memory/")
+FROZEN = "docs/plan/frozen/"
+# The two lines that a review record needs, also as a list item or inside backticks.
+REVIEWED = re.compile(r"^[\s>*`-]*reviewed-state:[\s*`]*([0-9a-f]{16})\b", re.MULTILINE)
+REVIEWER = re.compile(r"^[\s>*`-]*reviewed-by:[\s*`]*(.*?)[\s*`]*$", re.MULTILINE)
 VERIFY_TIMEOUT = 7200  # seconds for one run of tools/verify.py, whatever its form
 
 
@@ -394,8 +404,29 @@ class Tickets:
         This is the one place to ask, for a whole row and for a ticket inside one. A row that
         holds an important ticket is important when it closes, because its check covers that
         ticket's work. Whatever the plan does not state, or states wrongly, is important.
+
+        The plan of the lead and that of the worktree may differ, and the stricter one counts:
+        a ticket may become important at any time, and its agent does not lower it. A mark
+        counts only while the user's approval, recorded in the lead's plan, fits both.
         """
-        return self._weight(self.plan(), ticket)
+        marked = all(
+            self._weight(plan, ticket) == plan_steps.MARGINAL and self.approved(plan, ticket.row)
+            for plan in self._plans(ticket)
+        )
+        return plan_steps.MARGINAL if marked else plan_steps.IMPORTANT
+
+    def _plans(self, ticket: Ticket) -> list[step_record.Parallel]:
+        """Return the plan of the lead, and that of the worktree of *ticket* while it exists."""
+        there = [ticket.folder] if ticket.folder.is_dir() else []
+        return [step_record.Parallel(step_record.StepRecords(r)) for r in (self.root, *there)]
+
+    def approved(self, plan: step_record.Parallel, row: int) -> bool:
+        """Return whether the user approved the marginal work of *row* as *plan* states it now."""
+        if plan.table is None or row not in plan.table.rows:
+            return False
+        return step_record.approved_breakdowns(self.root).get(row) == (
+            plan.table.breakdown_hash(row)
+        )
 
     def _weight(self, plan: step_record.Parallel, ticket: Ticket) -> str:
         """Return the importance that *plan* gives to *ticket*."""
@@ -407,6 +438,15 @@ class Tickets:
         if any(t.importance != plan_steps.MARGINAL for t in inside):
             return plan_steps.IMPORTANT
         return line.importance
+
+    def _stated(self, ticket: Ticket, line: plan_steps.StepRow) -> str:
+        """Return the importance for a brief, with the reason when a mark does not count."""
+        weight = self.importance(ticket)
+        if weight == line.importance:
+            return line.importance_label
+        if self._weight(self.plan(), ticket) == plan_steps.MARGINAL:
+            return f"{weight}, because the user has not approved the mark marginal of the plan"
+        return weight
 
     def busy(
         self, plan: step_record.Parallel, beside: str = "", coming: list[str] | None = None
@@ -628,6 +668,24 @@ class Tickets:
         else:
             now.dispatch.append(ident)
 
+    def unapproved(self, run: Run | None) -> list[str]:
+        """Return the open marginal work whose breakdown the user has not approved (3.2)."""
+        plan = self.plan()
+        if plan.table is None or not step_record.plan_approved(self.root):
+            return []
+        return [
+            f"{', '.join(names)}: counts as important, with the full check, and a review unless "
+            "the row is a setup row. The run goes on. Tell the user once; they may "
+            "approve the mark in this checkout with "
+            f'`python3 tools/step_record.py approve breakdown --row {number} --by "<name>"`.'
+            for number, row in sorted(plan.table.rows.items())
+            if (run is None or number in run.rows)
+            and row.status != "dropped"
+            and not row.settled
+            and (names := plan.table.marked_marginal(number))
+            and not self.approved(plan, number)
+        ]
+
     def _late(self, plan: step_record.Parallel, row: int) -> str:
         """Return what to say of tickets that came into the plan after their row had started."""
         held = {t.id for t in self.all()}
@@ -669,7 +727,13 @@ class Tickets:
                     f"row {ticket.row}, which needs no answer of the user."
                 )
         elif not self.merged(ticket):
-            if self.may_merge(row):
+            if self.may_merge(row) and (gaps := self._unreviewed(ticket, ticket.branch)):
+                now.agent.append(
+                    f"{label} ended on {ticket.branch}, and it is not merged: {'; '.join(gaps)}. "
+                    f"For the review, run `python3 tools/tickets.py reopen {ticket.id} --reason "
+                    '"It needs a review"`.'
+                )
+            elif self.may_merge(row):
                 now.agent.append(
                     f"{label} ended on {ticket.branch}. The user allowed the merge: read its "
                     "handoff note, merge its pull request, or its branch where there is no "
@@ -923,6 +987,11 @@ class Tickets:
         home = self.home(row)
         if self.joined(ticket):
             return f"{ticket.label.capitalize()} is in {home.branch} already."
+        if gaps := self._unreviewed(ticket, ticket.commit):
+            raise TicketError(
+                f"{ticket.label} does not join: {'; '.join(gaps)}. For the review, run `python3 "
+                f'tools/tickets.py reopen {ticket.id} --reason "It needs a review"`'
+            )
         on = git(home.folder, "branch", "--show-current") if home.folder.is_dir() else None
         if on is None or on.stdout.strip() != home.branch:
             raise TicketError(f"{home.worktree} is not a worktree on the branch {home.branch}")
@@ -954,8 +1023,7 @@ class Tickets:
         row = self.rows(plan)[ticket.row]
         if ticket.part:
             return self._part_brief(plan, ticket, row)
-        weight = self.importance(ticket)
-        weight = row.importance_label if weight == row.importance else weight
+        weight = self._stated(ticket, row)
         inside = [t for t in self.all() if t.row == ticket.row and t.part]
         closes = (
             f" The tickets {', '.join(t.id for t in inside)} did the work and have joined this "
@@ -973,7 +1041,8 @@ class Tickets:
             f"Budget: {row.budget or 'not stated'}. Work only in the worktree {ticket.worktree} "
             f"(branch {ticket.branch}): start each command with `cd {shlex.quote(ticket.worktree)}"
             f" &&` and give each file tool a path below it. Change only {touches}, the record "
-            f"docs/plan/steps/{ticket.stem}, the handoff note {HANDOFFS}/{ticket.stem} and your "
+            f"docs/plan/steps/{ticket.stem}, the handoff note {HANDOFFS}/{ticket.stem}, the logs "
+            f"in memory/, review records in {REVIEWS}/ and your "
             f"cells of the plan.{closes}{read} Follow .claude/agents/row-worker.md."
         )
 
@@ -993,12 +1062,13 @@ class Tickets:
         touches = ", ".join(path or "." for path in line.touches or ()) or "no folder"
         return (
             f"You own ticket {ticket.id}: {line.step}. Done when: {line.done_when}. "
-            f"Importance: {line.importance_label} (change-scope.md 3.2). It is one ticket of row "
-            f"{row.number}: {row.step}. Budget: {row.budget or 'not stated'}, which the tickets "
-            f"of the row share. Work only in the worktree {ticket.worktree} "
+            f"Importance: {self._stated(ticket, line)} (change-scope.md 3.2). It is one "
+            f"ticket of row {row.number}: {row.step}. Budget: {row.budget or 'not stated'}, "
+            f"which the tickets of the row share. Work only in the worktree {ticket.worktree} "
             f"(branch {ticket.branch}): start each command with `cd {shlex.quote(ticket.worktree)}"
             f" &&` and give each file tool a path below it. Change only {touches}, the logs in "
-            f"memory/ and the handoff note {HANDOFFS}/{ticket.stem}. The registration in "
+            f"memory/, review records in {REVIEWS}/ and the handoff note "
+            f"{HANDOFFS}/{ticket.stem}. The registration in "
             f"docs/plan/steps/{ticket.record} holds for you: read it and do not write that file "
             f"or the cells of the row, because the row is closed after its tickets.{read} Follow "
             ".claude/agents/row-worker.md."
@@ -1217,6 +1287,7 @@ class Tickets:
         if status.returncode != 0 or status.stdout.strip():
             missing.append(f"changes are not committed:\n{status.stdout or status.stderr}")
         head = git(ticket.folder, "rev-parse", "HEAD").stdout.strip()
+        missing += self._unreviewed(ticket, head)
         if not missing:  # the check judges the files on disk, which are now the commit
             missing += self._unverified(ticket)
         if missing:
@@ -1265,16 +1336,118 @@ class Tickets:
         ]
 
     def _form(self, ticket: Ticket) -> list[str]:
-        """Return the arguments of the verify command that the ticket's importance asks for (3.2).
+        """Return the arguments of the verify command that the ticket's importance asks for."""
+        return ["--fast"] if self.importance(ticket) == plan_steps.MARGINAL else []
 
-        ``--fast`` only when the plan of the lead and that of the worktree both call the ticket
-        marginal: it may become important at any time, and its agent does not lower it.
+    # -- the review of a ticket ----------------------------------------------------------
+
+    def _work(self, ticket: Ticket, commit: str) -> tuple[str, list[str], list[str], bool]:
+        """Return the state of the work of *ticket* at *commit*, and what that state covers.
+
+        The state is a hash of the id of the ticket and of each file that differs from the
+        branch that the work goes to, whether or not it is committed as one piece. The records
+        that closing a ticket writes are left out. The other values are the files of the work,
+        the review records that the ticket changed, and whether that branch already holds an
+        earlier end of the ticket, as it does for a follow-up.
         """
-        for root in (self.root, ticket.folder):
-            plan = step_record.Parallel(step_record.StepRecords(root))
-            if self._weight(plan, ticket) != plan_steps.MARGINAL:
-                return []
-        return ["--fast"]
+        target = f"step/{ticket.row}-{ticket.row_name}" if ticket.part else "HEAD"
+        base = git(self.root, "merge-base", target, commit)
+        shown = git(self.root, "diff-tree", "-r", "--no-abbrev", base.stdout.strip(), commit)
+        if base.returncode or shown.returncode:
+            problem = (base.stderr + shown.stderr).strip()
+            raise TicketError(f"{ticket.label} cannot be compared with {target}: {problem}")
+        held, files, reviews = [ticket.id], [], []
+        for line in shown.stdout.splitlines():
+            facts, path = line.split("\t", 1)
+            plain = path.strip('"')  # git quotes a path that holds an unusual character
+            if plain.startswith(RECORDS) and not plain.startswith(FROZEN):
+                reviews += [path] if plain.startswith(f"{REVIEWS}/") else []
+                continue
+            _, mode, _, content, _ = facts.split()
+            held.append(f"{mode} {content} {path}")
+            files.append(path)
+        note = git(self.root, "cat-file", "-e", f"{base.stdout.strip()}:{HANDOFFS}/{ticket.stem}")
+        state = hashlib.sha256("\n".join(held).encode()).hexdigest()[:16]
+        return state, files, reviews, not note.returncode
+
+    def _unreviewed(self, ticket: Ticket, commit: str) -> list[str]:
+        """Return why the work of *ticket* at *commit* is not reviewed as it has to be, or none.
+
+        Work that is not marginal needs a record in ``docs/reviews/`` that holds its present
+        state and names a reviewer who is not the agent of the ticket; a load-bearing row needs
+        two such reviewers. A setup row needs none (3.2). A record can be written without a
+        review, and nothing here can tell.
+        """
+        rows = [self.rows(plan).get(ticket.row) for plan in self._plans(ticket)]
+        if all(row is not None and row.kind == "setup" for row in rows):
+            return []
+        if self.importance(ticket) == plan_steps.MARGINAL:
+            return []
+        try:
+            state, files, reviews, arrived = self._work(ticket, commit)
+        except TicketError as exc:
+            return [str(exc)]
+        if arrived and not files:
+            return []  # a follow-up that changed no work since the reviewed end
+        found = git(self.root, "grep", "-l", "-e", "reviewed-state", commit, "--", REVIEWS)
+        texts = [git(self.root, "show", name).stdout for name in found.stdout.splitlines()]
+        of_state = [text for text in texts if state in REVIEWED.findall(text)]
+        named = {name for text in of_state for name in REVIEWER.findall(text)}
+        others = {name for name in named if self._other(name, ticket.agent)}
+        both = not ticket.part and any(row is None or row.load_bearing for row in rows)
+        if len(others) >= (2 if both else 1):
+            return []
+        if not of_state:
+            reason = f"no record in {REVIEWS}/ is of its committed work ({len(files)} files)"
+            if reviews:
+                listed = ", ".join(reviews)
+                reason += f"; {listed} holds the state before a later change, or of another ticket"
+        elif not others:
+            reason = "its review record names no reviewer who is not its own agent"
+        else:
+            reason = f"it is load-bearing, and only {', '.join(others)} reviewed it, not two"
+        why = "it is important"
+        if self._weight(self.plan(), ticket) == plan_steps.MARGINAL:
+            why = (
+                "the user has not approved the breakdown that marks it marginal. Without `python3 "
+                f'tools/step_record.py approve breakdown --row {ticket.row} --by "<name>"`, which '
+                "only the user runs, it counts as important"
+            )
+        return [
+            f"{reason}. It needs a review, because {why}. /review-component starts a reviewer who "
+            "did not do the work and writes the record; `python3 .claude/hooks/stop_gate.py "
+            "--state` in the worktree prints the lines that it needs, once the work is committed"
+        ]
+
+    @staticmethod
+    def _other(name: str, agent: str) -> bool:
+        """Return whether a ``reviewed-by`` line names somebody, and not *agent*."""
+        plain = name.strip().lower()
+        if plain in plan_steps.UNSTATED or plain.startswith("<"):
+            return False
+        return not agent or agent.lower() not in re.findall(r"[\w.@-]+", plain)
+
+    def review_lines(self, folder: Path) -> str | None:
+        """Return what a review record needs in the worktree *folder*; ``None`` without a ticket."""
+        held = [t for t in self.all() if t.folder.resolve() == folder.resolve()]
+        if not held:
+            return None
+        # A row and its first ticket never share a worktree, so one ticket is left.
+        status = git(folder, "status", "--porcelain", "--untracked-files=all").stdout
+        names = [line[3:].split(" -> ")[-1].strip('"') for line in status.splitlines()]
+        loose = [n for n in names if not n.startswith(RECORDS) or n.startswith(FROZEN)]
+        if loose:
+            raise TicketError(
+                f"commit the work first, because `end` compares the committed state: {loose[0]}"
+                + (f" and {len(loose) - 1} more" if loose[1:] else "")
+            )
+        state, files, _, _ = self._work(held[0], git(folder, "rev-parse", "HEAD").stdout.strip())
+        lines = [
+            f"reviewed-state: {state}",
+            "reviewed-by: <the id of the reviewer that the subagent tool returned, or a name>",
+            f"The state is that of {held[0].label}. Its {len(files)} changed files:",
+        ]
+        return "\n".join([*lines, *(f"  {name}" for name in files)])
 
 
 def handoff_gaps(path: Path) -> list[str]:
@@ -1386,6 +1559,7 @@ def cmd_next(tickets: Tickets) -> int:
     _show("Tickets", now.agent)
     _show("For the user, in one message", now.user)
     _show("Held", now.held)
+    _show("Marked marginal without the user's approval", tickets.unapproved(run))
     if not (now.dispatch or now.agent or now.user or now.held):
         print("Every row is settled. Write the report (/work section 8).")
     print("End the turn with `python3 tools/tickets.py check`.")
