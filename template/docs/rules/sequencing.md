@@ -503,11 +503,12 @@ parts: `tickets.py next`, what it prints, and `tickets.py check`.
 one by one may still not work together. Once every row is settled, `next` and `check` ask for
 `python3 tools/tickets.py verify`. The lead runs it as a background command and does not poll. It
 runs `python3 tools/verify.py` in the lead's checkout and records the answer for the commit.
-`check` itself never runs it, because it runs at every turn. A failure, a run over the time limit
-of two hours, a run that was cut off, a record that cannot be read, a later commit and a change
-that is not committed all leave the verdict at `RUN CONTINUES`, with the reason. The lead then
-reopens the ticket whose work is the cause. When no ticket is the cause, it tells the user. When
-the budget is used first, the verdict is `RUN SPENT` and says that the pass is missing.
+`check` itself never runs it, because it runs at every turn. The verdict stays `RUN CONTINUES`,
+with the reason, when the verify failed, was cut off or took more than two hours. It stays so too
+when the record cannot be read, a commit came later, or a change is not committed. After a
+failure the lead reopens the ticket whose work is the cause. When no ticket is the cause, it
+tells the user. When the budget is used first, the verdict is `RUN SPENT` and says that the pass
+is missing.
 
 The budget of a run bounds the lead. The budget of each row stays its own (5.10). How to start a
 run, and what belongs in personal settings, is in `docs/long-runs.md`.

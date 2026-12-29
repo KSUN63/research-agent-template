@@ -469,7 +469,8 @@ def test_a_ticket_ends_only_when_the_real_verify_command_passes(tmp_path: Path) 
     """``tickets.py end`` meets the command as it is generated, in a worktree with no environment.
 
     The row is a setup row that states no importance, so the full form runs, there and again on
-    the merged state before the run is done. The tests that a generated project ships use a stand-in for the command.
+    the merged state before the run is done. The tests that a generated project ships use a
+    stand-in for the command.
     """
     root = tmp_path / "project"
     assert copier(root, package_name="verify_me").returncode == 0

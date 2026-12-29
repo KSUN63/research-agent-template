@@ -23,7 +23,7 @@ MUTATIONS = (
     ("the RESULT line is not needed", 'if not last.startswith("RESULT  PASS"):', "if False:"),
     ("a change during the check is not seen", "if not before or clean_commit(folder) != before:", "if False:"),
     ("no time limit", "timeout=VERIFY_TIMEOUT,", "timeout=None,"),
-    ("end saves the ticket that it read first", "ticket = self.find(row, WORKING, WAITING)", "pass"),
+    ("end saves the ticket that it read first", "ticket = self.find(row, WORKING, WAITING)\n        ticket.state = ENDED", "ticket.state = ENDED"),
     ("the run is done without the full form", "now.agent += self._unproven()", "pass"),
     ("a stale pass counts", "if judged != commit:", "if False:"),
     ("a dirty tree counts", "clean = head.returncode == 0 and status.returncode == 0 and not status.stdout.strip()", "clean = head.returncode == 0"),

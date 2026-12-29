@@ -139,8 +139,8 @@ def run_verify(folder: Path, *form: str) -> tuple[str, str]:
             timeout=VERIFY_TIMEOUT,
         )
     except subprocess.TimeoutExpired as exc:
-        said = exc.stdout or b""
-        said = said if isinstance(said, str) else said.decode(errors="replace")
+        out: str | bytes = exc.stdout or ""
+        said = out.decode(errors="replace") if isinstance(out, bytes) else out
         return f"it did not end within {VERIFY_TIMEOUT / 60:g} minutes, which is no pass", said
     except (OSError, subprocess.SubprocessError) as exc:
         return f"it could not run ({exc})", ""
