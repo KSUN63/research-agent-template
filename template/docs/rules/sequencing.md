@@ -479,8 +479,10 @@ another because nobody told it to dispatch. Both are decided here instead of by 
 
 **A ticket** is one row in work: its worktree, its branch, its step record, its handoff note and
 the one agent that owns it. `tools/tickets.py` keeps the tickets, and every row of a run is one.
-A ticket ends only when `python3 tools/verify.py --fast` passes in its worktree (4.10). The gate
-at the end of a turn judges the lead on its own checkout, and never on the work of a ticket.
+A ticket ends only when `tickets.py end` has seen `python3 tools/verify.py` pass in its worktree
+(4.10): with `--fast` for a marginal row, and in full for every other row, one that states no
+importance included (3.2). The gate at the end of a turn judges the lead on its own checkout, and
+never on the work of a ticket.
 
 ### The loop
 
@@ -492,10 +494,21 @@ parts: `tickets.py next`, what it prints, and `tickets.py check`.
 
 | `check` prints | Meaning | The loop |
 | --- | --- | --- |
-| `RUN CONTINUES` | A row may start, an agent works, a job is out, or a merge that the user allowed is open | Goes on |
-| `RUN DONE` | Every row of the run is settled and merged into this checkout | Ends; the lead writes the report (5.11) |
+| `RUN CONTINUES` | A row may start, an agent works, a job is out, a merge that the user allowed is open, or the full verify has not passed on the finished state | Goes on |
+| `RUN DONE` | Every row of the run is settled and merged into this checkout, and the full `tools/verify.py` passed on its present commit | Ends; the lead writes the report (5.11) |
 | `RUN WAITS` | Only the user can move the rows that are left | Ends, because a further turn would only repeat the question |
 | `RUN SPENT` | The turns or the hours are used | Ends; nothing new starts |
+
+**The last thing before `RUN DONE` is the full verify of the merged state.** Rows that passed
+one by one may still not work together. Once every row is settled, `next` and `check` ask for
+`python3 tools/tickets.py verify`. The lead runs it as a background command and does not poll. It
+runs `python3 tools/verify.py` in the lead's checkout and records the answer for the commit.
+`check` itself never runs it, because it runs at every turn. The verdict stays `RUN CONTINUES`,
+with the reason, when the verify failed, was cut off or took more than two hours. It stays so too
+when the record cannot be read, a commit came later, or a change is not committed. After a
+failure the lead reopens the ticket whose work is the cause. When no ticket is the cause, it
+tells the user. When the budget is used first, the verdict is `RUN SPENT` and says that the pass
+is missing.
 
 The budget of a run bounds the lead. The budget of each row stays its own (5.10). How to start a
 run, and what belongs in personal settings, is in `docs/long-runs.md`.
@@ -565,7 +578,7 @@ record, the handoff note and the branch.
 `docs/plan/handoffs/<row>-<name>.md` states what was decided and why, what failed, what is
 verified and what is not, and the first action for whoever continues (5.5). The agent writes it
 during the work. `tickets.py end` refuses while a part is a placeholder, while the
-record is not settled, or while a change is not committed. The brief of a row that waited for
+record is not settled, while a change is not committed, or while the verify command fails. The brief of a row that waited for
 this one points to its note. That a note is true is **not enforced**; a reviewer opens what it cites.
 
 ### Merging

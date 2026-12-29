@@ -468,7 +468,9 @@ def test_one_command_proves_a_clean_copy_and_fails_on_a_broken_one(tmp_path: Pat
 def test_a_ticket_ends_only_when_the_real_verify_command_passes(tmp_path: Path) -> None:
     """``tickets.py end`` meets the command as it is generated, in a worktree with no environment.
 
-    The tests that a generated project ships use a stand-in for the command.
+    The row is a setup row that states no importance, so the full form runs, there and again on
+    the merged state before the run is done. The tests that a generated project ships use a
+    stand-in for the command.
     """
     root = tmp_path / "project"
     assert copier(root, package_name="verify_me").returncode == 0
@@ -498,3 +500,13 @@ def test_a_ticket_ends_only_when_the_real_verify_command_passes(tmp_path: Path) 
     ended = run(folder, "python3", "tools/tickets.py", "end", "1")
     assert ended.returncode == 0, ended.stdout + ended.stderr
     assert run(folder, "git", "status", "--porcelain").stdout == ""
+
+    tickets = ("python3", "tools/tickets.py")
+    assert run(root, *tickets, "goal", "Set up.", "--rows", "1").returncode == 0
+    branch = run(folder, "git", "branch", "--show-current").stdout.strip()
+    assert run(root, "git", "merge", "-q", "--ff-only", branch).returncode == 0
+    assert run(root, *tickets, "check").stdout.startswith("RUN CONTINUES")
+    proved = run(root, *tickets, "verify")
+    assert proved.returncode == 0, proved.stdout + proved.stderr
+    assert "verify, full" in proved.stdout and "PASS  ci: " in proved.stdout
+    assert run(root, *tickets, "check").stdout.startswith("RUN DONE")

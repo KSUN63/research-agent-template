@@ -107,7 +107,8 @@ conversations. As of December 2026, these points differ:
 | Stop | `/goal clear`. The worktrees and the tickets stay as they are |
 | Give more budget | `tickets.py goal "<goal>" --turns ... --hours ...` again, and paste the new line |
 
-The goal ends by itself with one of three verdicts. After `RUN DONE` there is a report in
+The goal ends by itself with one of three verdicts. After `RUN DONE` the full
+`python3 tools/verify.py` has passed on the merged state, and there is a report in
 `docs/reports/`. After `RUN WAITS` there are questions, merges or records for you. After
 `RUN SPENT` the budget is used.
 
@@ -125,6 +126,23 @@ the limit resets, `claude --continue` in the project folder brings back the conv
 goal when it was still set. Claude Code counts its turns from zero then; `tickets.py` does not.
 The agents keep their conversations with the session. In a new session, `tickets.py next` shows the tickets, and
 each goes to a new agent with its record and handoff note.
+
+## The full check at the end
+
+Each ticket passed the verify command in its own worktree. Before `RUN DONE`, the lead also runs
+`python3 tools/tickets.py verify` in your checkout, once every row is settled and merged. It runs
+the full `python3 tools/verify.py`, keeps its output in `.local/verified.txt`, and records the
+answer for that commit.
+
+| What you see | What it means |
+| --- | --- |
+| `RUN CONTINUES`, and the full verify has not run on the present commit | The run is at its last step, or a commit came after the pass |
+| `RUN CONTINUES`, and this checkout holds changes that are not committed | Yours count too. Commit or remove them |
+| `RUN CONTINUES`, and the full verify has not passed | The line names the checks that failed. The lead reopens the ticket that caused it, or tells you |
+| `RUN SPENT`, with one of these reasons | The rows are finished, and the project is not shown to work. Run the command yourself, then `python3 tools/tickets.py check` |
+
+One run of the verify command may take two hours, and longer counts as a failure. A project
+whose suite needs more changes `VERIFY_TIMEOUT` in `tools/tickets.py`.
 
 ## What this does not do
 

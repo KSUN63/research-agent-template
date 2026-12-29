@@ -40,7 +40,8 @@ finished.
   that no step is in work there. An edit of a check there does not reach the worktree of a ticket.
 - **`end` builds the environment of the worktree** the first time, which takes a download when the
   cache of `uv` is empty.
-- **The fast form runs for every ticket.** Which form a ticket needs is task 2.3.
+- **The fast form runs for every ticket.** Which form a ticket needs is task 2.3,
+  since done: `diagnostics/importance-checks/`.
 - `stop_gate.py` and `reevaluate_gate.py` still judge the lead's checkout only (`plan.md`, L17).
 
 ## Run it again

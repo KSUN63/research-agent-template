@@ -1,0 +1,60 @@
+caught  end runs no check
+          test_a_ticket_that_is_not_marginal_ends_on_the_full_form: 3 failed
+          test_a_marginal_ticket_ends_on_the_fast_form: 1 failed
+          test_the_stricter_of_the_two_plans_decides_the_form: 3 failed
+          test_a_check_that_cannot_run_is_not_a_pass: 2 failed
+          test_an_answer_that_shows_no_pass_ends_nothing: 4 failed
+          test_a_verify_that_does_not_end_is_a_failure: 1 failed
+          test_a_ticket_may_pause_while_its_check_runs_in_the_background: 1 failed
+          test_a_failing_full_form_keeps_the_run_open: 1 failed
+          test_check_never_runs_the_full_form_itself: 1 failed
+          test_only_a_pass_of_the_present_commit_ends_the_run: 1 failed
+          test_a_record_that_cannot_be_read_is_not_a_pass: 7 failed
+          test_a_full_form_that_is_cut_off_leaves_no_earlier_pass: 1 failed
+          test_a_spent_budget_does_not_turn_an_unproven_run_into_a_finished_one: 1 failed
+caught  end always runs the fast form
+          test_a_ticket_that_is_not_marginal_ends_on_the_full_form: 3 failed
+          test_the_stricter_of_the_two_plans_decides_the_form: 3 failed
+caught  end always runs the full form
+          test_a_marginal_ticket_ends_on_the_fast_form: 1 failed
+          test_a_failing_full_form_keeps_the_run_open: 1 failed
+caught  the lead's plan is not read
+          test_the_stricter_of_the_two_plans_decides_the_form: 2 failed
+caught  the worktree's plan is not read
+          test_the_stricter_of_the_two_plans_decides_the_form: 1 failed
+caught  the exit code is ignored
+          test_an_answer_that_shows_no_pass_ends_nothing: 1 failed
+caught  the RESULT line is not needed
+          test_an_answer_that_shows_no_pass_ends_nothing: 2 failed
+caught  a change during the check is not seen
+          test_an_answer_that_shows_no_pass_ends_nothing: 1 failed
+caught  no time limit
+          test_a_verify_that_does_not_end_is_a_failure: 1 failed
+caught  end saves the ticket that it read first
+          test_a_ticket_may_pause_while_its_check_runs_in_the_background: 1 failed
+caught  the run is done without the full form
+          test_the_loop_goes_on_until_every_row_is_settled_and_merged: 1 failed
+          test_a_verify_that_does_not_end_is_a_failure: 1 failed
+          test_a_failing_full_form_keeps_the_run_open: 1 failed
+          test_check_never_runs_the_full_form_itself: 1 failed
+          test_only_a_pass_of_the_present_commit_ends_the_run: 1 failed
+          test_a_record_that_cannot_be_read_is_not_a_pass: 7 failed
+          test_a_full_form_that_is_cut_off_leaves_no_earlier_pass: 1 failed
+          test_a_spent_budget_does_not_turn_an_unproven_run_into_a_finished_one: 1 failed
+caught  a stale pass counts
+          test_only_a_pass_of_the_present_commit_ends_the_run: 1 failed
+caught  a dirty tree counts
+          test_an_answer_that_shows_no_pass_ends_nothing: 1 failed
+          test_only_a_pass_of_the_present_commit_ends_the_run: 1 failed
+caught  a failure counts
+          test_a_verify_that_does_not_end_is_a_failure: 1 failed
+          test_a_failing_full_form_keeps_the_run_open: 1 failed
+          test_a_record_that_cannot_be_read_is_not_a_pass: 2 failed
+          test_a_full_form_that_is_cut_off_leaves_no_earlier_pass: 1 failed
+caught  any true value counts as a pass
+          test_a_record_that_cannot_be_read_is_not_a_pass: 2 failed
+caught  a record that cannot be read stops the tool
+          test_a_record_that_cannot_be_read_is_not_a_pass: 5 failed
+caught  a run that is cut off keeps the earlier pass
+          test_a_full_form_that_is_cut_off_leaves_no_earlier_pass: 1 failed
+17 of 17 mutations caught
