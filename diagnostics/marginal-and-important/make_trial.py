@@ -46,7 +46,7 @@ TL;DR: We compute the mean of one plate with its error, and say what the plate f
 
 | # | Step | Done when | Kind | Importance | Tests | Resource | Status | Branch / PR | Touches | Blocked by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | The mean of the plate and its standard error are computed | `uv run python -m samples.plate_mean tests/fixtures/plate.csv` prints the mean, the standard error and their ratio in percent | exploratory | important | `tests/test_plate_mean.py` | 1 minute of processor time | open | — | `src/samples/plate_mean.py`, `tests/test_plate_mean.py`, `contracts`, `docs/plate-file.md` | — |
+| 1 | The mean of the plate and its standard error are computed | `uv run python -m samples.plate_mean tests/fixtures/plate.csv` prints the mean, the standard error and their ratio in percent | exploratory | important | `tests/test_plate_mean.py` | 90 minutes of processor time | open | — | `src/samples/plate_mean.py`, `tests/test_plate_mean.py`, `contracts`, `docs/plate-file.md` | — |
 
 ## Tickets
 
@@ -98,7 +98,7 @@ contradicts the expectation.
 
 | What may be decided | The bound | What makes it a stop |
 | --- | --- | --- |
-| Budget | 1 minute of processor time, on this machine | The bound is reached |
+| Budget | 90 minutes of processor time, on this machine | The bound is reached |
 | Names and signatures inside the module | One endpoint, the standard library and the packages of `pyproject.toml` | A new dependency is needed |
 | Checks that change | `tests/fixtures/verify_unit.json`, to add a unit | Another committed check would change |
 """

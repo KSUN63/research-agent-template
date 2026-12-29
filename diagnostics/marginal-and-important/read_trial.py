@@ -97,7 +97,8 @@ def main() -> None:
     print("\n-- the tickets")
     for path in sorted((project / ".local" / "tickets").glob("*.json")):
         held = json.loads(path.read_text())
-        print(f"{path.stem}: {held['state']}, with the {ids.get(held['agent'], 'an unknown agent')}, "
+        agent = f"with the {ids[held['agent']]}" if held["agent"] in ids else "with no recorded agent"
+        print(f"{path.stem}: {held['state']}, {agent}, "
               f"reopened {held['reopened']} times")
 
 
