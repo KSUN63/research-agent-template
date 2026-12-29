@@ -1378,6 +1378,22 @@ def test_plan_map_lists_the_tickets_of_a_row(repo: Path) -> None:
     assert "2.1: The parser reads a file" in text and "handoffs/02.1-parser.md" in text
     assert "Waits for 2.1. State: no finished handoff note" in text
 
+    head = "| Waits for |\n| --- | --- | --- | --- | --- | --- |"
+    whole = (repo / "docs" / "plan" / "PLAN.md").read_text()
+    chain = head.replace("|\n", "| Used by | Lost without it |\n") + " --- | --- |"
+    new = whole.replace(head, chain).replace(
+        "`src/a` | — |", "`src/a` | — | 2.2 | No text to use |"
+    )
+    new = new.replace("`src/b` | 2.1 |", "`src/b` | 2.1 | Method, 2 | No file |")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(new)
+    done = tool("plan_map.py", repo, "build")
+    assert done.returncode == 0, done.stderr
+    assert "Used by ticket 2.2. Without it: No text to use." in page.read_text()
+    (repo / "docs" / "plan" / "PLAN.md").write_text(new.replace("| 2.2 | No", "| 2.7 | No"))
+    done = tool("plan_map.py", repo, "check")
+    assert done.returncode == 1 and "ticket 2.1 is used by '2.7', which is no row" in done.stderr
+    (repo / "docs" / "plan" / "PLAN.md").write_text(whole)
+
     bad = page.parent.parent / "plan" / "PLAN.md"
     bad.write_text(bad.read_text().replace("| 2.1 |\n\n", "| 2.9 |\n\n"))
     done = tool("plan_map.py", repo, "build")

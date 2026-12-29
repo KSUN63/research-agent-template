@@ -1393,3 +1393,221 @@ def test_a_plan_that_a_ticket_changed_otherwise_still_conflicts(repo: Path) -> N
     ok(repo, "join", "1.1")
     assert "does not join (docs/plan/PLAN.md)" in refused(repo, "join", "1.2")
     assert git(plan.parents[3] / "1-method-a-is-measured", "status", "--porcelain") == ""
+
+
+# -- the chain from a ticket to the end goal ---------------------------------------------
+
+GOAL = "Method A reaches a lower error than method B on the same data."
+CHAIN_TABLE = """## At a glance
+
+TL;DR: We measure two methods and compare them.
+
+| Row | In plain words | Why it is needed | How it helps | Needed or optional |
+| --- | --- | --- | --- | --- |
+| 1 | Measure method A | There is no number for A | One side of the comparison | needed |
+| 2 | Measure method B | There is no number for B | The other side of it | needed |
+| 3 | Compare the methods | The question stays open | It answers the goal | needed |
+
+## Overview
+
+| Part | What it settles | Rows |
+| --- | --- | --- |
+| Measurements, both methods | Each method has an error | 1, 2 |
+| Comparison | Which error is lower | 3 |
+
+## Tickets
+
+| # | Ticket | Done when | Importance | Touches | Waits for | Used by | Lost without it |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+{lines}
+
+## Open decisions"""
+
+
+def chained(repo: Path, *tickets: str) -> None:
+    """Write tickets with their chains, each as ``id | importance | used by | lost``."""
+    (repo / "CLAUDE.md").write_text(f"# Project\n\n## The end goal\n\n> {GOAL}\n\n## Rules\n")
+    lines = []
+    for one in tickets:
+        ident, weight, used, lost = (cell.strip() for cell in one.split("|"))
+        row, part = ident.split(".")
+        folder = f"src/{'abc'[int(row) - 1]}/{part}"
+        lines.append(
+            f"| {ident} | Output {ident} | `pytest` passes | {weight} | `{folder}` | — | {used} "
+            f"| {lost} |"
+        )
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    table = CHAIN_TABLE.format(lines="\n".join(lines))
+    plan.write_text(plan.read_text().replace("## Open decisions", table, 1))
+    git(repo, "add", "--", "CLAUDE.md", "docs")
+    git(repo, "commit", "-qm", "tickets with chains")
+
+
+def change_plan(repo: Path, old: str, new: str) -> None:
+    plan = repo / "docs" / "plan" / "PLAN.md"
+    assert old in plan.read_text()
+    plan.write_text(plan.read_text().replace(old, new, 1))
+    git(repo, "commit", "-qam", "change the plan")
+
+
+def refused_everywhere(repo: Path, ident: str, reason: str) -> None:
+    """The ticket does not start, the lead is told why, and the question gets no other answer."""
+    assert reason in refused(repo, "start", ident)
+    assert reason in refused(repo, "chain", ident)
+    text = ok(repo, "next")
+    assert reason in text and ident not in text.split("Dispatch now")[-1].split("Held")[0]
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("line", "reason"),
+    [
+        ("1.1 | — | — | No error is known", "ticket 1.1 names nothing that uses it"),
+        ("1.1 | important | not-verified | No error is known", "names nothing that uses it"),
+        ("1.1 | — | 1 | —", "ticket 1.1 does not say what would be lost without it"),
+        ("1.1 | — | 1 | Nothing", "ticket 1.1 does not say what would be lost without it"),
+    ],
+)
+def test_a_chain_with_a_missing_part_is_refused(repo: Path, line: str, reason: str) -> None:
+    chained(repo, line)
+    refused_everywhere(repo, "1.1", reason)
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("weight", ["important", "marginal"])
+@pytest.mark.parametrize("user", ["9", "1.9", "The paper", "1, The paper"])
+def test_a_user_that_does_not_exist_is_refused(repo: Path, weight: str, user: str) -> None:
+    """Also beside a user that exists, and in a marginal ticket: what is stated is true."""
+    chained(repo, f"1.1 | {weight} | {user} | No error is known")
+    name = user.removeprefix("1, ")
+    refused_everywhere(repo, "1.1", f"ticket 1.1 is used by '{name}', which is no row, no ticket")
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("lines", "circle"),
+    [
+        (("1.1 | — | 1.1 | X",), "1.1"),
+        (("1.1 | — | 1.2 | X", "1.2 | — | 1.1 | Y"), "1.1, 1.2"),
+        (("1.1 | — | 2.1 | X", "2.1 | marginal | 1.1 | Y"), "1.1, 2.1"),
+        (("1.1 | — | 1.2 | X", "1.2 | — | 1.3 | Y", "1.3 | — | 1.2 | Z"), "1.1, 1.2, 1.3"),
+    ],
+)
+def test_a_chain_that_runs_in_a_circle_is_refused(
+    repo: Path, lines: tuple[str, ...], circle: str
+) -> None:
+    chained(repo, *lines)
+    refused_everywhere(repo, "1.1", f"it runs in a circle through {circle}.")
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("old", "new", "stop"),
+    [
+        ("| 1, 2 |\n| Comp", "| 2 |\n| Comp", "it stops at row 1, which is in no part of"),
+        ("10 minutes | open", "10 minutes | dropped", "it stops at row 1, which is dropped"),
+        ("| 1 | No error", "| 1.2 | No error", "at ticket 1.2, which names no user that exists"),
+    ],
+)
+def test_a_chain_that_stops_before_the_goal_is_refused(
+    repo: Path, old: str, new: str, stop: str
+) -> None:
+    chained(repo, "1.1 | — | 1 | No error is known", "1.2 | marginal | — | —")
+    ok(repo, "chain", "1.1")
+    change_plan(repo, old, new)
+    reason = "ticket 1.1 has a chain that does not reach the end goal: "
+    said = refused(repo, "chain", "1.1")
+    assert reason in said and stop in said
+    assert stop in refused(repo, "start", "1.1")
+
+
+@pytest.mark.adversarial
+def test_a_chain_needs_the_words_of_the_user_for_the_goal(repo: Path) -> None:
+    chained(repo, "1.1 | — | 1 | No error is known")
+    for text in ("# Project\n", "## The end goal\n\nNot quoted.\n", "## The end goal\n\n> TODO\n"):
+        (repo / "CLAUDE.md").write_text(text)
+        git(repo, "commit", "-qam", "goal")
+        assert "CLAUDE.md states no end goal as quoted lines" in refused(repo, "start", "1.1")
+
+
+def test_a_chain_through_a_ticket_and_a_row_reaches_the_goal_and_is_printed(repo: Path) -> None:
+    """The answer holds each link, what is lost without it, and the user's words at the end."""
+    chained(
+        repo,
+        "1.1 | — | 1.2 | The model has no input",
+        "1.2 | — | 9.9; 1 | Method A has no error",
+        "2.1 | — | 3.1 | Method B has no error",
+        "3.1 | — | comparison | No table shows both",
+        "2.2 | — | Measurements, both methods; 3 | The spread is unknown",
+    )
+    assert "is used by '9.9'" in refused(repo, "start", "1.1")
+    change_plan(repo, "9.9; 1 |", "1 |")
+    assert ok(repo, "chain", "1.1").splitlines() == [
+        "How ticket 1.1 helps the end goal:",
+        "- Ticket 1.1 produces: Output 1.1",
+        "    Without it: The model has no input",
+        "    Used by: ticket 1.2",
+        "- Ticket 1.2 produces: Output 1.2",
+        "    Without it: Method A has no error",
+        "    Used by: row 1",
+        "- Row 1 produces: Measure method A",
+        "    Why it is needed: There is no number for A",
+        "    How it helps: One side of the comparison",
+        "    Used by: the part 'Measurements, both methods' of the end goal",
+        "    State: row 1 · open",
+        "- The part 'Measurements, both methods' of the end goal settles: Each method has an error",
+        f'- The end goal, in the words of CLAUDE.md: "{GOAL}"',
+        "The names and the links were checked. Whether each claim is true was not: the plan critic "
+        "and the user judge that.",
+    ]
+    other = ok(repo, "chain", "2.1")
+    assert "Used by: ticket 3.1" in other and "Used by: the part 'Comparison'" in other
+    assert "Row 3" not in other, "ticket 3.1 names the part itself"
+    both = "Used by: row 3, the part 'Measurements, both methods' of the end goal"
+    assert both in ok(repo, "chain", "2.2")
+    ok(repo, "start", "1.1", "2.1")
+
+
+def test_one_user_that_leads_to_the_goal_is_enough(repo: Path) -> None:
+    chained(repo, "1.1 | — | 1.2, 1 | X", "1.2 | marginal | — | —")
+    ok(repo, "start", "1.1")
+    assert "Used by: ticket 1.2, row 1" in ok(repo, "chain", "1.1")
+
+
+def test_a_marginal_ticket_needs_no_chain(repo: Path) -> None:
+    chained(repo, "1.1 | marginal | — | —")
+    ok(repo, "start", "1.1")
+    text = ok(repo, "chain", "1.1")
+    assert "Used by: not stated (a marginal ticket need not). It is a part of row 1" in text
+    assert "- Row 1 produces: Measure method A" in text and GOAL in text
+
+
+def test_a_whole_row_states_its_chain_in_the_glance_and_the_overview(repo: Path) -> None:
+    chained(repo)
+    text = ok(repo, "chain", "3")
+    assert "- Row 3 produces: Compare the methods\n    Why it is needed: The question stays" in text
+    assert "'Comparison' of the end goal settles: Which error is lower" in text and GOAL in text
+    ok(repo, "start", "2")
+    assert "the plan has no row 9" in refused(repo, "chain", "9")
+
+
+def test_a_plan_from_before_the_chain_keeps_working(repo: Path) -> None:
+    """Without tickets, an Overview or a goal, and with a table of the earlier columns."""
+    ok(repo, "start", "5")
+    assert "row 1, which is in no part of '## Overview'" in refused(repo, "chain", "1")
+    chained(repo)
+    text = (repo / "docs" / "plan" / "PLAN.md").read_text()
+    change_plan(repo, text[text.index("## Tickets") : text.index("## Open decisions")], "")
+    break_down(repo, *TWO)
+    assert "start 1.1 1.2`" in ok(repo, "next")
+    ok(repo, "start", "1.1", "1.2")
+    said = ok(repo, "chain", "1.2")
+    assert "Used by: not stated (the table is older than its chain columns)" in said
+    assert GOAL in said
+
+
+@pytest.mark.adversarial
+def test_a_table_with_one_of_the_two_chain_columns_is_refused(repo: Path) -> None:
+    chained(repo, "1.1 | — | 1 | X")
+    change_plan(repo, "| Used by |", "| Helps |")
+    assert "exactly the columns" in refused(repo, "start", "1.1")

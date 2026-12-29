@@ -31,6 +31,11 @@ A row may be broken down into tickets, such as 3.1 and 3.2, in the one table und
 no whole ticket is named, and the row that it belongs to does not start, so no ticket is left
 out in silence. A plan without the section has one ticket for each row.
 
+An important ticket also states its chain to the end goal: what it produces, what uses that, and
+what would be lost without it. ``Breakdown.path`` follows the users up to a part of the goal in the
+Overview, and so to the user's words in ``CLAUDE.md``. It finds names and links. Whether a claim is
+true is for the plan critic and the user to judge.
+
 Standard library only, because the tools run under the system ``python3``.
 """
 
@@ -46,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from step_record import DEFAULT_KIND, KINDS, StepRecord
 
 PLAN = Path("docs/plan/PLAN.md")
+GOAL_FILE = Path("CLAUDE.md")
 STATUSES = ("open", "in progress", "closed", "dropped")
 # A row that restarts an earlier one after the scope changed opens its Step cell this way.
 RESTARTS = re.compile(r"^\s*\**Restarts row (\d+)\b", re.IGNORECASE)
@@ -77,6 +83,8 @@ NO_FOLDER = ("none",)
 # letter, or a parent segment that is left once the path is in its plain form.
 OUTSIDE = re.compile(r"/|~|\$|[A-Za-z]:|\.\.(/|$)")
 UNSTATED = ("", "—", "-", "not-verified", "todo")
+# A cell of the chain that states nothing (sequencing.md 5.12).
+NO_LINK = (*UNSTATED, "none", "nothing")
 CELL_BREAK = re.compile(r"(?<!\\)\|")
 EN_DASH = chr(0x2013)
 ROW_LIST = re.compile(rf"^(\d+)(?:\s*[-{EN_DASH}]\s*(\d+))?$")
@@ -223,6 +231,34 @@ def row_numbers(cell: str) -> list[int] | None:
             return None
         numbers.extend(range(start, end + 1))
     return numbers
+
+
+def end_goal(root: Path) -> str:
+    """Return the end goal in the user's words, the quoted lines of ``CLAUDE.md``, or ``""``."""
+    path = root / GOAL_FILE
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    after = text.split("## The end goal", 1)[1] if "## The end goal" in text else ""
+    lines = after.split("\n## ", 1)[0].splitlines()
+    return " ".join(" ".join(ln.lstrip(">").split()) for ln in lines if ln.startswith(">"))
+
+
+def goal_parts(visible: str) -> dict[str, list[int]]:
+    """Return the parts of the end goal in the Overview, each with the rows that serve it.
+
+    A line that cannot be read gives no part. ``tools/plan_map.py`` names the reason.
+    """
+    found = section(visible, "Overview")
+    if found is None:
+        return {}
+    table = Table.read("Overview", found[0], found[1], [])
+    name, rows = table.column("part", []), table.column("rows", [])
+    if name < 0 or rows < 0:
+        return {}
+    return {
+        line[name]: row_numbers(line[rows].strip("`* ")) or []
+        for _, line in table.rows
+        if line[name]
+    }
 
 
 def joined(text: str) -> str:
@@ -517,8 +553,11 @@ class StepRow:
         return f"{label} · record {record.state}"
 
 
-# The columns of the table under ``## Tickets``. It holds these and no other.
-TICKET_COLUMNS = ("#", "ticket", "done when", "importance", "touches", "waits for")
+# The columns of the table under ``## Tickets``. It holds these and no other. A table written
+# before the chain existed holds none of the chain columns, and its tickets are not asked for one.
+CHAIN_COLUMNS = ("used by", "lost without it")
+OLDER_TICKET_COLUMNS = ("#", "ticket", "done when", "importance", "touches", "waits for")
+TICKET_COLUMNS = (*OLDER_TICKET_COLUMNS, *CHAIN_COLUMNS)
 TICKET_ID = re.compile(r"^(0|[1-9][0-9]*)\.([1-9][0-9]*)$")
 TICKET_LIKE = re.compile(r"^[\s>]*(?:<!--)?\s*\|?\s*([0-9]+\.[0-9]+)\s*(?<!\\)\|")
 
@@ -534,6 +573,17 @@ class TicketRow(StepRow):
     part: int = 0
     # The tickets of the same row that this one waits for, by their second number.
     waits: list[int] = field(default_factory=list)
+    # The chain: the ids of the rows and tickets that use what this one produces, the parts of the
+    # end goal that use it directly, and what would be lost without it. Empty when unstated.
+    used_by: list[str] = field(default_factory=list)
+    serves: list[str] = field(default_factory=list)
+    lost: str = ""
+
+    @property
+    def users(self) -> str:
+        """Return what uses this ticket, in words, or ``""`` when it states nothing."""
+        named = [f"{'ticket' if '.' in ident else 'row'} {ident}" for ident in self.used_by]
+        return ", ".join([*named, *(f"the part '{part}' of the end goal" for part in self.serves)])
 
     @property
     def id(self) -> str:
@@ -559,8 +609,13 @@ class Breakdown:
     ticket would be left out.
     """
 
-    def __init__(self, visible: str, raw: str, rows: dict[int, StepRow]) -> None:
+    def __init__(self, visible: str, raw: str, rows: dict[int, StepRow], goal: str) -> None:
         self.rows = rows
+        self.goal = goal
+        self.parts = goal_parts(visible)
+        # Whether the table states chains; one written before they existed does not.
+        self.chained = False
+        self.stated: list[tuple[TicketRow, str]] = []
         self.tickets: dict[int, list[TicketRow]] = {}
         self.problems: list[tuple[int | None, str]] = []
         found = section(visible, "Tickets")
@@ -571,6 +626,7 @@ class Breakdown:
             read = self._read(body, first)
             self._left_out(visible, raw, lines, read)
             self._waits()
+            self._chains()
 
     def of(self, number: int) -> list[TicketRow]:
         """Return the tickets of row *number*, by id, or none when it is not broken down."""
@@ -609,7 +665,8 @@ class Breakdown:
         problems: list[str] = []
         table = Table.read("Tickets", body, first, problems)
         names = [name.strip("`* ") for name in table.header]
-        if sorted(names) != sorted(TICKET_COLUMNS):
+        self.chained = sorted(names) == sorted(TICKET_COLUMNS)
+        if not self.chained and sorted(names) != sorted(OLDER_TICKET_COLUMNS):
             wanted = ", ".join(TICKET_COLUMNS)
             self._note(
                 "", f"{PLAN} '## Tickets' needs one table with exactly the columns {wanted}."
@@ -695,6 +752,10 @@ class Breakdown:
         for reason in reasons:
             self._note(ident, f"{where}: ticket {ident} {reason}.")
         self.tickets.setdefault(row.number, []).append(ticket)
+        if self.chained:
+            lost = cell["lost without it"]
+            ticket.lost = "" if lost.strip("`* ").lower() in NO_LINK else lost
+            self.stated.append((ticket, cell["used by"].strip("`* ")))
 
     @staticmethod
     def _outside(ticket: TicketRow, row: StepRow) -> list[str]:
@@ -735,6 +796,94 @@ class Breakdown:
                     "of them could start.",
                 )
 
+    def _chains(self) -> None:
+        """Name each ticket whose chain has a wrong link, or a missing one that it needs.
+
+        A user that does not exist is an error in any ticket. The three parts, and the way up to
+        the end goal, are asked of important tickets only (change-scope.md 3.2).
+        """
+        unknown = {id(ticket): self._link(ticket, cell) for ticket, cell in self.stated}
+        for ticket, _ in self.stated:
+            reasons = [
+                f"is used by '{name}', which is no row, no ticket and no part of '## Overview' in "
+                "the plan"
+                for name in unknown[id(ticket)]
+            ]
+            if ticket.importance != MARGINAL:
+                if not ticket.users and not reasons:
+                    reasons.append(
+                        "names nothing that uses it. Its Used by cell names a ticket, a row or a "
+                        "part of '## Overview'"
+                    )
+                elif not reasons and (stop := self.path(ticket.id)[1]):
+                    reasons.append(f"has a chain that does not reach the end goal: {stop}")
+                if not ticket.lost:
+                    reasons.append("does not say what would be lost without it")
+            for reason in reasons:
+                self._note(ticket.id, f"{PLAN} line {ticket.line}: ticket {ticket.id} {reason}.")
+
+    def _link(self, ticket: TicketRow, cell: str) -> list[str]:
+        """File each user that a Used by cell names, and return the names that do not exist.
+
+        Commas or semicolons separate the users. A part whose own name holds a comma is known
+        when it stands alone or between semicolons.
+        """
+
+        def plain(name: str) -> str:
+            return " ".join(name.strip("`* ").split())
+
+        parts = {plain(name).lower(): name for name in self.parts}
+        ids = {str(n) for n in self.rows} | {t.id for held in self.tickets.values() for t in held}
+        names: list[str] = []
+        for piece in cell.split(";"):
+            names += [piece] if plain(piece).lower() in parts else piece.split(",")
+        unknown = []
+        for name in map(plain, names):
+            if name in ids:
+                ticket.used_by.append(name)
+            elif name.lower() in parts:
+                ticket.serves.append(parts[name.lower()])
+            elif name.lower() not in NO_LINK:
+                unknown.append(name)
+        return unknown
+
+    def part_of(self, number: int) -> str:
+        """Return the part of the end goal that row *number* serves, or ``""``."""
+        return next((name for name, rows in self.parts.items() if number in rows), "")
+
+    def path(self, ident: str) -> tuple[list[str], str]:
+        """Return the shortest way from a row or ticket up to a part of the goal, or why none is.
+
+        The way lists the ids and ends with the name of the part. One user that leads there is
+        enough. A ticket goes on through its users, and a row through its part of the Overview.
+        """
+        ways, seen, stops = [[ident]], {ident}, []
+        for way in ways:  # the list grows while it is read, so the shortest way is found first
+            row, _, part = way[-1].partition(".")
+            if part:
+                ticket = next(t for t in self.of(int(row)) if t.part == int(part))
+                ends, onward = ticket.serves, ticket.used_by
+                stop = f"ticket {ticket.id}, which names no user that exists"
+            else:
+                dropped = self.rows[int(row)].status == "dropped"
+                name = "" if dropped else self.part_of(int(row))
+                ends, onward = [name] if name else [], []
+                why = "is dropped" if dropped else "is in no part of '## Overview'"
+                stop = f"row {row}, which {why}"
+            if ends and self.goal.lower() not in UNSTATED:
+                return [*way, ends[0]], ""
+            if ends:
+                return [], f"{GOAL_FILE} states no end goal as quoted lines in '## The end goal'"
+            if not onward:
+                stops.append(stop)
+            for user in onward:
+                if user not in seen:
+                    seen.add(user)
+                    ways.append([*way, user])
+        if stops:
+            return [], f"it stops at {' and at '.join(stops)}"
+        return [], f"it runs in a circle through {', '.join(sorted(seen))}"
+
     @staticmethod
     def _behind(tickets: dict[int, TicketRow], part: int) -> set[int]:
         """Return every ticket that *part* waits for, directly or through another one."""
@@ -763,11 +912,12 @@ class StepsTable:
     map does not draw, and ``unreadable`` the row numbers of lines that cannot be read.
     """
 
-    def __init__(self, text: str, required: bool = True) -> None:
+    def __init__(self, text: str, required: bool = True, goal: str = "") -> None:
         """Read the Steps table of the plan *text*.
 
         With *required*, a plan that has text and no ``## Steps`` section is a problem. The
-        report passes ``False``, because it states an absent table in its own text.
+        report passes ``False``, because it states an absent table in its own text. *goal* is the
+        end goal in the user's words, where the chain of each important ticket ends.
         """
         visible = Visible(text)
         self.raw = text
@@ -799,7 +949,7 @@ class StepsTable:
         self._read()
         self._uncounted_rows()
         # The tickets of the rows that are broken down. The report states none of them.
-        self.breakdown = Breakdown(self.text, text, self.rows)
+        self.breakdown = Breakdown(self.text, text, self.rows, goal)
         for _, problem in self.breakdown.problems:
             self._note(problem, report=False)
 
@@ -808,7 +958,7 @@ class StepsTable:
         """Return the Steps table of the plan in *root*; a plan that does not exist has none."""
         path = root / PLAN
         text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-        return cls(text, required)
+        return cls(text, required, end_goal(root))
 
     @property
     def planned(self) -> int:

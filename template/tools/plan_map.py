@@ -59,6 +59,7 @@ from plan_steps import (
     StepRow,
     StepsTable,
     Table,
+    end_goal,
     joined,
     row_numbers,
     section,
@@ -199,7 +200,7 @@ class PlanOverview:
         self.status, self.approved_by = self._status()
         self.approved = plan_approved(root)
         self.part_of: dict[int, str] = {}
-        self.steps = StepsTable(self.text)
+        self.steps = StepsTable(self.text, goal=self.goal)
         self.rows = self._rows()
         self.restarted_as = self._restarts()
         self.tldr = ""
@@ -227,11 +228,7 @@ class PlanOverview:
         return path.read_text(encoding="utf-8", errors="replace")
 
     def _goal(self) -> str:
-        path = self.root / "CLAUDE.md"
-        text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-        after = text.split("## The end goal", 1)[1] if "## The end goal" in text else ""
-        lines = after.split("\n## ", 1)[0].splitlines()
-        goal = " ".join(" ".join(ln.lstrip(">").split()) for ln in lines if ln.startswith(">"))
+        goal = end_goal(self.root)
         if not goal:
             self.problems.append(
                 "CLAUDE.md states no end goal as quoted lines in '## The end goal'."
@@ -801,6 +798,8 @@ class MindMap:
                 else "no finished handoff note in this checkout"
             )
             waits = f" Waits for {', '.join(ticket.wait_ids)}." if ticket.waits else ""
+            waits += f" Used by {ticket.users}." if ticket.users else ""
+            waits += f" Without it: {ticket.lost.rstrip('.')}." if ticket.lost else ""
             lines.append(
                 f"{ticket.id}: {ticket.step}. Done when: {ticket.done_when}. "
                 f"{ticket.importance_label.capitalize()}. Changes {self._touches(ticket)}."

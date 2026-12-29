@@ -510,3 +510,27 @@ def test_a_ticket_ends_only_when_the_real_verify_command_passes(tmp_path: Path) 
     assert proved.returncode == 0, proved.stdout + proved.stderr
     assert "verify, full" in proved.stdout and "PASS  ci: " in proved.stdout
     assert run(root, *tickets, "check").stdout.startswith("RUN DONE")
+
+
+def test_a_chain_in_the_generated_plan_ends_at_the_words_of_the_user(tmp_path: Path) -> None:
+    """The plan and the ``CLAUDE.md`` that Copier writes hold what the chain of a ticket needs."""
+    root = tmp_path / "project"
+    goal = 'Method "M" reaches a lower error than method N on ten molecules.'
+    assert copier(root, package_name="verify_me", end_goal=goal).returncode == 0
+    assert run(root, "git", "init", "-q").returncode == 0
+    plan = root / "docs" / "plan" / "PLAN.md"
+    head = "| Used by | Lost without it |\n" + "| --- " * 8 + "|\n"
+    line = "| 2.1 | An input reader | `pytest` passes | important | `src/a` | — | {} | No input |"
+    whole = plan.read_text()
+    edit(plan, "| `not-verified` | 1 |\n", "| `src` | 1 |\n")
+    edit(plan, head, head + line.format("2") + "\n")
+    good = run(root, "python3", "tools/tickets.py", "chain", "2.1")
+    assert good.returncode == 0, good.stderr
+    assert f'in the words of CLAUDE.md: "{goal}"' in good.stdout
+    assert "Row 2 produces: Build the smallest working version" in good.stdout
+
+    plan.write_text(whole)
+    edit(plan, "| `not-verified` | 1 |\n", "| `src` | 1 |\n")
+    edit(plan, head, head + line.format("The final report") + "\n")
+    bad = run(root, "python3", "tools/tickets.py", "chain", "2.1")
+    assert bad.returncode == 1 and "is used by 'The final report', which is no" in bad.stderr

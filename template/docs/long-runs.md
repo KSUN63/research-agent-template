@@ -23,6 +23,10 @@ counts each ticket. The tickets come together on the branch of the row, so you s
 request and one result to read for each row. Each ticket passes the verify command of its own
 importance, and the row passes it again on the joined work.
 
+To see how a piece of work helps your end goal, ask the session, or run
+`python3 tools/tickets.py chain 3.1`, or `chain 3` for a whole row. It prints what the work produces,
+what uses that and what would be lost without it, up to your own words for the goal.
+
 ## What has to be in your personal settings
 
 Auto mode lets the session act without a permission prompt for each command, after a separate
