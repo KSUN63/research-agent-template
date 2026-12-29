@@ -79,7 +79,7 @@ checks are locked while a row is in work. The record is `diagnostics/verify/`.
 | --- | --- | --- | --- |
 | 2.1 | Join it with the worktrees of change 1. `guard_checks.py` and `verify_gate.py` judge the lead's checkout, and a ticket's work lies in its own. **Done, #35; tested by script, not seen in a live run** (`diagnostics/verify-worktrees/`) | A test edits a committed check in a ticket's worktree and is denied, and a ticket whose fast form fails cannot end | — |
 | 2.2 | See the new hooks in a live run | `diagnostics/verify/` states what a session did when the gate blocked it | 2.1 |
-| 2.3 | `tickets.py end` runs the form that the ticket's importance asks for, and refuses when it fails. `tickets.py check` asks for the full form before it prints `RUN DONE` | A test for each form, and one in which a failing full form keeps the run open | 2.1 and 3.1 |
+| 2.3 | `tickets.py end` runs the form that the ticket's importance asks for, and refuses when it fails. `tickets.py check` asks for the full form before it prints `RUN DONE` | A test for each form, and one in which a failing full form keeps the run open. **Done, #PRNUM; tested by script, not seen in a live run** (`diagnostics/importance-checks/`) | — |
 
 ## Change 3: tickets under a row, with a chain to the goal
 
@@ -136,6 +136,8 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
   none becomes marginal, and a load-bearing row stays load-bearing. A row marked trivial still needs
   no step record.
 - Existing step records keep their hashes.
+- A run prints `RUN DONE` only after the full `tools/verify.py` passed, and a ticket that is not
+  marginal ends only on the full form. A project without a committed `uv.lock` passes neither.
 
 **Known limits**
 
@@ -179,6 +181,7 @@ that were already built are left out.
 | L20 | `guard_checks.py` reads a `>` inside a quoted text as a redirect. While a row is in work it denies `git commit -m` with a message that ends in `<name@host>`, as an attribution line does | Task 3.6 |
 | L21 | Six defects that the trial of scientific rows met. First: `guard_checks.py` refuses a commit whose `-m` message ends with an address in angle brackets, and the `reviewed-state` of a review record is the hash of nothing once the code is committed. The others are in the table of `diagnostics/scientific-rows/README.md` | Task 1.4 |
 | L22 | A ticket that submits a job: its brief does not list `memory/runs.jsonl`, where rule 6.12 wants the run, so one agent registered its run and another did not. It does not say where the log of the job goes either, and `tickets.py end` refuses while it lies untracked in the row's folder | Task 1.3 |
+| L24 | A full verify that fails at the end of a run for a cause that no ticket can correct. The verdict stays `RUN CONTINUES` until the budget is used, and no verdict says that only the user can move it | Task 2.3 |
 
 ## Open decisions
 

@@ -28,7 +28,7 @@ MUTATIONS = (
     ("the checkout of the session at the gate", GATE, 'holding_checkout(root, Path(event.get("cwd") or root) / "x")', "root"),
     ("the worktree of a ticket at the gate", GATE, "folder != root and has_ticket(folder)", "False"),
     ("the fast form at end", TOOL, "missing += self._unverified(ticket)", "pass"),
-    ("the worktree in which the fast form runs", TOOL, "command, cwd=ticket.folder, capture_output=True, text=True, check=False\n        )\n        if done.returncode == 0", "command, cwd=self_root, capture_output=True, text=True, check=False\n        )\n        if done.returncode == 0"),
+    ("the worktree in which the fast form runs", TOOL, "cwd=folder,\n            capture_output=True,\n            text=True,\n            errors", "cwd=folder.parents[2],\n            capture_output=True,\n            text=True,\n            errors"),
 )
 
 
@@ -41,8 +41,7 @@ def tried(mutation: tuple[str, str, str, str]) -> tuple[str, list[str]]:
         path = copy / file
         text = path.read_text()
         assert text.count(old) == 1, f"{name}: the text to change stands {text.count(old)} times"
-        # The lead's checkout, seen from a worktree in .claude/worktrees/.
-        path.write_text(text.replace(old, new.replace("self_root", "ticket.folder.parents[2]")))
+        path.write_text(text.replace(old, new))
         done = subprocess.run(
             [sys.executable, "-m", "pytest", "-q", "-W", "ignore", "-p", "no:cacheprovider",
              "tests/test_tickets.py"], cwd=copy, capture_output=True, text=True, check=False)

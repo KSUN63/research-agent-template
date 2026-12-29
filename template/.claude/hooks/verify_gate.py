@@ -9,7 +9,7 @@ and a message says that the state still fails, so that a person decides.
 The gate judges the checkout in which the session works, by its working folder, because a
 row that is worked by hand may lie in a linked worktree. The worktree of a ticket is the
 exception: its agent owns the unfinished work there, and ``tools/tickets.py end`` runs the
-same check before the ticket ends. The lead is therefore judged on its own checkout, wherever
+form that the importance of its row asks for before the ticket ends. The lead is therefore judged on its own checkout, wherever
 its shell stands. Claude Code runs no Stop hook as a subagent finishes, so the agent of a
 ticket may pause or ask while the check fails.
 

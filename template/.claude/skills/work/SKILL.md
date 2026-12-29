@@ -56,7 +56,11 @@ When more than one row may start, or when a run is open (`tickets.py goal`), thi
    answer one yourself.
 6. **Read what ended.** Read the handoff note and the record of each ticket that ended, commit
    nothing of it here, and merge it only where `next` says that the user allowed it.
-7. In a run, end the turn with `python3 tools/tickets.py check`. When it prints `RUN DONE`,
+7. **Prove the finished state.** When every row is settled, `next` asks for
+   `python3 tools/tickets.py verify`, the full verify command on this checkout. Run it as a
+   background command, before the report of section 8, because a later commit needs a new pass.
+   When it fails, reopen the ticket whose work is the cause.
+8. In a run, end the turn with `python3 tools/tickets.py check`. When it prints `RUN DONE`,
    `RUN WAITS` or `RUN SPENT`, go to section 8.
 
 A row without a registration in the plan gets its record through `/register-step` instead, and
@@ -94,7 +98,8 @@ When the plan row is a **setup** row (its Kind cell), run
 `python3 tools/step_record.py new <row> <short-name> --from-plan`, do the work, put the
 output of the done-condition command into the Result in a code block, and run
 `python3 tools/step_record.py done <row>`. A setup row runs only lint and its done-condition:
-no contract, no battery, no review and no `/reevaluate`. Tell the user in one line that it is
+no contract, no battery, no review and no `/reevaluate`. As a ticket it also needs the pass that
+`tickets.py end` asks for (5.12). Tell the user in one line that it is
 finished, and go on to the next row (5.8). A setup row that would change the code that
 computes a reported number is mis-kinded; stop and put that under **Open decisions**.
 
