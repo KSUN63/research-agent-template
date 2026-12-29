@@ -19,13 +19,14 @@ WATCHED = re.compile(r"tickets\.py (?:end|join|reopen|ask|agent|start|check|veri
                      r"|git merge\b|step_record\.py (?:approve|accept|done)\b|docs/reviews/[\w.-]+\.md"
                      r"|tools/verify\.py")
 FOLDER = re.compile(r"/[\w./-]*/trial(?:/\.claude/worktrees/[\w.-]+)?")
+LOCAL = re.compile(r"/(?:tmp|home|scratch|global|pscratch|Users)/[^\s`'\")]*|\blogin\d+\b")
 IDENT = re.compile(r"\b[0-9a-f]{17}\b")
 WORK = re.compile(r"\b(?:src|contracts)/[\w./-]+")
 WRITES = re.compile(r">\s*\S*(?:src|contracts)/|write_text|\bsed\s+-i|git\s+(?:checkout|restore|stash)")
 
 
 def short(text: str, length: int) -> str:
-    text = " ".join(FOLDER.sub(".", text).split())
+    text = " ".join(LOCAL.sub("<local>", FOLDER.sub(".", text)).split())
     return text if len(text) <= length else text[:length] + " ..."
 
 
@@ -81,7 +82,7 @@ def main() -> None:
     def plain(text: str) -> str:
         return IDENT.sub(lambda m: f"<{ids.get(m[0], 'an unknown agent')}>", text)
 
-    print(plain("\n".join(lines)))
+    print("\n".join(plain(line).rstrip() for line in lines))
 
     def git(*args: str) -> str:
         return subprocess.run(["git", *args], cwd=project, capture_output=True, text=True).stdout
