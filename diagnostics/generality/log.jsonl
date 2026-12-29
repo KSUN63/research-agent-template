@@ -184,3 +184,4 @@
 {"event": "close", "id": "2026-12-28-9c7377", "date": "2026-12-28", "commit": "15dcd65"}
 {"event": "open", "id": "2026-12-28-4847c6", "date": "2026-12-28", "source": "Second merge of task 2.3 into task 3.2, 2026-12-28", "feedback": "The test that a ticket made marginal after its start keeps the full form holds for tickets inside a row too.", "test": "It is a test of a rule that names no field of research; it holds for a row of quantum chemistry, a compound campaign, a training run or a software feature.", "decision": "include", "general_form": "A ticket that is made marginal after its start keeps the full form.", "files": ["template/tests/test_tickets.py", "template/tools/*", "template/docs/*", "template/.claude/*"]}
 {"event": "close", "id": "2026-12-28-239c72", "date": "2026-12-28", "commit": "1d65fda"}
+{"event": "close", "id": "2026-12-28-4847c6", "date": "2026-12-28", "commit": "44fff3b"}
