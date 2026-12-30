@@ -29,5 +29,6 @@
 - [ ] Review record: `docs/reviews/…` (important changes; two for load-bearing ones).
 - [ ] Attempt entries: `memory/attempts.jsonl` ids … (failed attempts included).
 - [ ] Step record: locked before the work (by the approved plan row, or by a person's approval), registration unchanged, analysis written; accepted, or `confirmed` and awaiting acceptance.
+- [ ] New lines of `python3 tools/baseline.py declared` are listed under Changes, each with its reason: an error that is ignored on purpose.
 - [ ] No frozen value changed, or the decision log has the entry.
 - [ ] No data file, run output or unrelated formatting.

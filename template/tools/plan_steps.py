@@ -404,6 +404,8 @@ class StepRow:
     status: str
     blocked_by: list[int] = field(default_factory=list)
     budget: str = ""
+    # The Tests cell, or "" in a plan without the column.
+    tests: str = ""
     # The Kind cell, or "" in a plan written before the column existed (change-scope.md 3.2).
     kind: str = ""
     # The folders that the Touches cell lists; ``None`` when the cell or the column is absent.
@@ -1051,6 +1053,7 @@ class StepsTable:
             return
         complete = -1 not in at.values()
         budget = table.column("resource", [])
+        tests = table.column("tests", [])
         kind = table.column("kind", [])
         touches = table.column("touches", [])
         tier = table.column("tier", [])
@@ -1062,6 +1065,7 @@ class StepsTable:
             row = self._row(line, cell, complete, kinds.get(line) == "own")
             if row is not None:
                 row.budget = row_cells[budget] if budget >= 0 else ""
+                row.tests = row_cells[tests] if tests >= 0 else ""
                 if kind >= 0:
                     row.kind = self._kind(row, row_cells[kind])
                 if touches >= 0:

@@ -29,6 +29,7 @@ from _common import (
     context,
     feedback_text,
     hook_wiring,
+    note_start,
     phase,
     placeholders_in,
     project_dir,
@@ -402,6 +403,8 @@ def main() -> None:
 
     summary = "\n\n".join(lines)
     in_work = records.in_work() if records is not None else []
+    if event.get("source") not in ("compact", "resume"):
+        note_start(root)
     if event.get("source") != "compact" or not in_work:
         context("SessionStart", clip(summary, LIMIT, "the files that it names"))
         return

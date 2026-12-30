@@ -88,6 +88,43 @@ def declared_by(record: step_record.StepRecord) -> set[str]:
     return set(re.findall(r"`([^`]+)`", row.group(1))) if row else set()
 
 
+def undeclared_tests(root: Path) -> dict[int, list[str]]:
+    """Return the rows of the plan whose Tests cell names a test that stays locked for them.
+
+    A test that is committed cannot be edited while the row is in work, unless the registration
+    that the approval of the plan locks names it. A row that has a record, is closed or
+    dropped, or whose registration is not in the plan yet is left out.
+    """
+    import plan_steps
+
+    locks = Locks(root)
+    started = {record.number for record in step_record.StepRecords(root).all()}
+    found: dict[int, list[str]] = {}
+    for number, row in sorted(plan_steps.StepsTable.load(root, required=False).rows.items()):
+        block = step_record.plan_row(root, number)
+        if number in started or row.status in ("closed", "dropped"):
+            continue
+        if row.kind == "setup":
+            stated = CHECKS_NOTE.search(row.done_when)
+        elif block is not None:
+            stated = CHECKS_ROW.search(step_record.plan_parts(block).get("Discretion", ""))
+        else:
+            continue
+        opened = re.findall(r"`([^`]+)`", stated.group(1)) if stated else []
+        named = {text.split("::")[0].strip() for text in re.findall(r"`([^`]+)`", row.tests)}
+        held = [
+            path
+            for path in sorted(named)
+            if path.startswith("tests/")
+            and (root / path).is_file()
+            and locks.committed(path)
+            and not any(covers(entry, path) for entry in opened)
+        ]
+        if held:
+            found[number] = held
+    return found
+
+
 def strictness(text: str) -> str:
     """Return the tables of a ``pyproject.toml`` that set how strict the checks are."""
     kept: list[str] = []

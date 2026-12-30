@@ -77,9 +77,9 @@ A stop holds up its own row, and the questions are asked together at the end of 
 
 **Dispatch by rule, without being told (5.12).** `python3 tools/tickets.py next` lists the rows
 and tickets to dispatch: start one background `row-worker` subagent for each, all in one message,
-at most three or four at once as the cap states. Do not dispatch rows that it holds back, and do not do
-in turn what it lists together. A follow-up reopens the row's own agent, and never starts a
-second one.
+at most three or four at once as the cap states. Do not dispatch rows that it holds back, nor do
+in turn what it lists together. A follow-up reopens the row's own agent. For hours of work without
+a message, `python3 tools/tickets.py goal "<goal>"` prints the `/goal` line that the user pastes.
 
 | Stage | Skill | Rule |
 | --- | --- | --- |

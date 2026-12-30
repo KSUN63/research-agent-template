@@ -17,7 +17,9 @@ Review on six axes, in this order:
 1. **Correctness** — does it meet the contract? State where it silently does not.
 2. **Boundaries** — what malformed input gets through? What fails open instead of closed?
    State a concrete input that produces wrong-but-believable output. That is the most
-   expensive defect class in research code, because nothing looks broken.
+   expensive defect class in research code, because nothing looks broken. Run `python3
+   tools/baseline.py declared`: each line marked `new` is an error that this change ignores on
+   purpose, with the author's reason. Judge whether that reason holds.
 3. **Tests** — do they test the contract, or the implementation back to itself? Report a case
    that would pass this suite while being wrong.
 4. **Reuse** — can this run standalone against fixtures, with no network, no accelerator

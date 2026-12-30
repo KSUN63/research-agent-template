@@ -64,7 +64,7 @@ from plan_steps import (
     row_numbers,
     section,
 )
-from step_record import OUTLINE, StepRecords, plan_approved
+from step_record import OUTLINE, StepRecords, plan_approved, undeclared_tests
 from unslop import Checker
 
 OUT = Path("docs/notebook/plan.html")
@@ -1058,6 +1058,9 @@ def main() -> int:
         overview = PlanOverview(args.root)
         for note in overview.notes:
             print(f"NOTE {note}")
+        held = "" if overview.approved else undeclared_tests(args.root)
+        if held:
+            print(f"NOTE {PLAN}: {held}. The plan cannot be approved before that.")
         mind_map = MindMap(overview)
         page = MindMapPage(mind_map).render() if args.command == "build" else ""
     except Exception as exc:

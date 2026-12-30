@@ -16,8 +16,10 @@ The agent of a ticket works in a worktree of its own while its shell opens in th
 checkout, so a relative path is read after the ``cd`` of its command. A ticket that was
 reopened for a follow-up (``sequencing.md`` 5.12) keeps its lock, although its record is settled.
 
-This guard fails closed, as ``guard_frozen.py`` does. It sees the file tools and the plain
-shell forms only, and it follows a ``cd`` only into a folder that is written out.
+This guard fails closed, as ``guard_frozen.py`` does. ``_shell.py`` reads the command, so a
+``>`` in a commit message is text and a ``>`` in ``bash -c "..."`` is a write. It sees the file
+tools and the plain shell forms only, and it follows a ``cd`` only into a folder that is written
+out.
 ``tools/check_locks.py`` reads the diff in ``tools/verify.py``, pre-commit and CI, and that
 check holds for every way of writing a file.
 """
@@ -38,60 +40,12 @@ from _common import (
     read_event,
     reopened,
 )
+from _shell import ShellError, parts
 
 WRITERS = {"rm", "mv", "cp", "tee", "truncate", "patch", "dd", "ln", "install", "rsync"}
 IN_PLACE = re.compile(r"^-[a-zA-Z]*i")
 REDIRECT = re.compile(r">+[ \t]*([^\s;&|]+)")
 CD = re.compile(r"""[\s({]*cd[ \t]+("[^"]*"|'[^']*'|[^\s)]+)""")
-ENDS_A_WORD = " \t;&|\n"
-
-
-def quoted(part: str) -> list[bool]:
-    """Return, for each character of *part*, whether it stands inside quotes.
-
-    The quote characters themselves count as inside. A quote that is never closed holds to
-    the end of the part, as a shell would read the rest of the line.
-    """
-    inside: list[bool] = []
-    open_quote = ""
-    for letter in part:
-        if open_quote:
-            inside.append(True)
-            open_quote = "" if letter == open_quote else open_quote
-        elif letter in "\"'":
-            open_quote = letter
-            inside.append(True)
-        else:
-            inside.append(False)
-    return inside
-
-
-def redirect_targets(part: str) -> list[str]:
-    """Return the files that the redirects of *part* write, in the order they appear.
-
-    An angle bracket inside quotes is text and not a redirect, so a commit message such as
-    ``-m "... <noreply@example.org>"`` names no file. A quoted target is taken whole, spaces
-    included. A redirect with no target after it is left out: an empty name would otherwise
-    be read as the folder the shell stands in, and every file under it would count as
-    written.
-    """
-    inside = quoted(part)
-    targets: list[str] = []
-    at = 0
-    while at < len(part):
-        if part[at] != ">" or inside[at]:
-            at += 1
-            continue
-        while at < len(part) and part[at] == ">":
-            at += 1
-        while at < len(part) and part[at] in " \t":
-            at += 1
-        start = at
-        while at < len(part) and (inside[at] or part[at] not in ENDS_A_WORD):
-            at += 1
-        if name := part[start:at].strip("'\""):
-            targets.append(name)
-    return targets
 
 
 def block(reason: str) -> None:
@@ -99,41 +53,84 @@ def block(reason: str) -> None:
     raise SystemExit(2)
 
 
-def written_paths(command: str, start: Path) -> list[Path]:
-    """Return the paths that a plain writer in a shell command may change.
+def _writer_targets(words: list[str]) -> list[str]:
+    """Return the words of one simple command that its program may change."""
+    program = words[0] if words else ""
+    if program == "cp":
+        return words[-1:]  # the other words are read
+    if (
+        program in WRITERS
+        or (program == "git" and words[1:2] in (["rm"], ["mv"], ["apply"]))
+        or (program in ("sed", "perl") and any(IN_PLACE.match(w) for w in words[1:]))
+    ):
+        return words[1:]
+    return []
 
-    The shell opens in *start*, and a ``cd`` moves the parts after it. In a subshell or a
-    here-document it may not reach them, so there a path is read against both folders.
+
+def _of_git(words: list[str], here: Path) -> tuple[list[str], Path]:
+    """Return *words* without ``-C <folder>`` of git, and the folder that they work in."""
+    if words[:2] == ["git", "-C"] and len(words) > 2:
+        return ["git", *words[3:]], here / words[2]
+    return words, here
+
+
+def plain_scan(command: str, start: Path, text: bool = False) -> list[Path]:
+    """Return the paths that *command* may change, read without regard to its quotes.
+
+    With *text*, the command is an argument that a program may run or may only print. Its
+    first command then counts for its redirects alone, because ``grep "rm x"`` removes nothing.
     """
     written: list[Path] = []
     here = start
-    for part in re.split(r"&&|\|\||[;|\n]", command):
+    both = "(" in command or "<<" in command
+    for number, part in enumerate(re.split(r"&&|\|\||[;|\n]", command.replace(">|", ">"))):
         moved = CD.match(part)
         if moved:
             to = here / Path(moved.group(1).strip("'\"")).expanduser()
             here = to if to.is_dir() else here
             continue
-        found = redirect_targets(part)
+        found = REDIRECT.findall(part)
         words = [w.strip("'\"()") for w in REDIRECT.sub(" ", part).split()]
-        words = [w for w in words if w]
-        folder = here
-        if words[:2] == ["git", "-C"] and len(words) > 2:
-            folder = here / words[2]
-            words = ["git", *words[3:]]
-        program = words[0] if words else ""
-        if program == "cp":
-            found += words[-1:]  # the other words are read
-        elif (
-            program in WRITERS
-            or (program == "git" and words[1:2] in (["rm"], ["mv"], ["apply"]))
-            or (program in ("sed", "perl") and any(IN_PLACE.match(w) for w in words[1:]))
-        ):
-            found += words[1:]
-        folders = [folder, start] if "(" in command or "<<" in command else [folder]
-        # A name that is empty once its quotes and brackets are gone would stand for the
-        # folder itself, and every file under it would then count as written.
-        names = [name for w in found if (name := w.strip("'\"()"))]
-        written += [f / Path(name).expanduser() for name in names for f in folders]
+        words, folder = _of_git([w for w in words if w], here)
+        found += [] if text and not number else _writer_targets(words)
+        found = [w.strip("'\"()") for w in found]
+        folders = [folder, start] if both else [folder]
+        # A text such as "<name@host>" ends in a `>` that has no target.
+        written += [f / Path(w).expanduser() for w in found if w or not text for f in folders]
+    return written
+
+
+def written_paths(command: str, start: Path) -> list[Path]:
+    """Return the paths that a plain writer in a shell command may change.
+
+    The shell opens in *start*, and a ``cd`` moves the parts after it. In a subshell or a
+    here-document it may not reach them, so there a path is read against every folder of the
+    command. A quoted text is read again as code, because a program may run it; only the text
+    of a message is not (``_shell.py``).
+    """
+    try:
+        found = parts(command)
+    except ShellError:
+        return plain_scan(command, start)
+    written: list[Path] = []
+    here, visited = start, [start]
+    both = any(mark in command for mark in ("(", "<<", "`"))
+    for part in found:
+        words, folder = _of_git(part.words, here)
+        folders = [folder, *visited] if both else [folder]
+        targets = [*part.writes, *_writer_targets(words)]
+        written += [f / Path(w).expanduser() for w in targets if w for f in folders]
+        for text in part.quoted:
+            for f in folders:
+                written += written_paths(text, f) if part.runs_shell else []
+                written += plain_scan(text, f, text=True)
+        for text in part.bodies:
+            for f in folders:
+                written += plain_scan(text, f)
+        if [w for w in words if w != "{"][:1] == ["cd"] and len(words) > 1:
+            to = here / Path(words[-1]).expanduser()
+            here = to if to.is_dir() else here
+            visited.append(here)
     return written
 
 

@@ -103,12 +103,19 @@ Paste that line into a session that was opened in the project folder. For a sess
 terminal:
 
 ```bash
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 \
 claude -p "$(python3 tools/tickets.py goal)" --permission-mode auto \
     --output-format stream-json --verbose > .scratchpad/run.jsonl
 ```
 
-Choose the interactive form when jobs wait in a queue for hours. A `claude -p` session limits a
-background command to about 10 minutes unless told otherwise, so each long wait costs more turns there.
+Keep the variable in the first line. Without it, `claude -p` stops the background subagents, and
+the commands that they left in the background, 10 minutes after the last turn of the main
+conversation, and their partial results are lost. The agents of the tickets are such subagents, and
+one ticket often takes longer. The value is in milliseconds, and 0 means no limit. When the limit
+was hit, a line on stderr opens with "Background tasks still running". A background command of the
+main conversation itself, such as `tickets.py watch`, is not cut off by it.
+
+The command `tickets.py goal` refuses while the plan is not approved.
 
 ## In VS Code
 
@@ -133,7 +140,8 @@ conversations. As of December 2026, these points differ:
 
 The goal ends by itself with one of three verdicts. After `RUN DONE` the full
 `python3 tools/verify.py` has passed on the merged state, and there is a report in
-`docs/reports/`. After `RUN WAITS` there are questions, merges or records for you. After
+`docs/reports/`. After `RUN WAITS` there are questions, merges or records for you. It also lists
+the `confirmed` records that you have not accepted yet. These hold up no row. After
 `RUN SPENT` the budget is used.
 
 **After `RUN WAITS`, your answer alone can carry the run on. The goal line is the safeguard.**
