@@ -612,12 +612,17 @@ def test_record_guard_denies_an_agent_approving_a_row(working: Path) -> None:
         return {"tool_name": "Edit", "tool_input": given, "cwd": str(working)}
 
     whole = text.replace("Status: approved", f"Status: approved\n{line}")
-    for event in (
+    written: dict[str, object] = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": PLAN, "content": whole},
+    }
+    events: tuple[dict[str, object], ...] = (
         change("Status: approved", f"Status: approved\n{line}"),
-        {"tool_name": "Write", "tool_input": {"file_path": PLAN, "content": whole}},
+        written,
         bash(f"sed -i 's/^Status: approved/&\\n{line}/' {PLAN}"),
         bash("python3 tools/step_record.py approve row --row 4 --by A"),
-    ):
+    )
+    for event in events:
         out = json.loads(record_guard(working, event))["hookSpecificOutput"]
         assert out["permissionDecision"] == "deny", event
         assert (

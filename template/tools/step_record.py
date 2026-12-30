@@ -1258,10 +1258,9 @@ def _rows_to_approve(root: Path) -> list[int]:
     numbers = {int(n) for n in re.findall(r"^### Row (\d+)\b", text, flags=re.MULTILINE)}
     try:
         import plan_steps
-
-        numbers |= set(plan_steps.StepsTable.load(root).rows)
-    except ImportError:
-        pass
+    except ImportError:  # a checkout without tools/plan_steps.py reads the sections alone
+        return [n for n in sorted(numbers) if row_lock_text(root, n)]
+    numbers |= set(plan_steps.StepsTable.load(root).rows)
     return [n for n in sorted(numbers) if row_lock_text(root, n)]
 
 
