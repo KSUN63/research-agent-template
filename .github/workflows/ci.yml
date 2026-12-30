@@ -9,6 +9,12 @@ on:
   push:
     branches: [main, dev]
 
+# A new push to a pull request stops the run of the push before it. A push to dev or main has
+# no head_ref and gets a group of its own, so every merge there keeps its run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # The tests of test_generate.py in three parts that run at once. The last part is everything
   # that the others do not name, so a new test always runs. A part that matches no test fails.

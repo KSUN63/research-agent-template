@@ -40,9 +40,10 @@ CHECKS = [
     ["python3", "tools/data_manifest.py", "verify", "--allow-missing"],
     ["python3", "tools/memory.py", "validate"],
     ["python3", "tools/step_record.py", "check"],
-    ["uv", "run", "pytest", "-q", "-m", "not compute and not local_data"],
     ["uv", "run", "pre-commit", "run", "--all-files"],
 ]
+SUITE = ["uv", "run", "pytest", "-q", "-m", "not compute and not local_data"]
+WORKERS = ["-n", "auto", "--maxprocesses", "8"]
 
 
 def copier(dst: Path, **answers: str) -> subprocess.CompletedProcess[str]:
@@ -60,15 +61,16 @@ def run(project: Path, *command: str) -> subprocess.CompletedProcess[str]:
 
 
 @pytest.mark.parametrize(
-    ("package", "domain", "python"),
+    ("package", "domain", "python", "workers"),
     [
-        ("verify_me", "computational-chemistry", "3.12"),
-        ("ab", "machine-learning", "3.11"),
-        ("a_rather_long_package_name_for_a_research_project", "general", "3.13"),
+        # One project runs its suite in one process, as a person who types `pytest` does.
+        ("verify_me", "computational-chemistry", "3.12", []),
+        ("ab", "machine-learning", "3.11", WORKERS),
+        ("a_rather_long_package_name_for_a_research_project", "general", "3.13", WORKERS),
     ],
 )
 def test_generated_project_passes_its_own_checks(
-    package: str, domain: str, python: str, tmp_path: Path
+    package: str, domain: str, python: str, workers: list[str], tmp_path: Path
 ) -> None:
     project = tmp_path / "project"
     done = copier(
@@ -94,7 +96,7 @@ def test_generated_project_passes_its_own_checks(
     assert run(project, *git, "add", ".").returncode == 0
     assert run(project, *git, "commit", "-qm", "init").returncode == 0
 
-    for command in CHECKS:
+    for command in [*CHECKS, [*SUITE, *workers]]:
         done = run(project, *command)
         assert done.returncode == 0, f"{' '.join(command)}\n{done.stdout}\n{done.stderr}"
     assert run(project, "git", "status", "--porcelain").stdout == "", "the checks changed files"

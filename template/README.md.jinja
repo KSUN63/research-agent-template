@@ -144,7 +144,7 @@ item to a plan row or drop it.
 python3 tools/verify.py                        # does the project work? a real unit and every CI check
 python3 tools/verify.py --fast                 # the unit and the quick checks, in seconds
 uv run pytest tests/test_<module>.py           # the tests of one module
-uv run pytest -m "not compute and not local_data"   # what CI runs
+uv run pytest -m "not compute and not local_data" -n auto --maxprocesses 8   # what CI runs
 uv run python tools/baseline.py check         # ruff, ruff format, the repeated rules and mypy, against .baseline.json
 python3 tools/memory.py search <terms>         # was this tried before?
 python3 tools/data_manifest.py verify          # is the data on this machine the listed data?

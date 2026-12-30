@@ -107,7 +107,7 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 
 ## Change 5: the approval covers each row, and what waits on the user is visible
 
-**State: 5.1 and 5.2 are built and wait for the merge of their pull request.** The approval of a
+**State: 5.1 and 5.2 are done and merged into `dev` (#50).** The approval of a
 plan now covers the text of each row that it held, and one command lists everything that waits on
 the user, with the age of each item.
 
@@ -119,17 +119,19 @@ the runs that show the holes and the runs that show them closed, is `diagnostics
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
-| 5.1 | Write one line `Row approved` per row when the plan is approved, refuse `--from-plan` for a row that no line covers, and add `approve row --row <n> --by "<name>"` for a row that was added or reworded afterwards | `--from-plan` refuses an added row, a reworded registration and a weakened setup cell, and names the command. The command refuses a row that already has a record. The guard denies an agent that writes or removes such a line. A plan approved before these lines existed keeps working. **Built, waits for the merge; not yet seen in a live run** | — |
-| 5.2 | `tools/waiting.py`: the records awaiting acceptance, the unanswered decisions, the raised queue items, the marginal work with no approved breakdown and the rows the approval no longer covers, oldest first, each with its age and the command that settles it | The tool prints the five kinds with their ages and exits 0 on a project where nothing waits. The SessionStart hook prints the count and the oldest age, and `/work` and `/reevaluate` name the items that are older than the run. **Built, waits for the merge; not yet seen in a live run** | — |
+| 5.1 | Write one line `Row approved` per row when the plan is approved, refuse `--from-plan` for a row that no line covers, and add `approve row --row <n> --by "<name>"` for a row that was added or reworded afterwards | `--from-plan` refuses an added row, a reworded registration and a weakened setup cell, and names the command. The command refuses a row that already has a record. The guard denies an agent that writes or removes such a line. A plan approved before these lines existed keeps working. **Merged into `dev` (#50); not yet seen in a live run** | — |
+| 5.2 | `tools/waiting.py`: the records awaiting acceptance, the unanswered decisions, the raised queue items, the marginal work with no approved breakdown and the rows the approval no longer covers, oldest first, each with its age and the command that settles it | The tool prints the five kinds with their ages and exits 0 on a project where nothing waits. The SessionStart hook prints the count and the oldest age, and `/work` and `/reevaluate` name the items that are older than the run. **Merged into `dev` (#50); not yet seen in a live run** | — |
 
 ## Upkeep of this repository
 
-**State: 4.1 is done and merged into `dev` (#33).** It removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
+**State: 4.1 is done and merged into `dev` (#33). 4.2 is built and waits for the merge of its
+pull request (#51).** 4.1 removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
 folders that are newer than the tag stay.
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
 | 4.1 | Remove the logs and outputs of the released rounds in `diagnostics/`: the `.txt`, `.log` and `.out` files of the folders that the tag `v0.0.2` holds. Keep each README, the scripts, and `diagnostics/generality/log.jsonl`, which the hook reads | None of those files is left, and no README points to a file that is gone. Where one did, it names the tag that holds the file | — |
+| 4.2 | Shorten the CI of this repository. Its jobs spend their time in the test suite of a generated project, so that suite runs on several cores, with at most eight workers | A generated project passes every check of `tools/verify.py` with the workers. The count of the selected tests and the list of the known failing tests are right with them, and `diagnostics/ci-time/` holds the times with and without it, on one machine and in CI. **Built, waits for the merge** | — |
 
 ## Release v0.1.0
 
@@ -157,6 +159,10 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
 - Existing step records keep their hashes.
 - A run prints `RUN DONE` only after the full `tools/verify.py` passed, and a ticket that is not
   marginal ends only on the full form. A project without a committed `uv.lock` passes neither.
+- CI and `tools/verify.py` run the test suite with `-n auto --maxprocesses 8`, and the project
+  depends on `pytest-xdist` for it. After the update, run `uv lock` and `uv sync --all-extras`, and
+  commit `uv.lock`. Two tests that use the same file, port or device can fail when they run at the
+  same moment, and `sequencing.md` 5.2 says what to do then.
 - `tickets.py end` asks for a review record of the committed work, with the lines `reviewed-state`
   and `reviewed-by`, from every ticket that is not marginal and not in a setup row. A ticket that had
   ended before the update and is not merged yet is asked for it too, and is reopened for it.

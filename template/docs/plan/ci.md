@@ -27,7 +27,8 @@ A folder that adopts the template records the findings that it already has in
 `.baseline.json`, in row 0 of its plan (`/adopt`), so that CI passes from the first push:
 
 ```bash
-uv run pytest -m "not compute and not local_data" --known-failures-out .scratchpad/failing.json
+uv run pytest -m "not compute and not local_data" -n auto --maxprocesses 8 \
+    --known-failures-out .scratchpad/failing.json
 uv run python tools/baseline.py init --failing-tests .scratchpad/failing.json
 uv run python tools/baseline.py check     # what CI and pre-commit run
 uv run python tools/baseline.py update    # after a fix, writes back the counts that fell
