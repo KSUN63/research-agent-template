@@ -4,25 +4,11 @@ Seven recent runs of this repository's CI took between 9 and 33 minutes, with a 
 16. The three test jobs run at the same time, so the wall clock is the slowest of them. This
 folder holds the measurements that found the cause and the change that followed.
 
-## What the clock showed, before the change
-
-One run, 52461182370, by job:
-
-| Job | Took | What it runs |
-| --- | --- | --- |
-| `tests (ticket)` | 18.3 min | one test, which runs a generated project's whole `verify` twice |
-| `tests (projects)` | 10.5 min | three generated projects, one per language version, one after another |
-| `tests (rest)` | 9.0 min | every other test of `tests/test_generate.py` |
-
-Inside `tests (rest)` of a later run, two tests took 359.87 s and 348.51 s of the job's
-732.77 s. Both generate a project and run its checks. The pattern repeats in every job: the
-time is spent inside the generated project, not in the template's own code.
-
 ## Where the time goes inside a generated project
 
-`time_checks.py` generates one project and times the checks that its CI workflow runs. The
-recorded run is `before.txt`, taken on a ten-core machine with an earlier form of the
-script, which also timed `ruff`, `mypy` and `verify.py --fast` on their own:
+Every job generates a project and runs its checks. `time_checks.py` does the same once and
+times each check. The recorded run is `before.txt`, taken on a ten-core machine with an
+earlier form of the script, which also timed `ruff`, `mypy` and `verify.py --fast` alone:
 
 | Check | Took |
 | --- | --- |
@@ -32,32 +18,53 @@ script, which also timed `ruff`, `mypy` and `verify.py --fast` on their own:
 | `pre-commit run --all-files` | 1.3 s |
 | everything else together | 3.3 s |
 
-The suite is 96 percent of the 226 seconds. No other check is worth touching.
+The suite is 96 percent of the 226 seconds, so it is the only check worth making faster.
 
 ## The change
 
-The suite now runs with `-n auto`, one worker per core. `after.txt` holds a run of
-`time_checks.py` that times the suite both ways in one go on a ten-core machine:
+The suite runs with `-n auto --maxprocesses 8`, which starts one worker process per core and
+at most eight. The figures come from the same ten-core machine. `after.txt` holds the first
+two lines, and the other three were timed on their own:
 
 | Run | Took |
 | --- | --- |
 | the suite, test after test | 254.1 s |
-| the same suite, one worker per core | 47.0 s |
-| `tools/verify.py` of the project, every check, without the flag | 7 min 21 s |
-| `tools/verify.py` of the project, every check, with the flag | 1 min 32 s |
+| the suite with `-n auto`, ten workers | 47.0 s |
+| the suite with the limit, eight workers | 36.6 s |
+| `tools/verify.py`, all 25 checks, without workers | 7 min 21 s |
+| `tools/verify.py`, all 25 checks, with the limit | 1 min 16 s |
 
-The last two lines are the figure that matters, because the job that decides the wall clock
-runs `verify` twice. All 25 checks passed in both runs.
+Each figure is one run, so the difference between eight and ten workers may be chance. There
+is no sign that the limit costs time on this machine. The limit is there because `verify` runs
+on the machine where the work happens, and one worker per core would take the whole of a
+cluster node that other people share.
 
-Two smaller things went with it:
+## What CI showed
 
-- `tests/subset_count.py` printed `selected 0 of 0 collected tests` under `-n`, because each
-  worker collects and counts the suite while the process that prints the summary has none of
-  its own. The worker now hands its counts over at the end of its session. The test
-  `test_the_counts_of_the_subset_hold_when_workers_split_the_run` was seen to fail against
-  the old plugin and to pass against the new one, as rule 4.6 asks.
-- A new push to a pull request now stops the run of the push before it. Pushes to `dev` and
-  `main` keep a run each, so a merge never cancels the run of the merge before it.
+| Job | Before, run 52837077320 | First version, run 52844687088 |
+| --- | --- | --- |
+| `tests (ticket)` | 16 min 30 s | 5 min 59 s |
+| `tests (rest)` | 12 min 32 s | 6 min 25 s |
+| `tests (projects)` | 7 min 39 s | 8 min 2 s |
+| the whole run | 16 min 47 s | 8 min 24 s |
+
+`tests (projects)` did not become faster. It runs a list of commands in
+`tests/test_generate.py` and not the workflow of the project, and that list still ran the
+suite in one process. Two of its three projects now use the workers. The third keeps one
+process, because that is what a person who types `pytest` gets. The pull request (#51) gives
+the times of the final version.
+
+## The two plugins that count or hold tests
+
+- `subset_count.py` printed `selected 0 of 0 collected tests` with workers. Each worker
+  collects and counts the suite, and the process that prints the summary has no count of its
+  own. The worker now hands its counts over at the end of its session. The new test failed on
+  the old plugin and passes on the new one, as rule 4.6 asks.
+- `known_failures.py` needed no change. `known_failures_probe.py` runs five cases and the
+  option `--known-failures-out` with and without workers, and `known-failures.txt` shows the
+  same answer each way. One case is a listed test that is gone, where the error is raised
+  inside a worker and the run still ends with exit code 4. The test of the plugin now runs
+  both ways, and its new variant failed on a plugin that ignores the list inside workers.
 
 ## What the trial caught
 
@@ -71,22 +78,28 @@ it is absent. `after.txt` is the run after that repair, where every check passes
 ## What was tried and dropped
 
 `--dist loadfile` keeps every test of one file in one worker, which would protect a suite
-whose tests share state within a file. It had not finished the suite after six minutes,
-against 44 seconds for the default split, because one file holds a large share of the tests.
-The default split stands, and `sequencing.md` 5.2 says what to do when two tests cannot run
-at the same time.
+whose tests share state within a file. It took 2 min 38 s with ten workers, against 47 s for
+the default split, because `test_tools.py` alone holds 317 of the 789 tests. The default split
+stands, and `sequencing.md` 5.2 says what to do when two tests cannot run at the same time.
 
-A new key for the package cache was tried and dropped as well. `setup-uv` warns on every run
-that the key of this repository never changes, because there is no `uv.lock` here. The
-warning is true and costs almost nothing. On the ten-core machine an environment built from
-an empty cache took 2.2 s, the next one with the same cache took 0.1 s, and one built after
-the prune took 1.4 s. `setup-uv` prunes the cache before it saves it, which cut 127 MB to
-1 MB, so a new key would not have kept the downloaded packages in any case.
+A new key for the package cache was dropped as well. `setup-uv` warns on every run that the
+key of this repository never changes, because there is no `uv.lock` here. The warning is true
+and costs almost nothing. On the ten-core machine an environment built from an empty cache
+took 2.2 s, the next one with the same cache took 0.1 s, and one built after the prune took
+1.4 s. `setup-uv` prunes the cache before it saves it, which cut 127 MB to 1 MB, so a new key
+would not have kept the downloaded packages in any case.
+
+## Two smaller changes
+
+- A new push to a pull request now stops the run of the push before it. Pushes to `dev` and
+  `main` keep a run each, so a merge never cancels the run of the merge before it.
+- The README, the CI page and the adopt skill of a generated project give the command that CI
+  runs. The adopt skill proves its first row with that command, so a folder whose tests cannot
+  run at the same time shows it there and not on the first push.
 
 ## What this does not fix
 
-- Each heavy test still generates a project and builds an environment of its own. A shared
-  environment would save more, and would need the tests to stop assuming a fresh folder.
-- The job `tests (rest)` runs its two long tests one after another. Running the outer file
-  with two workers would overlap them, at the cost of running eight processes on a four-core
-  runner. It is worth measuring once the figures from the change itself are in.
+`tests (ticket)` is one test that runs `verify` twice, and `tests (rest)` holds two tests of
+almost three minutes each. Both jobs take about six minutes, so splitting one of them would
+save less than half a minute. The next saving has to come from the suite of a generated
+project itself, and nobody has measured yet which of its tests are the slow ones.

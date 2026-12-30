@@ -131,7 +131,7 @@ folders that are newer than the tag stay.
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
 | 4.1 | Remove the logs and outputs of the released rounds in `diagnostics/`: the `.txt`, `.log` and `.out` files of the folders that the tag `v0.0.2` holds. Keep each README, the scripts, and `diagnostics/generality/log.jsonl`, which the hook reads | None of those files is left, and no README points to a file that is gone. Where one did, it names the tag that holds the file | — |
-| 4.2 | Shorten the CI of this repository. Its jobs spend their time in the test suite of a generated project, so that suite runs with one worker per core | A generated project passes every check of `tools/verify.py` with the flag, the count of the selected tests is right under it, and `diagnostics/ci-time/` holds the times with and without it, on one machine and in CI. **Built, waits for the merge** | — |
+| 4.2 | Shorten the CI of this repository. Its jobs spend their time in the test suite of a generated project, so that suite runs on several cores, with at most eight workers | A generated project passes every check of `tools/verify.py` with the workers. The count of the selected tests and the list of the known failing tests are right with them, and `diagnostics/ci-time/` holds the times with and without it, on one machine and in CI. **Built, waits for the merge** | — |
 
 ## Release v0.1.0
 
@@ -159,6 +159,10 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
 - Existing step records keep their hashes.
 - A run prints `RUN DONE` only after the full `tools/verify.py` passed, and a ticket that is not
   marginal ends only on the full form. A project without a committed `uv.lock` passes neither.
+- CI and `tools/verify.py` run the test suite with `-n auto --maxprocesses 8`, and the project
+  depends on `pytest-xdist` for it. After the update, run `uv lock` and `uv sync --all-extras`, and
+  commit `uv.lock`. Two tests that use the same file, port or device can fail when they run at the
+  same moment, and `sequencing.md` 5.2 says what to do then.
 - `tickets.py end` asks for a review record of the committed work, with the lines `reviewed-state`
   and `reviewed-by`, from every ticket that is not marginal and not in a setup row. A ticket that had
   ended before the update and is not merged yet is asked for it too, and is reopened for it.
