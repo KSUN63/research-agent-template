@@ -35,9 +35,18 @@ The suite is 96 percent of the 226 seconds. No other check is worth touching.
 
 ## The change
 
-The suite now runs with `-n auto`, one worker per core. The same 788 tests take 43.9 s
-instead of 217.7 s on the same machine, a cut of about five times. `after.txt` holds a run
-of `time_checks.py` that times the suite both ways in one go.
+The suite now runs with `-n auto`, one worker per core. `after.txt` holds a run of
+`time_checks.py` that times the suite both ways in one go on a ten-core machine:
+
+| Run | Took |
+| --- | --- |
+| the suite, test after test | 254.1 s |
+| the same suite, one worker per core | 47.0 s |
+| `tools/verify.py` of the project, every check, without the flag | 7 min 21 s |
+| `tools/verify.py` of the project, every check, with the flag | 1 min 32 s |
+
+The last two lines are the figure that matters, because the job that decides the wall clock
+runs `verify` twice. All 25 checks passed in both runs.
 
 Three smaller things went with it:
 
@@ -54,12 +63,12 @@ Three smaller things went with it:
 
 ## What the trial caught
 
-The first run of the changed template failed three checks, and `after.txt` is that run. The
-new test had written `pytest.importorskip("xdist")`, and the project's own rule check refused
-it: `skipped-test: 1, baseline 0`, "pytest.importorskip hides a test that does not run". The
-rule is right, and the package is a declared dependency of every generated project, so the
-test now runs it outright and fails if the package is absent. `after-fixed.txt` is the run
-after that repair, where every check passes.
+The first run of the changed template failed three checks. The new test had written
+`pytest.importorskip("xdist")`, and the project's own rule check refused it:
+`skipped-test: 1, baseline 0`, "pytest.importorskip hides a test that does not run". The rule
+is right, because a test that skips itself is a test that never ran. The package is a
+declared dependency of every generated project, so the test now uses it outright and fails if
+it is absent. `after.txt` is the run after that repair, where every check passes.
 
 ## What was tried and dropped
 
