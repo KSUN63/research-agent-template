@@ -220,6 +220,52 @@ def test_the_hook_allows_running_reading_and_restoring_a_check(repo: Path, comma
     assert guard(repo, "Bash", command=command) == ""
 
 
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"echo x >> {TEST}",
+        f"echo x 2> {TEST}",
+        f"echo x &> {TEST}",
+        f"echo x >| {TEST}",
+        f"echo x >& {TEST}",
+        f"true && echo x > '{TEST}'",
+        f"echo $(echo x > {TEST})",
+        f"echo `echo x > {TEST}`",
+        f'bash -c "echo x > {TEST}"',
+        'sh -lc "cd tests && echo x > test_a.py"',
+        f"bash -c $'echo x \\x3e {TEST}'",
+        f"eval echo x \\> {TEST}",
+        f"bash <<'EOF'\necho x > {TEST}\nEOF",
+        f"cat > {TEST} <<'EOF'\nx = 2\nEOF",
+        f'echo "echo x > {TEST}" | sh',
+        'echo x > te""sts/test_a.py',
+        f'git commit -m "x" > {TEST}',
+        f'git commit -m "$(echo x > {TEST})"',
+        f"git commit -m 'echo x > {TEST}' | sh",
+        f'echo "not closed > {TEST}',
+    ],
+)
+def test_the_hook_sees_a_redirect_in_every_form(repo: Path, command: str) -> None:
+    assert '"deny"' in guard(repo, "Bash", command=command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'git commit -m "Add the reader\n\nCo-Authored-By: A <a@example.org>"',
+        "git commit -m \"$(cat <<'EOF'\nAdd it\n\nBy: A <a@example.org>\nEOF\n)\"",
+        f"git add . && git commit -qm 'State the case a > {TEST}'",
+        f"git commit -F - <<'EOF'\nThe output went > {TEST} before.\nEOF",
+        f'python3 tools/tickets.py ask 3 "May the row write > {TEST} now?"',
+        'gh pr create --title t --body "By A <a@example.org>"',
+        "awk '$1 > 3' src/a.py",
+    ],
+)
+def test_the_hook_reads_no_redirect_in_the_text_of_a_message(repo: Path, command: str) -> None:
+    assert guard(repo, "Bash", command=command) == ""
+
+
 def test_the_hook_locks_a_committed_test_while_a_step_is_in_work(repo: Path) -> None:
     assert '"deny"' in guard(repo, "Edit", file_path=TEST)
     assert '"deny"' in guard(repo, "Write", file_path=str(repo / "tools" / "check_locks.py"))

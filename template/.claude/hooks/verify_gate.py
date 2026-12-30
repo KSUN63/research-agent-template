@@ -2,7 +2,9 @@
 """Stop: run the fast version of ``tools/verify.py`` when a turn changed the work.
 
 The gate acts in the implementation phase, and only when the code, the checks or the records
-of the plan differ from the last commit. It runs once per state of those files. A failure
+of the plan differ from the last commit, or when commits changed them since the state that the
+gate judged last. ``session_start.py`` notes the commit that a session starts from, so a turn
+that commits all of its work is judged too. It runs once per state of those files. A failure
 blocks the end of the turn once, with the output; when the same state returns, the turn ends
 and a message says that the state still fails, so that a person decides.
 
@@ -22,24 +24,25 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _common import (
+    VERIFY_MARKER,
     BadEvent,
     CodeFolders,
     changed_under,
+    differing,
     emit,
     git,
-    has_ticket,
-    holding_checkout,
+    hand_worktree,
+    note_start,
     phase,
     project_dir,
     read_event,
     state_of,
+    work_base,
 )
 
-MARKER = Path(".claude") / ".verify_gate_state"
 WATCHED = (
     "tests",
     "tools",
@@ -59,11 +62,17 @@ WATCHED = (
 TIMEOUT = 240
 
 
-def judged_checkout(event: dict[str, Any]) -> Path:
-    """Return the checkout whose work the end of this turn is judged on."""
-    root = project_dir(event)
-    folder = holding_checkout(root, Path(event.get("cwd") or root) / "x")
-    return root if folder != root and has_ticket(folder) else folder
+def committed_since(root: Path, head: str, before: list[str]) -> list[str] | None:
+    """Return the watched paths that commits changed since the state in the marker.
+
+    *before* holds the lines of the marker. Without one, the work of a linked worktree counts
+    from the commit where its branch left the main checkout, and in the main checkout the
+    present commit becomes the start. ``None`` says that git cannot compare the two commits.
+    """
+    last = before[0].split(" ")[0] if before else work_base(root)
+    if last in ("HEAD", head):
+        return []
+    return differing(root, last, [*CodeFolders(root).folders, *WATCHED])
 
 
 def main() -> None:
@@ -71,19 +80,26 @@ def main() -> None:
         event = read_event()
     except BadEvent:
         event = {}
-    root = judged_checkout(event)
+    root = hand_worktree(event) or project_dir(event)
     if event.get("stop_hook_active") or not (root / "tools" / "verify.py").is_file():
         return
     head = git(root, "rev-parse", "HEAD")
     if head is None or phase(root)[0] != "implementation":
         return
+    head = head.strip()
     changed = changed_under(root, [*CodeFolders(root).folders, *WATCHED])
-    if not changed:
-        return
-
-    state = f"{head.strip()} {state_of(root, changed)}"
-    marker = root / MARKER
+    marker = root / VERIFY_MARKER
     before = marker.read_text().split("\n") if marker.is_file() else []
+    state = f"{head} {state_of(root, changed or [])}"
+    if not changed:
+        moved = committed_since(root, head, before)
+        if moved == [] and before[:1] != [state]:
+            if not before:
+                note_start(root, head)
+            return
+        if moved and before and before[0].split(" ")[1:] == [state_of(root, moved)]:
+            before[0] = state  # the state that was judged is now committed, and no other work
+            marker.write_text("\n".join(before))
     if before[:1] == [state]:
         if before[1:2] == ["fail"]:
             emit(

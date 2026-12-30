@@ -212,9 +212,10 @@ other change of the path goes back to step 2.
   plan locks them, and the step then starts without a second approval.
 - **Name the committed checks that a row will edit**, in the row `Checks that change` of its
   Discretion part, with each path in backticks (`working-method.md` 4.10). Every other
-  committed test stays locked during the step. The row that adds the first real endpoint
-  names `tests/fixtures/verify_unit.json`, because `/verify` then runs a unit of that endpoint
-  in place of the example.
+  committed test stays locked during the step, and the approval refuses a plan whose row names
+  one under `Tests` without opening it. A new test goes in a new file. The row that adds the
+  first real endpoint names `tests/fixtures/verify_unit.json`, because `/verify` then runs a
+  unit of that endpoint in place of the example.
 - **Write one only for a row whose expectation can be stated now.** The expectation of step 4
   often depends on the result of step 3, and a registration written before that result states
   an expectation under assumptions that nothing has tested yet. Leave such a row without a
@@ -299,5 +300,13 @@ with `Status: draft` and every row that can state its registration now has one u
 `python3 tools/plan_map.py check` pass, the critic's comments are answered, every open item
 of an earlier roadmap has a destination, and the plan is presented.
 The user then approves the plan. After the approval, offer to commit both files on a branch
-named `plan/<date>`. Implementation is a separate
-session (`/work`).
+named `plan/<date>`. Implementation is a separate session (`/work`).
+
+Offer one more thing in the same message: a run, in which a session works through the approved
+rows for hours without a message for each step. It suits a plan with several rows that are ready
+or that follow from each other. With the user's yes, and once the plan is committed, print its
+line and tell the user to paste it into a new session (`docs/long-runs.md`):
+
+```bash
+python3 tools/tickets.py goal "<what the run is to reach, in one sentence>"
+```

@@ -42,6 +42,7 @@ from _common import (
     shell_may_write,
     step_records,
 )
+from _shell import ShellError, parts
 
 GUARDED = Path("docs") / "plan" / "steps"
 PLAN = Path("docs") / "plan" / "PLAN.md"
@@ -78,16 +79,39 @@ def deny(reason: str) -> None:
     )
 
 
+def runs_person_command(command: str) -> bool:
+    """Return whether the command may run ``step_record.py approve`` or ``accept``."""
+    try:
+        found = parts(command)
+    except ShellError:
+        return bool(PERSON_COMMAND.search(command))
+    for part in found:
+        named = [i for i, word in enumerate(part.words) if "step_record.py" in word]
+        if named and {"approve", "accept"} & set(part.words[named[0] :]):
+            return True
+        if any(PERSON_COMMAND.search(text) for text in [*part.quoted, *part.bodies]):
+            return True
+    return False
+
+
 def may_run_approval_hook(command: str) -> bool:
     """Return whether a part of the command names the hook and is not a known harmless program."""
-    parts = re.split(r"&&|\|\||[;|\n]", command)
-    programs = [part.split()[0] for part in parts if "record_approva" in part]
-    return any(program not in HARMLESS for program in programs)
+    mark = "record_approva"
+    try:
+        found = parts(command)
+    except ShellError:
+        texts = [t for t in re.split(r"&&|\|\||[;|\n]", command) if mark in t]
+        return any(text.split()[0] not in HARMLESS for text in texts)
+    return any(
+        any(mark in body for body in part.bodies)
+        or (part.words and part.words[0] not in HARMLESS and part.names(mark))
+        for part in found
+    )
 
 
 def shell_reason(command: str) -> str | None:
     """Return why a shell command is denied, or ``None``."""
-    if PERSON_COMMAND.search(command):
+    if runs_person_command(command):
         return (
             "`step_record.py approve` and `accept` record the decision of a person, so a "
             "person runs them. The record is ready when the user has read it; give the user "
@@ -100,7 +124,7 @@ def shell_reason(command: str) -> str | None:
         )
     if "Breakdown approved:" in command and shell_may_write(command, PLAN, GIT_ALLOWED):
         return BREAKDOWN_REASON
-    if GUARDED.as_posix() in command and shell_may_write(command, GUARDED, GIT_ALLOWED):
+    if shell_may_write(command, GUARDED, GIT_ALLOWED):
         return (
             f"This command may write under {GUARDED}, where this guard cannot compare the "
             "result with the locked registration. The Write and Edit tools change a step "

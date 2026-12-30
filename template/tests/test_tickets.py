@@ -260,11 +260,43 @@ def test_start_refuses_while_the_plan_is_not_committed_or_not_approved(repo: Pat
     plan.write_text(plan.read_text().replace("Status: approved", "Status: draft"))
     assert "not committed" in refused(repo, "start", "1")
     git(repo, "commit", "-qam", "draft")
+    assert "is not approved" in refused(repo, "goal", "Measure.")
     assert "no locked record" in refused(repo, "start", "1")
     assert len(git(repo, "worktree", "list").splitlines()) == 1
     assert "step/1" not in git(repo, "branch")
+    plan.write_text(plan.read_text().replace("Status: draft", "Status: approved"))
     ok(repo, "goal", "Measure.")
-    assert verdict(repo) == "RUN WAITS"
+    plan.write_text(plan.read_text().replace("Status: approved", "Status: draft"))
+    assert verdict(repo) == "RUN WAITS", "a revision during a run"
+    assert "is not approved" in refused(repo, "goal"), "the line of the open run, too"
+
+
+def test_a_run_that_waits_names_the_confirmed_records_to_accept(repo: Path) -> None:
+    """They hold up nothing, so the user hears of them and the verdict does not change."""
+    ok(repo, "goal", "Measure it.", "--rows", "1")
+    ok(repo, "start", "1")
+    finish(repo, 1)
+    ok(repo, "end", "1")
+    command = '`python3 tools/step_record.py accept 1 --by "<name>"`'
+    said = ok(repo, "check")
+    assert said.startswith("RUN WAITS") and "which the user merges" in said
+    assert f"accepts it after the merge with {command}" in said
+    git(repo, "merge", "-q", "--no-edit", state(repo, 1).branch)
+    said = ok(repo, "next")
+    assert "which hold up nothing" in said and f"accepts it with {command}" in said
+    ok(repo, "verify")
+    assert verdict(repo) == "RUN DONE", "an acceptance holds up nothing (5.8)"
+
+
+def test_the_brief_names_the_queue_and_where_a_run_is_recorded(repo: Path) -> None:
+    said = ok(repo, "start", "1")
+    assert "new items in docs/plan/queue.md" in said
+    assert "tools/runs.py` in memory/runs.jsonl" in said and "log below runs/" in said
+    folder = state(repo, 1).folder
+    (folder / "runs").mkdir()
+    (folder / "runs" / "job-1.log").write_text("done\n")
+    finish(repo, 1)
+    ok(repo, "end", "1")
 
 
 def test_the_goal_line_holds_the_rows_the_check_and_the_budget(repo: Path) -> None:
@@ -602,6 +634,20 @@ def test_a_ticket_may_pause_while_its_check_runs_in_the_background(repo: Path) -
     held = state(repo, 1)
     assert held.state == module.ENDED and held.agent == "agent-7"
     assert "No ticket waits" in ok(repo, "watch", "--minutes", "0")
+
+
+def test_the_pause_may_be_recorded_before_its_end_starts(repo: Path) -> None:
+    """The recipe starts `end` in the background, so nothing says which of the two is first."""
+    ok(repo, "start", "1", "2")
+    for row in (1, 2):
+        finish(repo, row)
+    ok(repo, "pause", "1", "--until", "test -f .scratchpad/end.done")
+    ok(repo, "end", "1")
+    assert state(repo, 1).state == module.ENDED
+    ok(repo, "pause", "2", "--until", "test -f runs/job.done")
+    assert "row 2 is waiting" in refused(repo, "end", "2"), "a job that still runs"
+    recipe = (ROOT / ".claude" / "agents" / "row-worker.md").read_text()
+    assert f'--until "{module.END_WAIT}"' in recipe
 
 
 # -- the full form before a run is done --------------------------------------------------
@@ -953,6 +999,25 @@ def test_the_turn_end_gate_judges_the_checkout_in_which_the_session_works(
     (repo / "src").mkdir()
     (repo / "src" / "m.py").write_text("broken = 1\n")
     assert gate(state(repo, 1).folder) == "block", "the lead is judged on its own checkout"
+
+
+def test_a_session_in_the_worktree_of_a_ticket_leaves_its_commits_to_end(repo: Path) -> None:
+    """`end` has its own state of a review, so the gate asks for no second one."""
+    ok(repo, "start", "1")
+    folder = state(repo, 1).folder
+    add_code(folder, "whole = 1\n")
+    finish(repo, 1)
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(folder)}
+    for hook in ("stop_gate.py", "verify_gate.py"):
+        done = subprocess.run(
+            [sys.executable, str(repo / ".claude" / "hooks" / hook)],
+            input=json.dumps({"hook_event_name": "Stop", "cwd": str(folder)}),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (done.returncode, done.stdout) == (0, ""), hook
 
 
 def test_a_new_session_hears_of_an_open_run(repo: Path) -> None:

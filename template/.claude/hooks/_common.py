@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from _shell import ShellError, only_reads, parts
+
 
 class BadEvent(Exception):
     """The hook input is absent or is not a JSON object."""
@@ -286,6 +288,88 @@ def changed_under(root: Path, folders: list[str] | None = None) -> list[str] | N
     return sorted(set(paths))
 
 
+def work_base(root: Path) -> str:
+    """Return the commit that the work in the checkout *root* started from.
+
+    In a linked worktree that is the commit where its branch left the main checkout, so the
+    work stays visible after it is committed. In the main checkout it is ``HEAD``, and also in
+    the worktree of a ticket, whose committed work ``tools/tickets.py end`` judges.
+    """
+    main = main_checkout(root)
+    if main == root or has_ticket(root):
+        return "HEAD"
+    lead = git(main, "rev-parse", "HEAD")
+    base = git(root, "merge-base", "HEAD", lead.strip()) if lead else None
+    return base.strip() if base else "HEAD"
+
+
+def differing(root: Path, base: str, folders: list[str]) -> list[str] | None:
+    """Return the tracked paths in *folders* whose content differs from the commit *base*."""
+    out = git(root, "diff", "--name-only", "--no-renames", "-z", base, "--", *folders)
+    return None if out is None else [path for path in out.split("\0") if path]
+
+
+def work_under(root: Path, folders: list[str]) -> list[str] | None:
+    """Return the paths in *folders* that the work in the checkout *root* changed.
+
+    In the main checkout these are the paths that differ from the last commit. In a linked
+    worktree they are the ones that differ from :func:`work_base`, with the new files.
+    """
+    changed = changed_under(root, folders)
+    base = work_base(root)
+    if changed is None or base == "HEAD":
+        return changed
+    since = differing(root, base, folders)
+    return None if since is None else sorted({*changed, *since})
+
+
+VERIFY_MARKER = Path(".claude") / ".verify_gate_state"
+
+
+def note_start(root: Path, head: str | None = None) -> None:
+    """Note the present commit as the one from which ``verify_gate.py`` counts the work.
+
+    A state that the gate has judged at this commit, and a failure, are kept.
+    """
+    marker = root / VERIFY_MARKER
+    head = head or (git(root, "rev-parse", "HEAD") or "").strip()
+    before = marker.read_text().split("\n") if marker.is_file() else []
+    if not head or before[1:2] == ["fail"] or (before and before[0].startswith(head)):
+        return
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(f"{head} start\n")
+
+
+def hand_worktree(event: dict[str, Any]) -> Path | None:
+    """Return the linked worktree in which the session works a row by hand, or ``None``.
+
+    It is the checkout that holds the session's working folder, when that is not the lead's.
+    The worktree of a ticket is left out: ``tools/tickets.py end`` judges the work there.
+    """
+    root = project_dir(event)
+    folder = holding_checkout(root, Path(event.get("cwd") or root) / "x")
+    return None if folder == root or has_ticket(folder) else folder
+
+
+def emit_together(root: Path, judged: dict[Path, dict[str, str]]) -> None:
+    """Emit what a Stop gate says about several checkouts as one answer.
+
+    *judged* maps a checkout to its answer, which may be empty. What is said about another
+    checkout than *root* names its folder.
+    """
+    said: dict[str, list[str]] = {}
+    for folder, payload in judged.items():
+        for key in ("reason", "systemMessage"):
+            if payload.get(key):
+                where = "" if folder == root else f"In the worktree {folder}: "
+                said.setdefault(key, []).append(where + payload[key])
+    answer = {key: "\n\n".join(texts) for key, texts in said.items()}
+    if "reason" in answer:
+        answer["decision"] = "block"
+    if answer:
+        emit(answer)
+
+
 def state_of(root: Path, paths: list[str]) -> str:
     """Return a hash of the content of *paths*. A deleted file contributes its absence."""
     digest = hashlib.sha256()
@@ -300,27 +384,54 @@ READ_ONLY = {"cat", "ls", "head", "tail", "grep", "rg", "wc", "diff", "sha256sum
 READ_ONLY_GIT = frozenset({"diff", "log", "show", "status", "blame"})
 
 
-def shell_may_write(
-    command: str, folder: Path, git_allowed: frozenset[str] = READ_ONLY_GIT
-) -> bool:
-    """Return whether a shell command that mentions *folder* may write to it.
+REDIRECT = re.compile(r">+[|&]?[ \t]*(\S+)")
 
-    A redirection whose target names *folder* counts as a write, and so does every program
-    that is not in the short list of readers. A redirection to another place, such as
-    ``2>/dev/null``, does not. *git_allowed* holds the git subcommands that the caller
-    accepts.
-    """
-    name = folder.as_posix()
-    if any(name in target for target in re.findall(r">+[ \t]*(\S+)", command)):
+
+def _text_may_write(command: str, name: str, git_allowed: frozenset[str]) -> bool:
+    """Judge a command that cannot be read as shell code by its plain text."""
+    if any(name in target for target in REDIRECT.findall(command)):
         return True
     command = re.sub(r"\d*>+[ \t]*&?\S+", " ", command)
     for part in re.split(r"&&|\|\||[;|\n]", command):
         words = part.split()
-        if not words or folder.as_posix() not in part:
+        if not words or name not in part:
             continue
         if words[0] == "git" and len(words) > 1 and words[1] in git_allowed:
             continue
         if words[0] not in READ_ONLY:
+            return True
+    return False
+
+
+def shell_may_write(
+    command: str, folder: Path, git_allowed: frozenset[str] = READ_ONLY_GIT
+) -> bool:
+    """Return whether a shell command that names *folder* may write to it.
+
+    A redirection whose target names *folder* counts as a write, also inside a quoted text,
+    and so does every program that is not in the short list of readers. A redirection to
+    another place, such as ``2>/dev/null``, does not, and neither does the message of a commit.
+    Python code that is written out in the command passes when it is sure to read only
+    (``_shell.only_reads``). *git_allowed* holds the git subcommands that the caller accepts.
+    """
+    name = folder.as_posix()
+    try:
+        found = parts(command)
+    except ShellError:
+        return _text_may_write(command, name, git_allowed)
+    for part in found:
+        texts = [*part.quoted, *part.bodies]
+        targets = [*part.writes, *(t for text in texts for t in REDIRECT.findall(text))]
+        if any(name in target for target in targets):
+            return True
+        if not part.names(name) or (part.python and only_reads(part.python)):
+            continue
+        if any(name in body for body in part.bodies):
+            return True
+        words = part.words
+        if words[:1] == ["git"] and len(words) > 1 and words[1] in git_allowed:
+            continue
+        if words and words[0] not in READ_ONLY:
             return True
     return False
 

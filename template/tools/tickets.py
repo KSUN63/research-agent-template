@@ -121,6 +121,14 @@ REVIEWED = re.compile(r"^[\s>*`-]*reviewed-state:[\s*`]*([0-9a-f]{16})\b", re.MU
 REVIEWER = re.compile(r"^[\s>*`-]*reviewed-by:[\s*`]*(.*?)[\s*`]*$", re.MULTILINE)
 VERIFY_TIMEOUT = 7200  # seconds for one run of tools/verify.py, whatever its form
 
+# The wait of an agent whose `end` runs in the background, as row-worker.md writes it.
+END_WAIT = "test -f .scratchpad/end.done"
+RUNS_BRIEF = (
+    "Register a job, or any other run that spends computing time, with `python3 tools/runs.py` in "
+    "memory/runs.jsonl before it starts (memory-and-data.md 6.12), and write its output and its "
+    "log below runs/ in the worktree, which git ignores."
+)
+
 
 class TicketError(Exception):
     """A command that the state of the ticket, the plan or the run does not allow."""
@@ -319,6 +327,7 @@ class Situation:
     user: list[str] = field(default_factory=list)
     held: list[str] = field(default_factory=list)
     open_rows: list[int] = field(default_factory=list)
+    accept: list[str] = field(default_factory=list)  # it holds up nothing (5.8)
 
 
 class Tickets:
@@ -654,7 +663,26 @@ class Tickets:
                 self._offer(plan, str(number), now)
         if run is not None and not (now.open_rows or now.agent or now.user):
             now.agent += self._unproven()
+        now.accept = [line for number in wanted if (line := self._to_accept(rows[number], tickets))]
         return now
+
+    def _to_accept(self, row: plan_steps.StepRow, tickets: dict[str, Ticket]) -> str:
+        """Return how the user accepts the ``confirmed`` record of *row*, or ``""``.
+
+        The record of a row that ended and is not merged yet is read in its worktree.
+        """
+        record, when = row.record, ""
+        ticket = tickets.get(str(row.number))
+        if record is None and ticket is not None and ticket.state == ENDED:
+            found = step_record.StepRecords(ticket.folder).all()
+            record = next((r for r in found if r.number == row.number), None)
+            when = " after the merge"
+        if record is None or record.state != "awaiting acceptance" or record.verdict != "confirmed":
+            return ""
+        return (
+            f"Row {row.number}: {record.name} is confirmed, and the user reads and accepts it"
+            f'{when} with `python3 tools/step_record.py accept {row.number} --by "<name>"`.'
+        )
 
     def _offer(self, plan: step_record.Parallel, ident: str, now: Situation) -> None:
         """Dispatch a row or a ticket whose waits are over, or say what holds it."""
@@ -803,7 +831,7 @@ class Tickets:
             return "SPENT", [f"{run.spent()}.", *todo, *now.agent, *now.user, *now.held]
         if todo or now.agent:
             return "CONTINUES", [*todo, *now.agent]
-        return "WAITS", [*now.user, *now.held]
+        return "WAITS", [*now.user, *now.held, *now.accept]
 
     def summary(self) -> str | None:
         """Return one paragraph for the SessionStart hook, or ``None`` without an open run."""
@@ -1028,7 +1056,8 @@ class Tickets:
         closes = (
             f" The tickets {', '.join(t.id for t in inside)} did the work and have joined this "
             f"branch: read {', '.join(f'{HANDOFFS}/{t.stem}' for t in inside)}, run the "
-            "done-condition of the row on the joined work, and write and close its record."
+            "done-condition of the row on the joined work, write and close its record, and queue "
+            "the work that their notes leave."
             if inside
             else ""
         )
@@ -1042,8 +1071,8 @@ class Tickets:
             f"(branch {ticket.branch}): start each command with `cd {shlex.quote(ticket.worktree)}"
             f" &&` and give each file tool a path below it. Change only {touches}, the record "
             f"docs/plan/steps/{ticket.stem}, the handoff note {HANDOFFS}/{ticket.stem}, the logs "
-            f"in memory/, review records in {REVIEWS}/ and your "
-            f"cells of the plan.{closes}{read} Follow .claude/agents/row-worker.md."
+            f"in memory/, review records in {REVIEWS}/, new items in docs/plan/queue.md and your "
+            f"cells of the plan.{closes}{read} {RUNS_BRIEF} Follow .claude/agents/row-worker.md."
         )
 
     def _part_brief(
@@ -1070,8 +1099,9 @@ class Tickets:
             f"memory/, review records in {REVIEWS}/ and the handoff note "
             f"{HANDOFFS}/{ticket.stem}. The registration in "
             f"docs/plan/steps/{ticket.record} holds for you: read it and do not write that file "
-            f"or the cells of the row, because the row is closed after its tickets.{read} Follow "
-            ".claude/agents/row-worker.md."
+            "or the cells of the row, because the row is closed after its tickets. Write work "
+            "that you leave for later into the handoff note, and not into docs/plan/queue.md."
+            f"{read} {RUNS_BRIEF} Follow .claude/agents/row-worker.md."
         )
 
     @staticmethod
@@ -1273,8 +1303,14 @@ class Tickets:
         return ticket
 
     def end(self, row: int | str) -> Ticket:
-        """Close a ticket whose result, note and commit exist and whose work passes the check."""
-        ticket = self.find(row, WORKING)
+        """Close a ticket whose result, note and commit exist and whose work passes the check.
+
+        A ticket may already wait for this command itself, when its agent started the command
+        in the background and paused in the same breath. Any other wait has to be over first.
+        """
+        ticket = self.find(row)
+        if ticket.state != WAITING or ticket.until != END_WAIT:
+            ticket = self.find(row, WORKING)
         missing = self._row_open(ticket)
         try:
             state = step_record.StepRecords(ticket.folder).find(ticket.row).state
@@ -1559,6 +1595,7 @@ def cmd_next(tickets: Tickets) -> int:
     _show("Tickets", now.agent)
     _show("For the user, in one message", now.user)
     _show("Held", now.held)
+    _show("Confirmed records that the user accepts, which hold up nothing", now.accept)
     _show("Marked marginal without the user's approval", tickets.unapproved(run))
     if not (now.dispatch or now.agent or now.user or now.held):
         print("Every row is settled. Write the report (/work section 8).")
@@ -1629,6 +1666,11 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _goal(tickets: Tickets, args: argparse.Namespace) -> int:
+    if not step_record.plan_approved(tickets.root):
+        raise TicketError(
+            f"{step_record.PLAN_FILE} is not approved, so the first turn of a run would only wait "
+            "for the user. /plan-project asks for the approval"
+        )
     if args.goal.strip():
         rows = plan_steps.row_numbers(args.rows) if args.rows else []
         if rows is None:

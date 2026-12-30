@@ -7,7 +7,10 @@ are disappointing, so this rule does not depend on the model remembering it.
 This guard fails closed. Input that it cannot read, and a crash, both block the tool call
 with exit code 2, because Claude Code treats every other failure of a hook as "proceed".
 
-The guard covers the file tools and the plain shell forms. A shell command can still write
+The guard covers the file tools and the plain shell forms. Reading a frozen value is allowed:
+through a program that only reads, or through Python code in the command that opens, parses
+and prints and does nothing else. A script that is named by its path is refused, because the
+guard does not see what it does. A shell command can still write
 a file in ways that no pattern sees. ``tools/check_frozen.py`` reads the diff in pre-commit
 and in CI, and that check is the one that holds for every author.
 
@@ -53,7 +56,7 @@ def main() -> None:
         command = tool_input.get("command")
         if not isinstance(command, str):
             block("guard_frozen received a Bash call with no command text, so it blocks.")
-        if GUARDED.as_posix() not in command or not shell_may_write(command, GUARDED):
+        if not shell_may_write(command, GUARDED):
             return
         rel = GUARDED
     else:

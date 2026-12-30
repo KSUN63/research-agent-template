@@ -103,6 +103,52 @@ def test_guard_allows_reads_and_other_paths(project: Path, event: dict[str, obje
     assert done.stdout == ""
 
 
+LOAD = f"yaml.safe_load(open('{FROZEN}'))"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f'python3 -c "import yaml; print({LOAD})"',
+        f"uv run --no-sync python -c \"import yaml; v = {LOAD}; assert v['a'] == 1, v\"",
+        f"python3 -c \"from pathlib import Path; print(Path('{FROZEN}').read_text())\"",
+        f"python3 - <<'EOF'\nimport json\nwith open('{FROZEN}') as f:\n    print(f.read())\nEOF",
+        f'git commit -m "Use the values of {FROZEN}"',
+    ],
+)
+def test_guard_allows_a_command_that_only_reads_a_frozen_file(project: Path, command: str) -> None:
+    done = guard(project, bash(command))
+    assert (done.returncode, done.stdout) == (0, "")
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"python3 -c \"open('{FROZEN}', 'w').write('a: 2')\"",
+        f"python3 -c \"f = open; f('{FROZEN}', 'w')\"",
+        f"python3 -c \"print(1, file=open('{FROZEN}', 'a'))\"",
+        f"python3 -c \"from pathlib import Path; Path('{FROZEN}').write_text('a: 2')\"",
+        f"python3 -c \"import os; os.remove('{FROZEN}')\"",
+        f"python3 -c \"import subprocess; subprocess.run(['rm', '{FROZEN}'])\"",
+        f"python3 -c \"m = '$MODE'; print(open('{FROZEN}').read(), m)\"",
+        f"python3 -c \"print(open('{FROZEN}').read())\" > {FROZEN}",
+        f"python3 -c \"print(open('{FROZEN}').read())\" && rm {FROZEN}",
+        f"python3 -c \"exec('...')\" {FROZEN}",
+        f"python3 -c \"import statistics; statistics.reduce(open, ['{FROZEN}', 'w'])\"",
+        f"python3 tools/any.py {FROZEN}",
+        f"python3 - < any.py {FROZEN}",
+        f"bash -c $'echo 2 \\x3e {FROZEN}'",
+        f"echo 2 >| {FROZEN}",
+        'rm docs/plan/fro"zen"/x.yaml',
+        f"cat 'not closed > {FROZEN}",
+    ],
+)
+def test_guard_denies_a_command_that_may_write_a_frozen_file(project: Path, command: str) -> None:
+    done = guard(project, bash(command))
+    assert json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
 def test_guard_allows_a_frozen_edit_when_a_person_set_unfreeze(project: Path) -> None:
     done = guard(
         project, {"tool_name": "Write", "tool_input": {"file_path": FROZEN}}, unfreeze=True
@@ -602,6 +648,26 @@ def test_record_guard_denies_an_agent_that_approves_or_writes_by_shell(working: 
         assert out["hookSpecificOutput"]["permissionDecision"] == "deny", event
 
 
+@pytest.mark.adversarial
+def test_record_guard_reads_a_command_and_not_the_text_of_a_message(working: Path) -> None:
+    accept = "python3 tools/step_record.py accept 3"
+    for command in (
+        f'git commit -m "The user runs: {accept} --by A"',
+        f'python3 tools/tickets.py ask 3 "Please run {accept} --by A"',
+    ):
+        assert record_guard(working, bash(command)) == "", command
+    for command in (
+        'python3 tools/step_record.py "accept" 3 --by A',
+        f'bash -c "{accept} --by A"',
+        f"bash <<'EOF'\n{accept} --by A\nEOF",
+        f'git commit -m "$({accept} --by A)"',
+        f"git commit -m x && {accept} --by A",
+        f'echo "not closed; {accept} --by A',
+    ):
+        out = json.loads(record_guard(working, bash(command)))
+        assert out["hookSpecificOutput"]["permissionDecision"] == "deny", command
+
+
 def test_record_guard_allows_the_draft_the_result_and_the_staging(working: Path) -> None:
     assert record_guard(working, edit("At least 10 of 12", "At least 11 of 12")) == ""
     approve(working)
@@ -662,6 +728,25 @@ def test_reevaluate_gate_blocks_an_attempt_that_the_open_record_does_not_report(
     (working / "memory" / "attempts.jsonl").write_text('{"id": "a-1"}\n')
     out = reevaluate(working)
     assert out["decision"] == "block" and "holds no result" in out["reason"]
+
+
+@pytest.mark.adversarial
+def test_reevaluate_gate_judges_a_row_worked_by_hand_in_a_worktree(working: Path) -> None:
+    approve(working)
+    folder = linked(working)
+    assert stop_in(working, folder, "reevaluate_gate.py") == {}
+    (folder / "memory").mkdir()
+    (folder / "memory" / "attempts.jsonl").write_text('{"goal": "g"}\n')
+    commit_all(folder, "an attempt")
+    out = stop_in(working, folder, "reevaluate_gate.py")
+    assert out["decision"] == "block" and "gained an entry" in out["reason"]
+
+    record = folder / STEP
+    record.write_text(record.read_text().replace("## Result\n", "## Result\n\n9 of 12.\n"))
+    commit_all(folder, "the result")
+    out = stop_in(working, folder, "reevaluate_gate.py")
+    assert out["decision"] == "block" and "holds a result" in out["reason"]
+    assert stop_in(working, working, "reevaluate_gate.py") == {}
 
 
 def test_session_start_reports_the_step_records(working: Path) -> None:
@@ -1150,7 +1235,68 @@ def test_stop_gate_asks_no_review_while_a_setup_row_is_in_work(project: Path) ->
     record = project / "docs" / "plan" / "steps" / "01-ci.md"
     record.write_text(record.read_text().replace("## Result\n", "## Result\n\n```\nok\n```\n"))
     assert step_tool(project, "done", "1").returncode == 0
-    assert stop(project)["decision"] == "block"
+    out = stop(project)
+    assert "decision" not in out and "setup row" in out["systemMessage"], "it is not committed yet"
+
+    commit_all(project, "the setup row")
+    (project / "src" / "pkg" / "a.py").write_text("X = 2\n")
+    assert stop(project)["decision"] == "block", "work after the setup row is not the setup row's"
+
+
+def commit_all(folder: Path, message: str) -> None:
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run([*git, "add", "."], cwd=folder, check=True)
+    subprocess.run([*git, "commit", "-qm", message], cwd=folder, check=True)
+
+
+def linked(project: Path, name: str = "by-hand") -> Path:
+    """Commit the project, and return a linked worktree for a row that is worked by hand."""
+    (project / ".gitignore").write_text(".claude/\n")
+    commit_all(project, "start")
+    folder = project / ".claude" / "worktrees" / name
+    subprocess.run(
+        ["git", "worktree", "add", "-q", "-b", name, str(folder)], cwd=project, check=True
+    )
+    return folder
+
+
+def stop_in(project: Path, folder: Path, hook: str = "stop_gate.py") -> dict[str, str]:
+    """Run a Stop hook of the lead's session while its shell stands in *folder*."""
+    done = run_hook(hook, project, json.dumps({"hook_event_name": "Stop", "cwd": str(folder)}))
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout) if done.stdout else {}
+
+
+@pytest.mark.adversarial
+def test_stop_gate_asks_a_review_of_a_row_worked_by_hand_in_a_worktree(project: Path) -> None:
+    (project / "src" / "pkg" / "a.py").write_text("X = 1\n")
+    folder = linked(project)
+    assert stop_in(project, folder) == {}
+    (folder / "src" / "pkg" / "b.py").write_text("Y = 1\n")
+    commit_all(folder, "the row")
+    blocked = stop_in(project, folder)
+    assert blocked["decision"] == "block" and "src/pkg/b.py" in blocked["reason"]
+    assert str(folder) in blocked["reason"], "the message says which checkout it means"
+    assert "decision" not in stop_in(project, folder), "it blocks once per state"
+    assert stop_in(project, project) == {}, "the lead's own checkout has nothing to review"
+
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    said = subprocess.run(
+        [sys.executable, str(HOOKS / "stop_gate.py"), "--state"],
+        cwd=folder,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "src/pkg/b.py" in said and said.split()[1] in blocked["reason"]
+    (folder / "docs" / "reviews").mkdir(parents=True, exist_ok=True)
+    (folder / "docs" / "reviews" / "r.md").write_text(said)
+    commit_all(folder, "the review")
+    assert stop_in(project, folder) == {}
+
+    (project / "src" / "pkg" / "a.py").write_text("X = 2\n")
+    assert "src/pkg/a.py" in stop_in(project, folder)["reason"], "the lead is still judged"
 
 
 def compact(project: Path, session: str = "s1", source: str = "compact") -> str:
@@ -1312,6 +1458,44 @@ def test_verify_gate_runs_once_per_state_and_blocks_a_failure_once(verified: Pat
 
     source.write_text("X = 'absent'\n")
     assert "not-verified" in verify_gate(verified)["systemMessage"]
+
+
+def test_verify_gate_judges_what_was_committed(verified: Path) -> None:
+    source = verified / "src" / "pkg" / "a.py"
+    source.write_text("X = 'good'\n")
+    (verified / ".gitignore").write_text(".claude/\n")
+    commit_all(verified, "one")
+    run_hook("session_start.py", verified, json.dumps({"source": "startup"}))
+    source.write_text("X = 'bad'\n")
+    commit_all(verified, "the first turn commits a failing state")
+    assert verify_gate(verified)["decision"] == "block"
+    again = verify_gate(verified)
+    assert "decision" not in again and "fails on this state" in again["systemMessage"]
+    assert calls(verified) == 1
+
+    source.write_text("X = 'bad in another way'\n")
+    assert verify_gate(verified)["decision"] == "block"
+    commit_all(verified, "the failing state")
+    assert "fails on this state" in verify_gate(verified)["systemMessage"]
+    assert calls(verified) == 2, "the commit holds the state that was judged"
+
+    source.write_text("X = 'good again'\n")
+    commit_all(verified, "the correction")
+    assert verify_gate(verified) == {} and calls(verified) == 3
+    assert verify_gate(verified) == {} and calls(verified) == 3
+    (verified / "notes.md").write_text("text\n")
+    commit_all(verified, "no watched file")
+    assert verify_gate(verified) == {} and calls(verified) == 3
+
+
+def test_verify_gate_judges_the_commits_of_a_worktree(verified: Path) -> None:
+    (verified / "src" / "pkg" / "a.py").write_text("X = 'good'\n")
+    folder = linked(verified)
+    assert verify_gate(verified, cwd=str(folder)) == {} and calls(verified) == 0
+    (folder / ".git-calls").touch()
+    (folder / "src" / "pkg" / "a.py").write_text("X = 'bad'\n")
+    commit_all(folder, "the row")
+    assert verify_gate(verified, cwd=str(folder))["decision"] == "block"
 
 
 def test_verify_gate_waits_for_the_implementation_phase(verified: Path) -> None:

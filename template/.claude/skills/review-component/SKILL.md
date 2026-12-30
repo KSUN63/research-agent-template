@@ -66,8 +66,10 @@ python3 .claude/hooks/stop_gate.py --state
 
 In the worktree of a ticket, commit the work first and run the command there. It prints the state of
 everything that the ticket changed, as committed, and `tickets.py end` compares the record with it
-(`sequencing.md` 5.12). Elsewhere it prints the state of the changes that are not committed yet, so
-write the record before the commit. When there is nothing to review it prints no state.
+(`sequencing.md` 5.12). In a linked worktree where a row is worked by hand it prints the state of
+everything that the branch changed, committed or not. In the main checkout it prints the state of
+the changes that are not committed yet, so write the record before the commit. When there is
+nothing to review it prints no state.
 
 The record holds, in this order: the line `reviewed-state: <hash>` that the command prints, a line
 `reviewed-by: <id>` for each reviewer, with the id that the subagent tool returned, the files that were reviewed, the question that the reviewer received, each finding with
