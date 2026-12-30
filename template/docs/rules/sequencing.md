@@ -90,6 +90,13 @@ subset**, which is what needs none of those, and run exactly that on every pull 
 every push to the default branch. Label everything else "runs on the compute node, not in
 CI" and record where its result lives.
 
+CI runs the suite with `-n auto`, which gives it one worker per core and finishes a long
+suite several times sooner. Each worker is a separate process, so two tests that share a
+file, a port, a device or a database fail together under it. The remedy is to give each test
+its own temporary folder or its own name, which is the rule anyway; the last resort is to
+drop the flag from `.github/workflows/ci.yml`, and the run then takes as long as the suite
+takes end to end.
+
 A repository with no CI is `not-verified`, never "passing", and the plan states the
 denominator ("1 of 5 repositories has CI"). Rule 4.6 applies to CI itself: **a workflow is
 not trusted until it has been seen to go red on a deliberately broken commit.** Row 1, and

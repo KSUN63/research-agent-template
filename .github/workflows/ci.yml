@@ -9,6 +9,11 @@ on:
   push:
     branches: [main, dev]
 
+# A new push to the same branch stops the run that the old one started.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # The tests of test_generate.py in three parts that run at once. The last part is everything
   # that the others do not name, so a new test always runs. A part that matches no test fails.
@@ -30,10 +35,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      # This repository holds no uv.lock, so without a glob the cache key never changes, the
+      # cache is never written again, and every generated project downloads its packages
+      # afresh. The key follows the file that states what a generated project depends on.
       - name: Install uv
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          cache-dependency-glob: template/pyproject.toml.jinja
+          cache-suffix: ${{ matrix.part }}
 
       - name: Generate projects and run their checks
         run: >-

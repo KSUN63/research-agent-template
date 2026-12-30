@@ -3163,8 +3163,11 @@ def test_the_archive_check_is_not_verified_when_there_is_no_archive(repo: Path) 
 SUBSET_TESTS = "import pytest\n\n\ndef test_a():\n    pass\n\n\ndef test_b():\n    pass\n"
 
 
-def subset_run(tmp_path: Path, tests: str) -> str:
-    """Run pytest on *tests* with the subset count of this project and the CI expression."""
+def subset_run(tmp_path: Path, tests: str, workers: int = 0) -> str:
+    """Run pytest on *tests* with the subset count of this project and the CI expression.
+
+    With *workers* above zero the run is split over that many processes, as CI runs it.
+    """
     (tmp_path / "conftest.py").write_text(
         f"import sys\nsys.path.insert(0, {str(ROOT / 'tests')!r})\n"
         "from subset_count import SubsetCount\n\n\n"
@@ -3174,6 +3177,7 @@ def subset_run(tmp_path: Path, tests: str) -> str:
         "    config.pluginmanager.register(SubsetCount(config), 'subset-count')\n"
     )
     (tmp_path / "test_x.py").write_text(tests)
+    split = ["-n", str(workers)] if workers else []
     done = subprocess.run(
         [
             sys.executable,
@@ -3183,6 +3187,7 @@ def subset_run(tmp_path: Path, tests: str) -> str:
             "no:cacheprovider",
             "-m",
             "not compute and not local_data",
+            *split,
             str(tmp_path),
         ],
         cwd=tmp_path,
@@ -3203,6 +3208,18 @@ def test_the_ci_safe_subset_shows_both_counts(tmp_path: Path) -> None:
     out = subset_run(tmp_path, marked)
     assert "selected 2 of 3 collected tests" in out, out
     assert "the subset is the whole suite" not in out
+
+
+@pytest.mark.adversarial
+def test_the_counts_of_the_subset_hold_when_workers_split_the_run(tmp_path: Path) -> None:
+    """CI runs the suite with -n, where only the workers see the counts (5.2)."""
+    pytest.importorskip("xdist")
+    out = subset_run(tmp_path, SUBSET_TESTS, workers=2)
+    assert "selected 2 of 2 collected tests" in out, out
+    assert "the subset is the whole suite" in out
+    marked = SUBSET_TESTS + "\n\n@pytest.mark.compute\ndef test_c():\n    pass\n"
+    out = subset_run(tmp_path, marked, workers=2)
+    assert "selected 2 of 3 collected tests" in out, out
 
 
 def test_no_done_condition_of_adopt_is_a_chain_that_stops_at_the_first_failure() -> None:
