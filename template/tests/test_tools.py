@@ -3212,8 +3212,11 @@ def test_the_ci_safe_subset_shows_both_counts(tmp_path: Path) -> None:
 
 @pytest.mark.adversarial
 def test_the_counts_of_the_subset_hold_when_workers_split_the_run(tmp_path: Path) -> None:
-    """CI runs the suite with -n, where only the workers see the counts (5.2)."""
-    pytest.importorskip("xdist")
+    """CI runs the suite with -n, where only the workers see the counts (5.2).
+
+    The split needs pytest-xdist, which this project depends on. Without it pytest refuses
+    the argument, and this test fails rather than passing unseen.
+    """
     out = subset_run(tmp_path, SUBSET_TESTS, workers=2)
     assert "selected 2 of 2 collected tests" in out, out
     assert "the subset is the whole suite" in out

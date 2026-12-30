@@ -7,7 +7,9 @@ Usage::
 
 It generates one project, builds its environment, then runs each check of
 ``template/.github/workflows/ci.yml.jinja`` on its own and prints how long each took. The
-last lines name the slowest checks, which is the answer the exercise is after.
+last lines name the slowest checks, which is the answer the exercise is after. The test
+suite is run twice, once test after test and once with one worker per core, so that the two
+numbers stand side by side.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ CHECKS: list[list[str]] = [
     ["uv", "run", "python", "contracts/build.py", "--check"],
     ["uv", "run", "python", "contracts/selftest.py"],
     ["uv", "run", "pytest", "-q", "-m", "not compute and not local_data"],
+    ["uv", "run", "pytest", "-q", "-m", "not compute and not local_data", "-n", "auto"],
     ["uv", "run", "pre-commit", "run", "--all-files"],
 ]
 
