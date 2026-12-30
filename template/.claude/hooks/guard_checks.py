@@ -43,6 +43,55 @@ WRITERS = {"rm", "mv", "cp", "tee", "truncate", "patch", "dd", "ln", "install", 
 IN_PLACE = re.compile(r"^-[a-zA-Z]*i")
 REDIRECT = re.compile(r">+[ \t]*([^\s;&|]+)")
 CD = re.compile(r"""[\s({]*cd[ \t]+("[^"]*"|'[^']*'|[^\s)]+)""")
+ENDS_A_WORD = " \t;&|\n"
+
+
+def quoted(part: str) -> list[bool]:
+    """Return, for each character of *part*, whether it stands inside quotes.
+
+    The quote characters themselves count as inside. A quote that is never closed holds to
+    the end of the part, as a shell would read the rest of the line.
+    """
+    inside: list[bool] = []
+    open_quote = ""
+    for letter in part:
+        if open_quote:
+            inside.append(True)
+            open_quote = "" if letter == open_quote else open_quote
+        elif letter in "\"'":
+            open_quote = letter
+            inside.append(True)
+        else:
+            inside.append(False)
+    return inside
+
+
+def redirect_targets(part: str) -> list[str]:
+    """Return the files that the redirects of *part* write, in the order they appear.
+
+    An angle bracket inside quotes is text and not a redirect, so a commit message such as
+    ``-m "... <noreply@example.org>"`` names no file. A quoted target is taken whole, spaces
+    included. A redirect with no target after it is left out: an empty name would otherwise
+    be read as the folder the shell stands in, and every file under it would count as
+    written.
+    """
+    inside = quoted(part)
+    targets: list[str] = []
+    at = 0
+    while at < len(part):
+        if part[at] != ">" or inside[at]:
+            at += 1
+            continue
+        while at < len(part) and part[at] == ">":
+            at += 1
+        while at < len(part) and part[at] in " \t":
+            at += 1
+        start = at
+        while at < len(part) and (inside[at] or part[at] not in ENDS_A_WORD):
+            at += 1
+        if name := part[start:at].strip("'\""):
+            targets.append(name)
+    return targets
 
 
 def block(reason: str) -> None:
@@ -64,7 +113,7 @@ def written_paths(command: str, start: Path) -> list[Path]:
             to = here / Path(moved.group(1).strip("'\"")).expanduser()
             here = to if to.is_dir() else here
             continue
-        found = REDIRECT.findall(part)
+        found = redirect_targets(part)
         words = [w.strip("'\"()") for w in REDIRECT.sub(" ", part).split()]
         words = [w for w in words if w]
         folder = here
@@ -81,7 +130,10 @@ def written_paths(command: str, start: Path) -> list[Path]:
         ):
             found += words[1:]
         folders = [folder, start] if "(" in command or "<<" in command else [folder]
-        written += [f / Path(w.strip("'\"()")).expanduser() for w in found for f in folders]
+        # A name that is empty once its quotes and brackets are gone would stand for the
+        # folder itself, and every file under it would then count as written.
+        names = [name for w in found if (name := w.strip("'\"()"))]
+        written += [f / Path(name).expanduser() for name in names for f in folders]
     return written
 
 

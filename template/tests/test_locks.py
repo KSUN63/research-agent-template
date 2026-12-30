@@ -220,6 +220,34 @@ def test_the_hook_allows_running_reading_and_restoring_a_check(repo: Path, comma
     assert guard(repo, "Bash", command=command) == ""
 
 
+MESSAGE = 'commit -m "a step\n\nCo-Authored-By: A Name <nobody@example.org>"'
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"git {MESSAGE}",
+        'git commit -m "fix the parser > tests/test_a.py"',
+        "git commit -F /tmp/message.txt",
+        "echo done >",
+    ],
+)
+def test_an_angle_bracket_inside_a_message_is_not_a_redirect(repo: Path, command: str) -> None:
+    """A commit message holds text, and a redirect with no target names no file.
+
+    An empty target used to be read as the folder the shell stands in, so the guard reported
+    the first committed check under it and refused a commit that wrote no file at all.
+    """
+    assert guard(repo, "Bash", command=command) == "", command
+
+
+def test_a_redirect_outside_quotes_still_counts(repo: Path) -> None:
+    """The repair of the parser leaves the writes that it is there to catch (4.4)."""
+    assert '"deny"' in guard(repo, "Bash", command=f"echo 'x = 2' > {TEST}")
+    assert '"deny"' in guard(repo, "Bash", command=f'echo "x = 2" > "{TEST}"')
+    assert '"deny"' in guard(repo, "Bash", command=f'git commit -m "a step" && echo x > {TEST}')
+
+
 def test_the_hook_locks_a_committed_test_while_a_step_is_in_work(repo: Path) -> None:
     assert '"deny"' in guard(repo, "Edit", file_path=TEST)
     assert '"deny"' in guard(repo, "Write", file_path=str(repo / "tools" / "check_locks.py"))
