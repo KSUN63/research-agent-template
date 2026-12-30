@@ -106,6 +106,23 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 | 3.5 | Flag what points away from the goal, and drop nothing | Written into `/reevaluate` section 3, in #30. Seen in a live trial on 2026-12-28, in two runs of two: the row was flagged, and no row changed. The record is `diagnostics/off-goal-result/` (#37) | — |
 | 3.6 | A pilot's result is evidence, not a decision | Written into `change-scope.md` 3.2, in #30. Tried live on 2026-12-28, in two runs of two: the result was reported with its size, no later row changed, and no method was chosen. Neither session had read the sentence of 3.2, so its effect is not shown. The record is `diagnostics/pilot-as-evidence/` (#38) | — |
 
+## Change 5: the approval covers each row, and what waits on the user is visible
+
+**State: 5.1 and 5.2 are built and wait for the merge of their pull request.** The approval of a
+plan now covers the text of each row that it held, and one command lists everything that waits on
+the user, with the age of each item.
+
+**What it fixes.** A trial run showed two things. An agent could add a row to an approved plan, or
+reword one, and `step_record.py new <row> <name> --from-plan` would then create a locked record
+from text that nobody had read. And the five places where work waits for a person are five
+different files, so a person who was away for a week had no list to read. The record of both, with
+the runs that show the holes and the runs that show them closed, is `diagnostics/row-approval/`.
+
+| Task | What to do | Done when | Waits for |
+| --- | --- | --- | --- |
+| 5.1 | Write one line `Row approved` per row when the plan is approved, refuse `--from-plan` for a row that no line covers, and add `approve row --row <n> --by "<name>"` for a row that was added or reworded afterwards | `--from-plan` refuses an added row, a reworded registration and a weakened setup cell, and names the command. The command refuses a row that already has a record. The guard denies an agent that writes or removes such a line. A plan approved before these lines existed keeps working. **Built, waits for the merge; not yet seen in a live run** | — |
+| 5.2 | `tools/waiting.py`: the records awaiting acceptance, the unanswered decisions, the raised queue items, the marginal work with no approved breakdown and the rows the approval no longer covers, oldest first, each with its age and the command that settles it | The tool prints the five kinds with their ages and exits 0 on a project where nothing waits. The SessionStart hook prints the count and the oldest age, and `/work` and `/reevaluate` name the items that are older than the run. **Built, waits for the merge; not yet seen in a live run** | — |
+
 ## Upkeep of this repository
 
 **State: 4.1 is done and merged into `dev` (#33).** It removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
@@ -206,11 +223,18 @@ that were already built are left out.
 | L30 | A review covers the files of the work and not the closing records. A result that stands only in `docs/reports/`, a handoff note or a step record can change after the review, and nothing notices it | Task 3.4 |
 | L31 | A marginal ticket without the user's approval counts as important, and no chain to the goal is asked of it, because the run is not to stop for that | Task 3.4 |
 | L32 | The recipe for a long `end` in `row-worker.md` starts it in the background and pauses the ticket in the same command. When the pause is recorded first, `end` refuses, because the ticket is not in work. The agent of a live run met this once and paused in a later command | Task 3.4 |
+| L36 | `tools/waiting.py` sorts by age alone. An item that blocks an open row and one that blocks nothing are the same to it, beyond the sentence that each line states | Task 5.2 |
+| L37 | A record that is accepted with an undecided verdict frees the next row, so an agent that writes "the run did not finish" and has it accepted carries on. Whether that is right is question 6 | Task 5.1 |
 
 ## Open decisions
 
 Only the user can take these. A new question goes here, and its answer moves to the table below
-it with its date. **None is open.**
+it with its date.
+
+| # | Question | Why it matters | Task |
+| --- | --- | --- | --- |
+| 6 | Should a step record's done-condition be a command that a tool runs, rather than a sentence that the agent judges? Today `step_record.py done <row>` asks only for a code block in the Result, so an agent decides whether its own setup step passed | Every verdict in the template rests on the agent reading its own result. A done-condition that the tool runs would be the first check that does not | 5.1 |
+| 7 | Should a record whose verdict is `undecided` free the next row once a person accepts it? Today it does, so a step that did not finish can still let the plan go on | The answer decides whether an accepted undecided result is a stop or a note. It is also queue item Q164 of the trial project | 5.1 |
 
 **Decided**
 

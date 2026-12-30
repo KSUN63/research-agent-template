@@ -203,6 +203,11 @@ report to the user, and give the user the path and what the report asks of them.
 from `report.py check` names a record that would make the report untrue: fix the record,
 never the report.
 
+Then run `python3 tools/waiting.py`, which lists everything that waits on the user with the
+age of each item, oldest first (5.8). Give the user the items that are older than this run,
+with their age, and not only what this run produced. A run that stopped because every row
+waits for an answer makes this list the first thing in the report to the user.
+
 ## 9. Leave a handoff (5.5)
 
 At the end of each chunk, write a handoff for a reader who has none of this conversation. It

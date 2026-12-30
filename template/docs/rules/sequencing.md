@@ -211,6 +211,33 @@ The lock is verified against the text of the row it cites, and not against the s
 plan. A planning session that sets `Status: draft` to work on later rows therefore does not
 break the locks of the records that have already run.
 
+### A row that was added or reworded after the approval
+
+The approval of the plan writes one line `Row approved` at the top of `docs/plan/PLAN.md`
+for each row that states a registration or is a setup row, and each line holds the hash of
+the text that the user read. A row that is added later, or whose registration is reworded
+later, has no line of its own or no longer matches the one it has, and
+`step_record.py new <row> <name> --from-plan` then refuses to create a record from it. This
+closes a gap that the approval of a whole plan would otherwise leave: without those lines an
+agent could write a row of its own under an approved plan, lock a record from it, and start
+work that nobody had read.
+
+A row that the user has read again is approved on its own, and the rest of the plan stays as
+it is:
+
+```bash
+python3 tools/step_record.py approve row --row 11 --by "A. Author"
+```
+
+The command refuses a row that already has a record, because that record is locked to the
+text of the row as it was, and work that has started is corrected by a new row that opens
+with `Restarts row <n>:` rather than by a second approval. `guard_step_record.py` denies an
+agent that writes or removes one of these lines, as it does for `Status: approved`.
+
+A plan approved before these lines existed holds none, and the tool reads it as it did
+before, so no project is stranded by the change. The lines appear the next time a person
+approves the plan.
+
 The work of a step then runs in this order:
 
 | Order | What is written | By | Skill |
@@ -283,6 +310,26 @@ the line existed lack it too. That the line is written is therefore **not enforc
 A correction that is no row of its own (3.2) needs no record. The lines `Status`, `Approved by`,
 `Registered` and `Plan reviewed by` of a record are set by a person through the tool, or by the
 plan's own approval on the first route; an agent sets none of them by editing the file.
+
+### What waits on the user, in one list
+
+The work stops in five places, and each of them is held in a different file: a record that
+awaits acceptance, a decision with no answer, a queue item that an agent raised, marginal
+work whose breakdown nobody approved (`change-scope.md` 3.2), and a row that the approval
+of the plan no longer covers. A person who reads only the last message of a run sees the one
+item that the run created, and the other four can then sit for weeks while the rows behind
+them stand still.
+
+`tools/waiting.py` reads all five and prints one line for each item, oldest first, with the
+age of the item and the command that settles it:
+
+```bash
+python3 tools/waiting.py
+```
+
+The age is the date of the commit that wrote the line, so an item that is not committed yet
+says so. The agent runs this at the end of a run and names what waits with its age, and not
+only the item that the run itself produced.
 
 ## 5.9 — search what is published before a method is planned
 

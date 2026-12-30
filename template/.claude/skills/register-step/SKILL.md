@@ -27,6 +27,13 @@ The short name is the one that the branch of the step uses (`step/<plan row>-<sh
 When another record is approved and not closed, stop. That step is closed first (5.1).
 A row that holds tickets has one registration for all of them, and a ticket has none (5.12).
 
+When the plan row already states the five parts and `--from-plan` refused it because the
+approval of the plan does not cover that row, this skill is the long way round. Tell the
+user that the row reads otherwise than the plan they approved, show what changed, and give
+them `python3 tools/step_record.py approve row --row <n> --by "<name>"`, which approves that
+one row and leaves the rest of the plan as it is (5.8). Write a record by hand only when the
+row states no registration at all.
+
 The file has a fixed format: four header lines, and the sections Registration, Result,
 Analysis, Consequence for the plan, and Amendments. Keep every heading as it is. Every
 record has the same format so that a reader finds the same thing in the same place.

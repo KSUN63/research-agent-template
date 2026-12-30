@@ -22,6 +22,11 @@ Usage
     A person approves the registration. This locks it.
 ``python3 tools/step_record.py approve plan --by "A. Author"``
     A person approves the global plan. This locks every registration that the plan states.
+``python3 tools/step_record.py approve row --row 3 --by "A. Author"``
+    A person approves row 3 of the plan as it now reads, after the plan itself was approved.
+    This is how one row that was added or corrected becomes able to lock a record again,
+    without the whole plan going back to draft. ``approve plan`` does the same for every row
+    of the plan that it approves.
 ``python3 tools/step_record.py approve breakdown --row 3 --by "A. Author"``
     A person approves what the plan marks marginal in row 3, a row or its tickets, after the
     plan itself was approved. Only then does that work skip its review (change-scope.md 3.2).
@@ -73,6 +78,14 @@ MARGINAL_LOCK = "\nImportance: marginal"
 BREAKDOWN = "Breakdown approved"
 BREAKDOWN_LINE = re.compile(
     rf"^{BREAKDOWN}: row (\d+), .*\S, \d{{4}}-\d\d-\d\d, ([0-9a-f]{{16}})[ \t]*$", re.MULTILINE
+)
+# The line above the first section of the plan that says who approved one row, and the hash of
+# the text that this person read. `approve plan` writes one for each row, so a row that is
+# added or reworded after the approval no longer matches and cannot lock a record by itself
+# (sequencing.md 5.8). A plan approved before these lines existed holds none, and keeps working.
+ROW_APPROVED = "Row approved"
+ROW_LINE = re.compile(
+    rf"^{ROW_APPROVED}: row (\d+), .*\S, \d{{4}}-\d\d-\d\d, ([0-9a-f]{{16}})[ \t]*$", re.MULTILINE
 )
 SETUP_PARTS = ("Done when", "Budget")
 # The line that `done` sets in a setup record, and that an agent does not write by hand.
@@ -311,6 +324,59 @@ def approved_breakdowns(root: Path) -> dict[int, str]:
     path = root / PLAN_FILE
     text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
     return {int(row): held for row, held in BREAKDOWN_LINE.findall(_halves(text)[0])}
+
+
+def approved_rows(root: Path) -> dict[int, str]:
+    """Return the rows that the user approved, each with the hash of the text they read.
+
+    An empty answer means one of two things: the plan was approved before these lines existed,
+    or it is not approved at all. The caller that needs the difference asks ``plan_approved``.
+    """
+    path = root / PLAN_FILE
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    return {int(row): held for row, held in ROW_LINE.findall(_halves(text)[0])}
+
+
+def row_lock_text(root: Path, number: int) -> str | None:
+    """Return the text of row *number* that a record of it would be locked to, or ``None``.
+
+    A setup row is locked to four of its cells, and any other row to its registration section.
+    ``None`` means that the row states neither, so no record can be taken from it.
+    """
+    row = plan_table_row(root, number)
+    kind = getattr(row, "kind", "") if row is not None else ""
+    if kind == "setup":
+        return setup_lock_text(row)
+    return plan_row(root, number)
+
+
+def row_approval_problem(root: Path, number: int, text: str) -> str:
+    """Return why the user's approval does not cover row *number* as it now reads, or ``""``.
+
+    The check is skipped for a plan whose head holds no `Row approved` line at all, because
+    that plan was approved before the lines existed and nothing can be compared with it.
+    """
+    approved = approved_rows(root)
+    if not approved:
+        return ""
+    remedy = (
+        "The user reads the row and approves it with `python3 tools/step_record.py approve row "
+        f'--row {number} --by "<name>"`. An agent does not run that command. Give it to the '
+        "user and end the turn (sequencing.md 5.8)"
+    )
+    held = approved.get(number)
+    if held is None:
+        return (
+            f"the user's approval of {PLAN_FILE} holds no line for row {number}, so it does "
+            f"not cover that row. The row was added, or it stated no registration, after the "
+            f"plan was approved. {remedy}"
+        )
+    if not lock_holds(root, number, text, held):
+        return (
+            f"row {number} of {PLAN_FILE} has changed since the user approved it, so the "
+            f"approval covers other text than the row now states. {remedy}"
+        )
+    return ""
 
 
 def plan_hash(block: str) -> str:
@@ -903,6 +969,9 @@ def _from_plan(
             f"registration only when it holds all five parts as '{PLAN_PART}<part>' sections"
         )
         return None
+    if gap := row_approval_problem(records.root, number, block):
+        print(f"FAIL {gap}.")
+        return None
 
     text = FORMAT.format(number=number, title=title)
     if kind:
@@ -938,6 +1007,9 @@ def _setup_from_plan(root: Path, number: int, file_name: str, row: object) -> st
             f"FAIL row {number} of {PLAN_FILE} states no done-condition. A setup row is closed "
             "by its done-condition, so a planning session writes it first"
         )
+        return None
+    if gap := row_approval_problem(root, number, setup_lock_text(row)):
+        print(f"FAIL {gap}.")
         return None
     text = SETUP_FORMAT.format(
         number=number,
@@ -1006,9 +1078,10 @@ def cmd_new(
     if text is None:
         return 1
     records.write(StepRecord(file_name, text))
+    covers = "that row" if number in approved_rows(records.root) else "that plan"
     print(
         f"{FOLDER}/{file_name} was created from row {number} of {PLAN_FILE} and is locked by "
-        "the approval of that plan. The work may start; no further approval is needed."
+        f"the user's approval of {covers}. The work may start; no further approval is needed."
     )
     return 0
 
@@ -1114,17 +1187,21 @@ def cmd_approve_plan(root: Path, by: str) -> int:
         return 1
     changed = []
     for line in head.split("\n"):
-        if line.startswith(f"{BREAKDOWN}:"):
+        if line.startswith((f"{BREAKDOWN}:", f"{ROW_APPROVED}:")):
             continue  # an earlier approval; this one covers the plan as it is now
         name = line.split(":", 1)[0]
         changed.append(f"{name}: {lines[name]}" if name in lines else line)
     path.write_text("\n".join(changed) + body, encoding="utf-8")
+    rows = _rows_to_approve(root)
+    for row in rows:
+        _write_row_approval(root, row, by)
     marked = _marginal_rows(root)
     for row in marked:
         _write_breakdown(root, row, by)
     _say_unreviewed(marked)
     print(
-        f"{PLAN_FILE} is approved. Its ready steps may start; "
+        f"{PLAN_FILE} is approved, with one line `{ROW_APPROVED}` for each of its "
+        f"{len(rows)} readable row(s). Its ready steps may start; "
         "`python3 tools/step_record.py ready` lists them."
     )
     return 0
@@ -1140,18 +1217,52 @@ def _marginal_rows(root: Path) -> dict[int, list[str]]:
     return {n: marked for n in sorted(table.rows) if (marked := table.marked_marginal(n))}
 
 
+def _write_approval(root: Path, kind: str, row: int, by: str, held: str) -> None:
+    """Write who approved *row*, as a line of *kind*, in place of an earlier line of that kind."""
+    path = root / PLAN_FILE
+    head, body = _halves(path.read_text(encoding="utf-8"))
+    lines = [ln for ln in head.split("\n") if not ln.startswith(f"{kind}: row {row},")]
+    starts = ("Approved by:", f"{BREAKDOWN}:", f"{ROW_APPROVED}:")
+    known = [i for i, ln in enumerate(lines) if ln.startswith(starts)]
+    who = " ".join(by.split())
+    lines.insert(known[-1] + 1, f"{kind}: row {row}, {who}, {date.today()}, {held}")
+    path.write_text("\n".join(lines) + body, encoding="utf-8")
+
+
 def _write_breakdown(root: Path, row: int, by: str) -> None:
     """Write who approved the present breakdown of *row*, in place of an earlier line."""
     import plan_steps
 
-    path = root / PLAN_FILE
     held = plan_steps.StepsTable.load(root).breakdown_hash(row)
-    head, body = _halves(path.read_text(encoding="utf-8"))
-    lines = [ln for ln in head.split("\n") if not ln.startswith(f"{BREAKDOWN}: row {row},")]
-    known = [i for i, ln in enumerate(lines) if ln.startswith(("Approved by:", f"{BREAKDOWN}:"))]
-    who = " ".join(by.split())
-    lines.insert(known[-1] + 1, f"{BREAKDOWN}: row {row}, {who}, {date.today()}, {held}")
-    path.write_text("\n".join(lines) + body, encoding="utf-8")
+    _write_approval(root, BREAKDOWN, row, by, held)
+
+
+def _write_row_approval(root: Path, row: int, by: str) -> bool:
+    """Write who approved row *row* as it now reads; return whether the row could be read."""
+    text = row_lock_text(root, row)
+    if text is None:
+        return False
+    _write_approval(root, ROW_APPROVED, row, by, lock_hash(root, row, text))
+    return True
+
+
+def _rows_to_approve(root: Path) -> list[int]:
+    """Return the rows of the plan whose text a person's approval can cover.
+
+    A row counts when it states a registration section or is a setup row of the Steps table.
+    The sections are read as well as the table, because a plan whose table cannot be read
+    still holds registrations that a record could be taken from.
+    """
+    path = root / PLAN_FILE
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    numbers = {int(n) for n in re.findall(r"^### Row (\d+)\b", text, flags=re.MULTILINE)}
+    try:
+        import plan_steps
+
+        numbers |= set(plan_steps.StepsTable.load(root).rows)
+    except ImportError:
+        pass
+    return [n for n in sorted(numbers) if row_lock_text(root, n)]
 
 
 def _say_unreviewed(marked: dict[int, list[str]]) -> None:
@@ -1183,6 +1294,46 @@ def cmd_approve_breakdown(root: Path, row: int | None, by: str) -> int:
     _write_breakdown(root, row, by)
     _say_unreviewed({row: marked[row]})
     print(f"The approval is in {PLAN_FILE}. Commit that file.")
+    return 0
+
+
+def cmd_approve_row(root: Path, row: int | None, by: str) -> int:
+    """Record that a person approved one row of the plan as it now reads.
+
+    This is the amendment path for a row that was added or corrected after the plan was
+    approved. It covers the text of that row and nothing else, so the plan stays approved and
+    every other row keeps its own line.
+    """
+    reason = ""
+    if row is None:
+        reason = "--row states the row that is approved"
+    elif not by.strip():
+        reason = "--by states who approves"
+    elif not plan_approved(root):
+        reason = f"{PLAN_FILE} is not approved. `approve plan` covers every row of it"
+    elif not re.search(r"^Approved by:", _halves((root / PLAN_FILE).read_text())[0], re.MULTILINE):
+        reason = f"the top of {PLAN_FILE} holds no line `Approved by:`"
+    elif any(record.number == row for record in StepRecords(root).all()):
+        reason = (
+            f"row {row} has a step record already, and that record is locked to the text of "
+            "the row as it was. A row whose work has started is corrected in a planning "
+            "session, which adds a row that opens with `Restarts row <n>:` (sequencing.md 5.8)"
+        )
+    elif row_lock_text(root, row) is None:
+        reason = (
+            f"row {row} of {PLAN_FILE} states neither a `### Row {row}` registration nor the "
+            "cells of a setup row, so there is no text to approve. A row that states no "
+            "registration is registered with /register-step, and the user approves that record"
+        )
+    if reason or row is None:
+        print(f"FAIL the row was not approved: {reason}.")
+        return 1
+    _write_row_approval(root, row, by)
+    print(
+        f"Row {row} of {PLAN_FILE} is approved as it now reads, and "
+        f"`python3 tools/step_record.py new {row} <short-name> --from-plan` may lock its "
+        "record. Commit the plan."
+    )
     return 0
 
 
@@ -1277,9 +1428,12 @@ def cmd_check(records: StepRecords, staged: bool, base: str | None) -> int:
     return 1 if problems else 0
 
 
+WORDS = ("plan", "breakdown", "row")
+
+
 def _row_or_plan(value: str) -> int | str:
-    """Return the row number that *value* states, or the word ``plan`` or ``breakdown``."""
-    return value if value in ("plan", "breakdown") else int(value)
+    """Return the row number that *value* states, or one of the words of ``WORDS``."""
+    return value if value in WORDS else int(value)
 
 
 def main() -> int:
@@ -1307,11 +1461,13 @@ def main() -> int:
         person.add_argument(
             "number",
             type=_row_or_plan if command == "approve" else int,
-            help="the plan row; `approve` also takes the words plan and breakdown",
+            help="the plan row; `approve` also takes the words plan, breakdown and row",
         )
         person.add_argument("--by", required=True, help="the name of the person")
         if command == "approve":
-            person.add_argument("--row", type=int, help="the row, for `approve breakdown`")
+            person.add_argument(
+                "--row", type=int, help="the row, for `approve breakdown` and `approve row`"
+            )
 
     check = sub.add_parser("check", help="check the format and the locks")
     mode = check.add_mutually_exclusive_group()
@@ -1330,6 +1486,8 @@ def main() -> int:
         return cmd_approve_plan(records.root, args.by)
     if args.command == "approve" and args.number == "breakdown":
         return cmd_approve_breakdown(records.root, args.row, args.by)
+    if args.command == "approve" and args.number == "row":
+        return cmd_approve_row(records.root, args.row, args.by)
     if args.command == "approve":
         return cmd_approve(records, args.number, args.by)
     if args.command == "accept":
