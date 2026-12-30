@@ -1,8 +1,8 @@
 # Where the minutes of CI go
 
-A run of this repository's CI took between 9 and 33 minutes, and 16 to 19 minutes was the
-usual figure. The three test jobs run at the same time, so the wall clock is the slowest of
-them. This folder holds the measurements that found the cause and the change that followed.
+Seven recent runs of this repository's CI took between 9 and 33 minutes, with a median of
+16. The three test jobs run at the same time, so the wall clock is the slowest of them. This
+folder holds the measurements that found the cause and the change that followed.
 
 ## What the clock showed, before the change
 
@@ -20,8 +20,9 @@ time is spent inside the generated project, not in the template's own code.
 
 ## Where the time goes inside a generated project
 
-`time_checks.py` generates one project and times each check that its CI workflow runs. The
-recorded run is `before.txt`, taken on a ten-core machine:
+`time_checks.py` generates one project and times the checks that its CI workflow runs. The
+recorded run is `before.txt`, taken on a ten-core machine with an earlier form of the
+script, which also timed `ruff`, `mypy` and `verify.py --fast` on their own:
 
 | Check | Took |
 | --- | --- |
@@ -29,7 +30,7 @@ recorded run is `before.txt`, taken on a ten-core machine:
 | `mypy` | 2.0 s |
 | `copier copy` | 1.5 s |
 | `pre-commit run --all-files` | 1.3 s |
-| everything else together | under 2 s |
+| everything else together | 3.3 s |
 
 The suite is 96 percent of the 226 seconds. No other check is worth touching.
 
@@ -48,18 +49,15 @@ The suite now runs with `-n auto`, one worker per core. `after.txt` holds a run 
 The last two lines are the figure that matters, because the job that decides the wall clock
 runs `verify` twice. All 25 checks passed in both runs.
 
-Three smaller things went with it:
+Two smaller things went with it:
 
 - `tests/subset_count.py` printed `selected 0 of 0 collected tests` under `-n`, because each
   worker collects and counts the suite while the process that prints the summary has none of
   its own. The worker now hands its counts over at the end of its session. The test
   `test_the_counts_of_the_subset_hold_when_workers_split_the_run` was seen to fail against
   the old plugin and to pass against the new one, as rule 4.6 asks.
-- The CI of this repository holds no `uv.lock`, so `setup-uv` warned that its cache key would
-  never change. The cache was restored but never written again, and every generated project
-  downloaded its packages afresh. The key now follows `template/pyproject.toml.jinja`, which
-  states what a generated project depends on, and each part of the matrix keeps its own cache.
-- A new push to a branch now stops the run that the previous push started.
+- A new push to a pull request now stops the run of the push before it. Pushes to `dev` and
+  `main` keep a run each, so a merge never cancels the run of the merge before it.
 
 ## What the trial caught
 
@@ -78,6 +76,13 @@ against 44 seconds for the default split, because one file holds a large share o
 The default split stands, and `sequencing.md` 5.2 says what to do when two tests cannot run
 at the same time.
 
+A new key for the package cache was tried and dropped as well. `setup-uv` warns on every run
+that the key of this repository never changes, because there is no `uv.lock` here. The
+warning is true and costs almost nothing. On the ten-core machine an environment built from
+an empty cache took 2.2 s, the next one with the same cache took 0.1 s, and one built after
+the prune took 1.4 s. `setup-uv` prunes the cache before it saves it, which cut 127 MB to
+1 MB, so a new key would not have kept the downloaded packages in any case.
+
 ## What this does not fix
 
 - Each heavy test still generates a project and builds an environment of its own. A shared
@@ -85,5 +90,3 @@ at the same time.
 - The job `tests (rest)` runs its two long tests one after another. Running the outer file
   with two workers would overlap them, at the cost of running eight processes on a four-core
   runner. It is worth measuring once the figures from the change itself are in.
-- The jobs still download a Python interpreter for each language version, which `setup-uv`
-  does not cache.

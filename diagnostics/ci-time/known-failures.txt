@@ -1,0 +1,26 @@
+no list, and two tests fail, so the run must fail
+  one process                exit 1  2 failed, 6 passed
+  -n 2                       exit 1  2 failed, 6 passed
+  -n auto --maxprocesses 8   exit 1  2 failed, 6 passed
+both failing tests are listed, so the run must pass
+  one process                exit 0  6 passed, 2 xfailed
+  -n 2                       exit 0  6 passed, 2 xfailed
+  -n auto --maxprocesses 8   exit 0  6 passed, 2 xfailed
+one failing test is not listed, so the run must fail
+  one process                exit 1  1 failed, 6 passed, 1 xfailed
+  -n 2                       exit 1  1 failed, 6 passed, 1 xfailed
+  -n auto --maxprocesses 8   exit 1  1 failed, 6 passed, 1 xfailed
+a listed test passes, so the run must fail
+  one process                exit 1  1 failed, 5 passed, 2 xfailed
+  -n 2                       exit 1  1 failed, 5 passed, 2 xfailed
+  -n auto --maxprocesses 8   exit 1  1 failed, 5 passed, 2 xfailed
+a listed test is gone, so the run must fail
+  one process                exit 4  ERROR: .baseline.json lists tests that no longer exist; remove them: tests/test_a.py::test_gone
+  -n 2                       exit 4  ERROR: .baseline.json lists tests that no longer exist; remove them: tests/test_a.py::test_gone
+  -n auto --maxprocesses 8   exit 4  ERROR: .baseline.json lists tests that no longer exist; remove them: tests/test_a.py::test_gone
+the list that --known-failures-out writes, ten runs each way
+  one process                10 of 10 hold both failing tests
+  -n 2                       10 of 10 hold both failing tests
+  -n auto --maxprocesses 8   10 of 10 hold both failing tests
+
+the workers change 0 answer(s)

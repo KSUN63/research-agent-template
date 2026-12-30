@@ -185,24 +185,26 @@ def suite(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_known_failures_are_strict_expected_failures(suite: Path) -> None:
+@pytest.mark.parametrize("split", [(), ("-n", "2")], ids=["one-process", "two-workers"])
+def test_known_failures_are_strict_expected_failures(suite: Path, split: tuple[str, ...]) -> None:
+    """The list holds in one process, and with the workers that CI uses (5.2)."""
     out = suite / "failing.json"
-    first = pytest_in(suite, "--known-failures-out", str(out))
+    first = pytest_in(suite, *split, "--known-failures-out", str(out))
     assert first.returncode == 1
     assert json.loads(out.read_text()) == ["tests/test_a.py::test_broken"]
 
     init = tool("baseline.py", suite, "--only", "lint", "init", "--failing-tests", str(out))
     assert init.returncode == 0, init.stderr
-    held = pytest_in(suite)
+    held = pytest_in(suite, *split)
     assert held.returncode == 0 and "1 xfailed" in held.stdout
 
     test_file = suite / "tests" / "test_a.py"
     test_file.write_text("def test_broken():\n    assert True\n\n\ndef test_fine():\n    pass\n")
-    passing = pytest_in(suite)
+    passing = pytest_in(suite, *split)
     assert passing.returncode == 1 and "XPASS(strict)" in passing.stdout
 
     test_file.write_text("def test_renamed():\n    assert True\n")
-    gone = pytest_in(suite)
+    gone = pytest_in(suite, *split)
     assert gone.returncode != 0 and "no longer exist" in gone.stdout + gone.stderr
 
 

@@ -90,12 +90,12 @@ subset**, which is what needs none of those, and run exactly that on every pull 
 every push to the default branch. Label everything else "runs on the compute node, not in
 CI" and record where its result lives.
 
-CI runs the suite with `-n auto`, which gives it one worker per core and finishes a long
-suite several times sooner. Each worker is a separate process, so two tests that share a
-file, a port, a device or a database fail together under it. The remedy is to give each test
-its own temporary folder or its own name, which is the rule anyway; the last resort is to
-drop the flag from `.github/workflows/ci.yml`, and the run then takes as long as the suite
-takes end to end.
+CI runs the suite with `-n auto --maxprocesses 8`, which starts one worker process per core
+and at most eight, so a long suite finishes several times sooner. The limit is there because
+`tools/verify.py` runs the same steps on a machine that other people may share. Two tests
+that use the same file, port, device or database can now run at the same moment and fail.
+Give each test its own temporary folder or its own name. When that is not possible, drop both
+flags from `.github/workflows/ci.yml`, and the tests run one after another again.
 
 A repository with no CI is `not-verified`, never "passing", and the plan states the
 denominator ("1 of 5 repositories has CI"). Rule 4.6 applies to CI itself: **a workflow is

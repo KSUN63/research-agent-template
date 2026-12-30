@@ -145,7 +145,7 @@ ask for work the goal does not need go into the task queue.
      "python3 tools/archive.py check --require" \
      "uv run python tools/baseline.py check" \
      "python3 tools/check_large_files.py --all" \
-     "uv run pytest -m 'not compute and not local_data' -q" \
+     "uv run pytest -m 'not compute and not local_data' -q -n auto --maxprocesses 8" \
      "uv run pre-commit run --all-files" \
      "git ls-files --error-unmatch uv.lock" \
      "grep -q pre-commit $(git rev-parse --git-path hooks/pre-commit)"; do

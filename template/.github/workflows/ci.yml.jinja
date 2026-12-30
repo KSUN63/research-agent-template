@@ -112,10 +112,11 @@ jobs:
       - name: The real unit and the fast checks
         run: python3 tools/verify.py --fast
 
-      # `-n auto` gives the run one worker per core. A test that shares a file, a port or a
-      # device with another test fails under it; mark such a pair, or drop the flag here.
+      # One worker process per core, and at most eight, because tools/verify.py runs these
+      # steps on a machine that other people may share. Two tests that use the same file, port
+      # or device can fail when they run at once; sequencing.md 5.2 says what to do then.
       - name: Tests, CI-safe subset
-        run: uv run pytest -m "not compute and not local_data" -q -n auto
+        run: uv run pytest -m "not compute and not local_data" -q -n auto --maxprocesses 8
 
       - name: Adversarial battery
-        run: uv run pytest -m "adversarial and not compute and not local_data" -q -n auto
+        run: uv run pytest -m "adversarial and not compute and not local_data" -q -n auto --maxprocesses 8

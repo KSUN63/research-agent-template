@@ -9,9 +9,10 @@ on:
   push:
     branches: [main, dev]
 
-# A new push to the same branch stops the run that the old one started.
+# A new push to a pull request stops the run of the push before it. A push to dev or main has
+# no head_ref and gets a group of its own, so every merge there keeps its run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -35,15 +36,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      # This repository holds no uv.lock, so without a glob the cache key never changes, the
-      # cache is never written again, and every generated project downloads its packages
-      # afresh. The key follows the file that states what a generated project depends on.
       - name: Install uv
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-glob: template/pyproject.toml.jinja
-          cache-suffix: ${{ matrix.part }}
 
       - name: Generate projects and run their checks
         run: >-
