@@ -519,6 +519,26 @@ def task_queue_summary(root: Path) -> str | None:
         return f"The task queue cannot be read: {exc}"
 
 
+def waiting_summary(root: Path) -> str | None:
+    """Return one line on what waits for the user, or ``None`` when nothing waits.
+
+    The reader lives in ``tools/waiting.py``, so that the hook and the skills name the same
+    items. A project whose tool is absent, or that nobody is waiting on, gets no line.
+    """
+    tools = root / "tools"
+    if not (tools / "waiting.py").is_file():
+        return None
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import waiting
+
+    try:
+        items = waiting.Waiting(root)
+    except OSError as exc:
+        return f"What waits on the user cannot be read: {exc}"
+    return items.summary() if items.items else None
+
+
 def feedback_text(root: Path, message: str | None = None) -> str | None:
     """Return what ``memory/feedback.jsonl`` holds for the agent, or ``None`` when nothing.
 

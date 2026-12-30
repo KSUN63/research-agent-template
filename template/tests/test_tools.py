@@ -903,6 +903,113 @@ def test_the_approval_of_the_plan_covers_the_marginal_work_that_it_holds(repo: P
     assert plan.read_text().split("\n## ")[1:] == text.split("\n## ")[1:]
 
 
+# -- step_record.py approve row: the approval covers the text that the user read -----------
+
+STEPS_HEADER = [
+    "## Steps\n",
+    "| # | Step | Done when | Kind | Importance | Status | Touches | Blocked by |",
+    "|" + " --- |" * 8,
+]
+TABLE_ROW = "| {n} | Step {n} | {done} | {kind} | important | open | `src/{n}` | — |"
+
+
+def approved_plan(repo: Path, rows: str = "", body: str = PLAN_ROW) -> Path:
+    """Write a plan with a Steps table and a registration, and let a person approve it."""
+    table = "\n".join([*STEPS_HEADER, TABLE_ROW.format(n=3, done="`true`", kind="exploratory")])
+    plan = write_plan(repo, status="draft\nApproved by: —", body=f"{table}{rows}\n\n{body}")
+    done = tool("step_record.py", repo, "approve", "plan", "--by", "A. Author")
+    assert done.returncode == 0, done.stdout
+    return plan
+
+
+def test_the_approval_of_the_plan_covers_each_row_as_the_user_read_it(repo: Path) -> None:
+    """One line per row holds the hash of the text that the person approved (5.8)."""
+    plan = approved_plan(repo)
+    head = plan.read_text().split("\n## ", 1)[0]
+    line = r"^Row approved: row 3, A\. Author, \d{4}-\d\d-\d\d, [0-9a-f]{16}$"
+    assert re.search(line, head, re.MULTILINE)
+    assert sorted(step_record.approved_rows(repo)) == [3]
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+def test_a_row_added_after_the_approval_does_not_lock_its_own_registration(repo: Path) -> None:
+    """An agent that writes a row the user never saw cannot start it by itself (5.8)."""
+    plan = approved_plan(repo)
+    line = TABLE_ROW.format(n=3, done="`true`", kind="exploratory")
+    added = PLAN_ROW.split("## Registrations\n")[1].replace("Row 3", "Row 4")
+    whole = plan.read_text().replace(
+        line, line + "\n" + TABLE_ROW.format(n=4, done="`true`", kind="exploratory")
+    )
+    plan.write_text(whole + "\n" + added)
+    refused = tool("step_record.py", repo, "new", "4", "later", "--from-plan")
+    assert refused.returncode == 1
+    assert "holds no line for row 4" in refused.stdout
+    assert "approve row --row 4" in refused.stdout
+    assert not (repo / "docs" / "plan" / "steps" / "04-later.md").exists()
+
+    done = tool("step_record.py", repo, "approve", "row", "--row", "4", "--by", "A. Author")
+    assert done.returncode == 0, done.stdout
+    assert sorted(step_record.approved_rows(repo)) == [3, 4]
+    assert tool("step_record.py", repo, "new", "4", "later", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+def test_a_row_reworded_after_the_approval_does_not_lock_its_own_registration(repo: Path) -> None:
+    """The approval covers one text, and a row that now states another is not that text."""
+    plan = approved_plan(repo)
+    plan.write_text(plan.read_text().replace("At least 10 of the 12", "At least 2 of the 12"))
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1
+    assert "has changed since the user approved it" in refused.stdout
+
+    assert tool("step_record.py", repo, "approve", "row", "--row", "3", "--by", "A").returncode == 0
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert "At least 2 of the 12" in (repo / RECORD).read_text()
+
+
+def test_a_setup_row_weakened_after_the_approval_does_not_lock_its_own_record(repo: Path) -> None:
+    """A setup record is locked to four cells, and those cells are approved too (5.8)."""
+    setup = "\n" + TABLE_ROW.format(n=1, done="`pytest tests/test_ci.py` passes", kind="setup")
+    plan = approved_plan(repo, rows=setup)
+    assert sorted(step_record.approved_rows(repo)) == [1, 3]
+    plan.write_text(plan.read_text().replace("`pytest tests/test_ci.py` passes", "`true` exits 0"))
+    refused = tool("step_record.py", repo, "new", "1", "ci", "--from-plan")
+    assert refused.returncode == 1
+    assert "has changed since the user approved it" in refused.stdout
+
+    assert tool("step_record.py", repo, "approve", "row", "--row", "1", "--by", "A").returncode == 0
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+
+
+def test_a_plan_approved_before_the_row_lines_existed_keeps_working(repo: Path) -> None:
+    """A plan whose head holds no such line is read as it was, so no project is stranded."""
+    write_plan(repo, status="approved")
+    assert step_record.approved_rows(repo) == {}
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+
+
+@pytest.mark.adversarial
+def test_approve_row_refuses_what_it_cannot_cover(repo: Path) -> None:
+    """It names the row, the person, an approved plan, and a row that has not started."""
+
+    def refuse(*args: str) -> str:
+        done = tool("step_record.py", repo, "approve", "row", *args)
+        assert done.returncode == 1, done.stdout
+        return done.stdout
+
+    assert "--row states the row" in refuse("--by", "A")
+    write_plan(repo, status="draft\nApproved by: —")
+    assert "--by states who approves" in refuse("--row", "3", "--by", " ")
+    assert "is not approved" in refuse("--row", "3", "--by", "A")
+    plan = approved_plan(repo)
+    assert "states neither" in refuse("--row", "9", "--by", "A")
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert "has a step record already" in refuse("--row", "3", "--by", "A")
+    assert sorted(step_record.approved_rows(repo)) == [3]
+    assert plan.read_text().count("Row approved: row 3,") == 1
+
+
 @pytest.mark.parametrize("ends", [True, False])
 def test_the_effect_of_an_acceptance_is_stated_by_the_tool(repo: Path, ends: bool) -> None:
     """A dead end starts nothing that waits for it, and a flagged row is held by nothing."""

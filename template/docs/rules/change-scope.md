@@ -76,7 +76,8 @@ importance or the folders of the row change. Then the user approves again.
 **Without that approval the work counts as important, and the run goes on.** It gets the full
 check and a review. A run therefore never waits for this approval, and forgetting it costs a review
 and not a result. `tickets.py next`, the brief of the ticket and `tickets.py end` say so and state the
-command. The agent passes that on to the user once, and never runs the command itself.
+command. `python3 tools/waiting.py` lists every row that is waiting for it, with the age of each
+(`sequencing.md` 5.8). The agent passes that on to the user once, and never runs the command itself.
 
 What the tools cannot prove is who wrote the line. A hook denies an agent the command and the
 usual edits, but a script could still write it. The line is in the commit that adds it, with its

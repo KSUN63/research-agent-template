@@ -153,7 +153,9 @@ python3 tools/step_record.py effect <plan row>
 ```
 
 Also give the line that `python3 tools/task_queue.py summary` prints, the link or path of
-the map, and this command:
+the map, and everything that waits on the user, which `python3 tools/waiting.py` lists with
+the age of each item, oldest first (5.8). Name the items that are older than this run, with
+their age, and not only the record that this step produced. Then give this command:
 
 ```text
 python3 tools/step_record.py accept <plan row> --by "<name>"

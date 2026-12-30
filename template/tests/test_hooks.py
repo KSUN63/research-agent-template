@@ -313,6 +313,26 @@ def test_session_start_reports_the_task_queue(project: Path) -> None:
     assert "The task queue cannot be read" in text["hookSpecificOutput"]["additionalContext"]
 
 
+def test_session_start_says_how_much_waits_on_the_user(project: Path) -> None:
+    """A person who was away reads the count and the age at the top (sequencing.md 5.8)."""
+    (project / "tools").mkdir()
+    for name in ("waiting.py", "step_record.py", "plan_steps.py", "task_queue.py"):
+        (project / "tools" / name).write_text((TOOLS / name).read_text())
+    event = json.dumps({"hook_event_name": "SessionStart"})
+    text = json.loads(run_hook("session_start.py", project, event).stdout)
+    assert "wait on the user" not in text["hookSpecificOutput"]["additionalContext"]
+
+    (project / "docs" / "plan" / "PLAN.md").write_text(
+        "# Global plan\n\nStatus: approved\n\n## Open decisions\n\n"
+        "| Decision | Blocks | Why it matters | Answer |\n| --- | --- | --- | --- |\n"
+        "| Which baseline is used | 3 | The table compares against it | — |\n"
+    )
+    text = json.loads(run_hook("session_start.py", project, event).stdout)
+    context = text["hookSpecificOutput"]["additionalContext"]
+    assert "1 item(s) wait on the user" in context
+    assert "python3 tools/waiting.py" in context
+
+
 def test_feedback_notes_reach_the_session_and_the_matching_message(
     project: Path,
 ) -> None:
@@ -621,6 +641,48 @@ def test_record_guard_denies_an_agent_approving_a_breakdown(working: Path) -> No
         change("The next unit runs", "The next unit runs on the fixture"),
         change(f"{line}\n", ""),
         bash(f"grep 'Breakdown approved:' {PLAN}"),
+        bash(f"git add -- {PLAN}"),
+    ):
+        assert record_guard(working, event) == "", event
+
+
+@pytest.mark.adversarial
+def test_record_guard_denies_an_agent_approving_a_row(working: Path) -> None:
+    """A line `Row approved` says which text of a row the user read (sequencing.md 5.8)."""
+    plan = write_plan(working)
+    line = "Row approved: row 4, A, 2026-01-01, 0123456789abcdef"
+    text = plan.read_text()
+
+    def change(old: str, new: str) -> dict[str, object]:
+        given = {"file_path": PLAN, "old_string": old, "new_string": new}
+        return {"tool_name": "Edit", "tool_input": given, "cwd": str(working)}
+
+    whole = text.replace("Status: approved", f"Status: approved\n{line}")
+    written: dict[str, object] = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": PLAN, "content": whole},
+    }
+    events: tuple[dict[str, object], ...] = (
+        change("Status: approved", f"Status: approved\n{line}"),
+        written,
+        bash(f"sed -i 's/^Status: approved/&\\n{line}/' {PLAN}"),
+        bash("python3 tools/step_record.py approve row --row 4 --by A"),
+    )
+    for event in events:
+        out = json.loads(record_guard(working, event))["hookSpecificOutput"]
+        assert out["permissionDecision"] == "deny", event
+        assert (
+            "Row approved" in out["permissionDecisionReason"]
+            or "a person runs" in (out["permissionDecisionReason"])
+        )
+
+    plan.write_text(whole)
+    taken = json.loads(record_guard(working, change(f"{line}\n", "")))["hookSpecificOutput"]
+    assert taken["permissionDecision"] == "deny"
+    assert "removing one" in taken["permissionDecisionReason"]
+    for event in (
+        change("The next unit runs", "The next unit runs on the fixture"),
+        bash(f"grep 'Row approved:' {PLAN}"),
         bash(f"git add -- {PLAN}"),
     ):
         assert record_guard(working, event) == "", event

@@ -37,6 +37,7 @@ from _common import (
     run_summary,
     step_records,
     task_queue_summary,
+    waiting_summary,
 )
 
 # Claude Code keeps at most 10,000 characters of the context that a hook adds.
@@ -325,6 +326,9 @@ def main() -> None:
                 "/register-step writes the record of the next step, and the user approves it."
             )
         lines.append(summary)
+
+    if waits := waiting_summary(root):
+        lines.append(waits)
 
     changed = changed_under(root, code.folders)
     if not code.declared:
