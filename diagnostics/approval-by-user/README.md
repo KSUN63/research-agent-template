@@ -11,7 +11,7 @@ State on 2026-12-30: the design is proposed and waits for the owner's choice. No
 
 | File | Content |
 | --- | --- |
-| `proposal.md` | Three options for where an approval lives, which of the eight routes each one closes, what the user does for each approval, what breaks for existing projects, and our recommendation. |
+| `proposal.md` | The design proposal. Part A says what one approval covers: a task with an endpoint, after the owner's request of 2026-12-30. Part B gives three options for where an approval lives and the routes that each one closes. The page ends with the five decisions that we ask for. |
 | `replay.py` | A script that replays the eight routes of section 2 of `diagnostics/independent-review/README.md` in a generated project and prints which are open. It uses the helper `lib.py` of the review's registration probes. |
 | `before.txt` | The output of `replay.py` on `dev` at commit 4ae1e12, before any change. |
 

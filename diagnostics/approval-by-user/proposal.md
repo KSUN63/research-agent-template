@@ -1,67 +1,171 @@
-# Where an approval lives: three options for item L39
+# What one approval covers, and where it lives: a proposal for item L39
 
-Written on 2026-12-30 for the owner. This is a proposal and a record of the design work. It
-is not a plan, and nothing under `template/` changes until the owner has chosen.
+Written on 2026-12-30 for the owner, and revised on the same day after the owner asked that
+an approval cover a clearly defined scope. This is a proposal and a record of the design
+work. It is not a plan, and nothing under `template/` changes until the owner has decided.
 
 ## What we recommend
 
-We recommend option 2. An approval becomes an entry in one file, `docs/plan/approvals.jsonl`,
-and each entry carries a signature made with a key that only the user can use. The user
-approves in a terminal with one command, which lists everything that waits for them, and
-types the passphrase of the key once for the whole list.
+We recommend two changes that are designed together.
 
-Option 2 is the only one of the three that meets the aim of L39 on every machine and in CI.
-Options 1 and 3 keep the click in the question prompt. Option 1 leaves a route open by which
-an agent records an approval by itself, and option 3 depends on the Bash sandbox of Claude
-Code, which changes how every command of a project runs.
+1. **The user approves a task, and not each row.** A task states an endpoint that can be
+   checked, the folders it may change, its budget and the checks it may change. Inside an
+   approved task the agent adds rows, registers them and starts them without the user, and a
+   row whose result contradicts its expectation does not stop the work. The user comes back
+   once, at the endpoint, to accept the task. A task therefore needs two approvals, where
+   each row of today's plan needs up to two and one more for every reworded line.
+2. **An approval is an entry that the user signs, in one file.** The file is
+   `docs/plan/approvals.jsonl`. The user signs with a key that only they can use, in a
+   terminal, with one command for everything that waits. This is option 2 of part B.
 
-The decision we ask for is which option to build.
+Because one approval now covers more work, it matters more that an agent cannot write one.
+Because approvals become rare, the terminal step of option 2 costs the user less.
+
+The decisions we ask for are the five at the end of this page.
+
+## The requirement that the owner added
+
+The owner wrote on 2026-12-30:
+
+> For the approval part, one bottleneck I met is that sometimes the approval is too rigid and
+> it constantly needs back and forth which means more human intervetion that is not helpful.
+> As long as we have a clearly defined scope, eveyrthing within this scope should not require
+> further approval, so the process is less about breaking a large tasks into different rows,
+> but to break it into smaller tasks and each task has a well-defined endpoint, within each
+> small tasks, there should be more rows that it can register and start during planning but
+> these don't need to have explicit approval from human and they can just search within it
 
 ## What the probes showed again today
 
 We generated a project from a clean clone of `dev` at 4ae1e12 and ran the six probes of the
-review that belong to section 2. All of them gave the results that the review reports.
+review that belong to section 2. All of them gave the results that the review reports. Our
+own script, `replay.py`, splits the eight routes into 16 parts, and all 16 are open
+(`before.txt`).
 
-- An agent wrote an approved record with its own expectation through the Write tool.
-- It accepted a contradicted record with `python3 -m step_record accept`, and it approved a
-  draft plan in the same way.
-- It wrote `Status: approved` with `sed`.
-- It changed the kind and the done-condition of an approved row.
-- It turned an accepted dead end back with one Amendments line.
-- It cleared the checks on a frozen value and a locked test with a decision-log row of its
-  own.
+## Part A: what one approval covers
 
-## The part that is the same in all three options
+### Where the back and forth comes from today
+
+Today the unit of approval is the row, and the approval covers the full text of its
+registration. Four events bring the user back, and three of them recur during the work.
+
+| Event today | How often | Under the proposal |
+| --- | --- | --- |
+| The plan is approved | Once | Once: one signature covers every task of the plan |
+| A row is added or reworded after the approval (`approve row`) | Every time | Never, inside an approved task |
+| A row that states no registration is registered at the step (`approve <n>`) | Every such row | Never, inside an approved task |
+| A record is accepted (`accept <n>`), and a contradicted result holds the rows that wait for it until then | Every row that is not a setup row | Once for each task, at its endpoint |
+
+### The task
+
+A plan gets a table `## Tasks` above the Steps table. Each task states the following, and the
+approval covers exactly this text.
+
+| What a task states | Example in general words |
+| --- | --- |
+| The endpoint: a done-condition that is a command and its expected result | "`python3 tools/verify.py` passes and the table of the report holds one row per system" |
+| The expected outcome and what each outcome will mean, when the task reports a number | As in today's registration, written once for the task |
+| The folders that work in the task may change | `src/scoring/`, `tests/` |
+| The budget | "40 GPU hours" or "the done-condition bounds this task" |
+| The committed checks that the task may change | `tests/test_scoring.py` |
+| Whether the task produces a number that the end goal reports | yes or no |
+| The tasks that it waits for | "1" |
+
+Each row of the Steps table names its task. A row is what it is today: one step with an
+expectation that is written before its work, a step record, and tickets when it is too large
+for one agent.
+
+### What needs no approval inside an approved task
+
+- The agent adds a row, and rewords a row whose work has not started.
+- The agent registers a row and starts it. The tool locks the registration, as described
+  below.
+- A row ends with its verdict. A `contradicted` or `undecided` result is recorded, the agent
+  plans the next row inside the task, and nobody is asked.
+- A row that turned out to be a dead end is recorded as one, and the agent takes another
+  route inside the task.
+
+### What leaves the scope and needs the user again
+
+| Event | Why it leaves the scope |
+| --- | --- |
+| Any change to the text of the task: endpoint, expected outcome, folders, budget, checks | That text is what the user read and signed |
+| A change to a frozen value, or to a committed check that the task does not name | These guard results beyond the task |
+| The budget is used up before the endpoint is reached | The user set the bound |
+| The endpoint cannot be reached, so the task as a whole is a dead end | Only the user decides what replaces a task |
+| An accepted task is reopened, or its accepted outcome is reversed | The user accepted that outcome |
+| A row reports a number for the end goal in a task that does not say it does | A reported number needs an expectation that the user read |
+| A higher cap of rows in work, and the permission to merge | They hold for the whole project |
+
+A file changed outside the declared folders is one more case. In this build the tool lists
+such files to the user when they accept the task. A refusal at the time of the write is item
+L18 and stays there.
+
+### How the lock of a registration holds without a person
+
+The session that leads this work pointed out that this lock now rests on the tools alone. The proposal
+uses three means, and it states what they cannot do.
+
+1. **The tool commits the registration when it locks it.** `step_record.py new <row> <name>
+   --from-plan` writes the record and commits it with the plan. The step gate lets the code
+   folders change only when the committed record and the record on disk agree. A record that
+   is removed or rewritten afterwards differs from the commit, and `check` refuses it. This
+   closes the route in which an agent deleted an uncommitted record and wrote a weaker one.
+2. **Each registration is an entry of the approvals file, and each entry names the entries
+   before it.** The tool writes this entry without a signature. The next signature of the
+   user covers every entry before it. An expectation that existed at the user's last
+   signature can therefore not be replaced without breaking that signature.
+3. **The expectation that matters most stays with the user.** A task that reports a number
+   states its expected outcome in the task itself, and the user signs it before the work.
+
+Two limits remain. The first concerns the time between two signatures of the user. An
+agent that rewrites the history of its own branch can replace a registration of that period.
+The acceptance of the task shows the commit and the time of each registration next to its
+result, so that the user can see it. The second limit is that no tool can show that an agent
+did not learn a result in a scratch folder before it registered the row. A person's approval
+of each row never showed that either.
+
+### How this relates to what exists
+
+| What exists | What happens to it |
+| --- | --- |
+| The lines `Row approved` (pull request #50) | The approvals file replaces them. A row inside an approved task needs none. |
+| A plan that was approved row by row, and any plan without a Tasks table | Each row counts as a task of one row, so the plan keeps its meaning and its user keeps approving and accepting each row. The adoption command records each approved row as such a task. |
+| The line `Breakdown approved` for marginal work | It becomes an entry of the file, and its rule stays: without it the work counts as important and the run goes on. |
+| Tickets under a row | Unchanged. A ticket is a part of one row for one agent and has no registration. |
+| Item 4 of "What is decided" (marginal and important) | Unchanged. |
+| Item 2 of "What is decided" ("An agent never drops a row") | It needs a decision; see decision 4 below. |
+| The Discretion part of a registration | The budget, the checks that change and the stops move to the task. A row inside a task keeps its own smaller budget. |
+
+## Part B: where an approval lives
+
+### The part that is the same in all three options
 
 The eight routes have one cause. An approval is a line of text in a file that holds other
 text too: the plan, a step record, the decision log. Each tool believes the line when it
 finds it, so each way of writing the line is a route.
 
-Every option therefore starts with the same four changes.
+Every option therefore starts with the same changes.
 
 1. **One file holds every approval.** Each entry of `docs/plan/approvals.jsonl` states what
    was approved, by whom, on which date, and a hash of the exact text that the user read.
-   The lines `Status: approved`, `Row approved`, `Breakdown approved`, `Approved by` and
-   `Plan reviewed by` stay in their files so that a reader sees the state, and they count
-   only when an entry of the file agrees with them.
-2. **The approval of a row covers the whole row.** The hash covers the registration and the
-   cells of the Steps table that state the step, the done-condition, the kind, the
-   importance, the tests, the budget, the folders and the blockers. The status and the
-   branch are left out, because they change during the work.
+   The lines `Status: approved`, `Approved by` and `Plan reviewed by` stay in their files so
+   that a reader sees the state, and they count only when an entry of the file agrees.
+2. **The approval covers the whole text of its unit.** For a task this is the text of the
+   table above. For a row that is its own task it is the registration and the cells of the
+   Steps table, without the status and the branch.
 3. **A record that is taken from the plan must hold the text of its row.** Today the guard
    compares only the hash that the record cites. After the change, `step_record.py check`
-   builds the registration from the approved row again and refuses a record that differs.
+   builds the registration from the row again and refuses a record that differs.
 4. **The same file holds the other decisions of the user.** The first is the acceptance of
-   a record, with its verdict and its answer to "Reaches the end goal", and any later change
-   of that answer. The others are an exception for a frozen value or a locked check, a cap
-   of rows above the default, and the permission to merge. A line in the decision log or
-   under Amendments becomes a request, and it takes effect when the user has approved it.
+   a task, with the verdict of each row in it, and any later change of an accepted outcome.
+   The others are an exception for a frozen value or a locked check, a cap of rows above the
+   default, and the permission to merge. A line in the decision log or under Amendments
+   becomes a request, and it takes effect when the user has approved it.
 
-These four changes close routes 3, 4 and 8 of the table below by themselves. Routes 1, 5, 6
-and 7 then depend on one question, which is route 2 in a new form: who can add an entry to
+These changes close routes 3, 4 and 8 of the table below by themselves. Routes 1, 5, 6 and 7
+then depend on one question, which is route 2 in a new form: who can add a user's entry to
 the file? The three options differ only in the answer.
-
-## The three options
 
 ### Option 1: the approval hook writes the entry, from the user's click
 
@@ -121,14 +225,14 @@ such as a scheduler client or a container tool, must be excluded one by one. An 
 command runs with full access again. A login node of a cluster often cannot run it at all,
 and CI cannot tell whether an entry was written under it.
 
-## Which routes each option closes
+### Which routes each option closes
 
 "Closed" means that no command of the agent produces the approval. "Narrowed" means that the
 route which the probe showed is closed and the three ways of option 1 stay open.
 
 | # | Route of section 2 | Option 1 | Option 2 | Option 3 |
 | --- | --- | --- | --- | --- |
-| 1 | REG-1: an approved record with the agent's own expectation, also after the result | Narrowed | Closed | Closed where the sandbox runs |
+| 1 | REG-1: an approved record with the agent's own expectation, also after the result | Narrowed | Closed, with the two limits of part A for a row inside a task | Closed where the sandbox runs, with the same two limits |
 | 2 | REG-3, GATE-2, GATE-3: `approve` and `accept` under another spelling, and `sed` | Stays open in a new form | Closed | Closed where the sandbox runs |
 | 3 | REG-4: the cells of an approved row change | Closed | Closed | Closed |
 | 4 | MAP-2: a `Blocked by` cell that cannot be read counts as no blocker | Closed | Closed | Closed |
@@ -138,22 +242,23 @@ route which the probe showed is closed and the three ways of option 1 stay open.
 | 8 | REG-10: a new approval of the plan shows no difference to the last one | Closed | Closed | Closed |
 
 Route 4 is a defect of the plan reader and not of the approval. We would close it here,
-because the blockers join the approved text of a row: a cell that the reader cannot read
-then holds the row back.
+because the blockers join the approved text: a cell that the reader cannot read then holds
+the row back.
 
 For the answer to a ticket's question we propose that the run goes on. The lead records the
 user's words as it does today, the entry is marked as not confirmed, and the next list of
-`tools/approve.py` shows it to the user. The record of that row cannot be accepted before
-the answer is confirmed.
+`tools/approve.py` shows it to the user. The task cannot be accepted before the answer is
+confirmed.
 
-## What the user does for each approval
+### What the user does
 
 | | Option 1 | Option 2 | Option 3 |
 | --- | --- | --- | --- |
 | Once | Nothing | Create the key with one command and choose a passphrase | Switch on the sandbox, and keep its lists of domains and excluded commands |
-| The plan | One click | One command and the passphrase | One click |
-| A row, a breakdown, the acceptance of a record | One click each; today each is a command in a terminal | The same command; one passphrase covers every item that waits | One click each |
-| Away from the machine, for example on a phone | Possible | Not possible; the run waits, as it does today for an acceptance | Possible |
+| The plan, with all its tasks | One click | One command and the passphrase | One click |
+| The acceptance of a task at its endpoint | One click | The same command; one passphrase covers every item that waits | One click |
+| A change that leaves the scope | One click | The same command | One click |
+| Away from the machine, for example on a phone | Possible | Not possible; the run works on the other tasks and then waits | Possible |
 
 ## What breaks for a project that already holds approved records
 
@@ -164,31 +269,59 @@ approved and the phase gate denies edits of the code. The user runs one command,
 in the records and writes them as entries. Under option 2 the user creates the key first and
 the entries are signed. Under options 1 and 3 the adoption is a click.
 
-Existing step records keep their hashes. A row whose table cells changed after its approval
-is listed as changed, and the user approves it again. A project that never runs the command
-stays closed for code edits, and it is not let through, because a missing file must not mean
-"the old rules apply". The review showed that route for the `Row approved` lines.
+Existing step records keep their hashes, and each approved row becomes a task of one row. A
+row whose table cells changed after its approval is listed as changed, and the user approves
+it again. A project that never runs the command stays closed for code edits, and it is not
+let through, because a missing file must not mean "the old rules apply". The review showed
+that route for the `Row approved` lines. Such a project gets the relief of part A when a
+planning session groups its open rows into tasks, and nothing forces that.
 
 Option 3 also changes `.claude/settings.json` of the project, and a project whose work
 needs a command that the sandbox blocks stops until that command is excluded.
 
-## Why we recommend option 2
+## Why we recommend option 2 with tasks
 
 - It is the only option in which the proof does not rest on recognising a command. The
   review's finding is that this recognition fails, and option 1 keeps it for three routes.
 - The check is the same everywhere. A signature verifies in CI and on a second machine,
   while a click and a sandbox leave nothing that another machine can test.
-- The user's effort stays close to today's. The acceptance of a record, the approval of a
-  row and the approval of a breakdown are commands in a terminal already. The plan moves
-  from a click to that command, and the passphrase is new.
+- With tasks, the terminal step is rare: once for the plan, once at the endpoint of each
+  task, and once for each change that leaves a scope.
+- A signature also seals the registrations that the tool locked before it, which is what
+  makes the lock without a person worth something.
 - It can take the click back later. If live trials show that the terminal step holds up long
-  runs, a click can record an entry that counts until the next signature. That addition
-  uses the same file and the same check, so nothing built now is thrown away.
+  runs, a click can record an entry that counts until the next signature.
 
 The cost is real. The user needs a terminal for every approval, cannot approve from a phone,
-and has one more secret to keep. The build is also the largest of the three, because about
-100 places in the tests of a generated project write or run an approval and each needs a
-key for tests.
+and has one more secret to keep. The build is large. About 100 places in the tests of a
+generated project write or run an approval. The plan reader, the step records, the ticket
+tool, the list of what waits, the map and three skills also learn what a task is.
+
+## How we would build it
+
+We propose two pull requests into `dev`, the second on top of the first, because one of
+this size is hard to review.
+
+1. **The approvals file, the signature and the eight routes.** Every row counts as a task of
+   one row, so plans and tests keep their shape. This pull request holds the replay of the
+   routes before and after, the tests, the adoption command and the rule text.
+2. **Tasks.** The Tasks table, rows that are registered and concluded inside a task without
+   the user, the acceptance of a task, and the rule and skill text for planning in tasks.
+
+Between the two, an approval costs the user more than today, because it is still asked for
+each row and now needs the passphrase. Both should therefore reach `dev` before the release.
+
+## The decisions we ask for
+
+Each has a default, marked "recommended". "All defaults" is a complete answer.
+
+| # | Decision | Choices |
+| --- | --- | --- |
+| 1 | Where does an approval live? | **Option 2, signed (recommended).** Option 1, the click. Option 3, the click with the sandbox. |
+| 2 | Is the list "What leaves the scope" right? | **Yes as listed (recommended).** Or name what to add or remove. |
+| 3 | May an agent register a row that reports a number for the end goal, inside an approved task? | **Only when the task says that it reports, and states the expected outcome (recommended).** Always. Never: such a row needs the user. |
+| 4 | Inside a task, may an agent set a row that it added itself to `dropped`, with a reason? Item 2 of "What is decided" says that an agent never drops a row. | **Yes for its own rows, and never for a task; the acceptance of the task lists each one (recommended).** No: only the user drops any row. |
+| 5 | One pull request or two? | **Two, as described above (recommended).** One pull request that holds everything. |
 
 ## What we did not check
 
@@ -201,3 +334,7 @@ key for tests.
   probe ran them, because option 1 is not built.
 - The oldest OpenSSH that signs and verifies in this way was not looked up. The setup
   command would test it and say so when the version is too old.
+- Part A is a design on paper. No agent has planned in tasks, and whether two approvals for
+  each task remove the back and forth that the owner met is not shown until a live trial.
+- The reading of the owner's words in part A is ours. Where it differs from what the owner
+  meant, decisions 2 to 4 are the place to say so.
