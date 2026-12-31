@@ -9,7 +9,7 @@ you decide and the agent does the reading, the searching and the writing.
 
 | Item | Check |
 | --- | --- |
-| Claude Code, in the terminal or the desktop app | `claude --version` |
+| Claude Code of 2.1.295 or later, in the terminal or the desktop app. An older version lets a tool call go ahead when a guard cannot run | `claude --version` |
 | `uv`, which also provides `uvx` and Copier | `uv --version` |
 | `git`, and a GitHub account if the project will run CI | `git --version` |
 | A system Python of 3.9 or later, which runs the tools and the hooks; `uv` installs the project's own Python | `python3 --version` |
