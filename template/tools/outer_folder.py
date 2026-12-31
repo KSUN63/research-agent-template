@@ -44,7 +44,9 @@ AGENTS = (
     "literature-scout",
     "plain-reader",
     "plan-critic",
+    "result-verifier",
     "roadmap-critic",
+    "row-worker",
 )
 MARK = "<!-- Written by tools/outer_folder.py of a research project. Do not edit it here. -->"
 SAFE_NAME = re.compile(r"[\w.-][\w. -]*(/[\w.-][\w. -]*)*")
@@ -67,8 +69,9 @@ starts the skill of the same name in one of them.
    `PROJECT` below is the full path of that folder.
 2. **Check the setup.** Run `python3 "PROJECT/tools/outer_folder.py" check`. When it reports a
    difference, tell the user in one sentence what it says, and go on.
-3. **Read** `PROJECT/CLAUDE.md` and the files in `PROJECT/.claude/rules/`, which a session in the
-   project folder would have loaded at its start.
+3. **Read** `PROJECT/CLAUDE.md`, which a session in the project folder would have loaded at its
+   start. The rules in `PROJECT/docs/rules/` are read when the work needs them, as in the
+   project folder.
 4. **Follow** `PROJECT/.claude/skills/{name}/SKILL.md`. It is written for a session in the project
    folder, so read it as follows:
    - Start each command with `cd "PROJECT" &&`. Each path in it is a path in the project.
@@ -76,18 +79,17 @@ starts the skill of the same name in one of them.
      `PROJECT/.claude/skills/unslop/SKILL.md`. Read that file and follow it.
    - An agent that it names is a subagent type in this folder too. Name `PROJECT` in the message
      that starts it. When the type is missing, follow 4.7 of
-     `PROJECT/.claude/rules/working-method.md` with the file `PROJECT/.claude/agents/<name>.md`.
+     `PROJECT/docs/rules/working-method.md` with the file `PROJECT/.claude/agents/<name>.md`.
 
 Everything else in this folder belongs to the user and is not part of the project. Read only
 what the user points to, and change none of it. Ask before any text, data, name or path from it
-goes into the project (`PROJECT/.claude/rules/memory-and-data.md` 6.10).
+goes into the project (`PROJECT/docs/rules/memory-and-data.md` 6.10).
 """
 
 AGENT = """---
 name: {name}
 description: {description}
-tools: {tools}
----
+{limits}---
 
 {mark}
 
@@ -99,7 +101,7 @@ instructions are in that project, not here.
    project, that folder is `PROJECT`. Otherwise, reply that you need the project folder, and stop.
 2. **Read** `PROJECT/.claude/agents/{name}.md` and follow the text below its front matter as your
    instructions. Each path in it is a path in the project.
-3. Use only the tools of its `tools` line, and write no file that it does not allow.
+3. Use only the tools of its `tools` line, if it has one, and write no file that it does not allow.
 """
 
 
@@ -182,12 +184,14 @@ class OuterFolder:
         text = source.read_text(encoding="utf-8") if source.is_file() else ""
         fields = {
             key: re.search(rf"^{key}: (.+)$", text, flags=re.MULTILINE)
-            for key in ("description", "tools")
+            for key in ("description", "tools", "background")
         }
-        if any(found is None for found in fields.values()):
-            raise OuterFolderError(f"the project has no agent {name} with a description and tools")
-        values = {key: found.group(1) for key, found in fields.items() if found is not None}
-        return AGENT.format(name=name, mark=MARK, **values)
+        described = fields.pop("description")
+        if described is None:
+            raise OuterFolderError(f"the project has no agent {name} with a description")
+        # An agent without a `tools` line has every tool, there and here.
+        limits = "".join(f"{found.group(0)}\n" for found in fields.values() if found is not None)
+        return AGENT.format(name=name, mark=MARK, description=described.group(1), limits=limits)
 
     # -- what the outer folder holds ------------------------------------------------------
 

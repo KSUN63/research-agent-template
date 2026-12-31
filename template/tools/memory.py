@@ -148,7 +148,11 @@ def git(root: Path, *args: str) -> str | None:
 def cmd_validate(root: Path, base: str, require_base: bool) -> int:
     entries, lines, problems = read_log(root / LOG_REL)
     before = git(root, "show", f"{base}:{LOG_REL.as_posix()}")
-    if before is None:
+    base_exists = git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}") is not None
+    if before is None and base_exists:
+        # The base is readable and has no record yet, as on the push that adds it.
+        append_only = f"nothing to compare: '{base}' has no {LOG_REL.as_posix()}"
+    elif before is None:
         append_only = f"{NOT_VERIFIED} (no readable copy at '{base}')"
         if require_base:
             problems.append(f"append-only check could not run against '{base}'")
@@ -265,7 +269,7 @@ def build_index(root: Path) -> sqlite3.Connection:
             " lesson, tags, step from attempts"
         )
     except sqlite3.OperationalError:
-        pass  # this SQLite has no FTS5; cmd_search then matches with LIKE
+        pass  # declared fallback: this SQLite has no FTS5; cmd_search then matches with LIKE
     db.execute("insert or replace into meta values ('signature', ?)", (signature,))
     db.commit()
     return db
@@ -325,7 +329,7 @@ def cmd_search(root: Path, args: argparse.Namespace) -> int:
             "tags",
             "superseded_by",
         )
-        print(json.dumps([dict(zip(keys, h, strict=True)) for h in shown], indent=2))
+        print(json.dumps([dict(zip(keys, h)) for h in shown], indent=2))
         return 0
     print(f"{len(hits)} of {total} recorded attempts match; showing {len(shown)}.")
     for h in shown:

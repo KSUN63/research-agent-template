@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Find the habits of machine-written prose before a page is shown to a person.
 
-An agent runs this check on every document, HTML page, Artifact and plan summary before a
-person reads it (the ``/unslop`` skill). It reports candidates and does not rewrite: a
-finding is a place where a reader's judgement is needed, and a technical term of the field
-stays even when it is on a list.
+An agent runs this check before a document, HTML page, Artifact or plan summary is shown to a
+person or published (the ``/unslop`` skill). The check flags candidates and does not rewrite.
+A finding is a place where a reader's judgement is needed, and it never blocks work. Text that
+is already clear stays as it is, and a technical term of the field stays even when it is on a
+list.
 
 The rules are the ones that at least two independent sources share: plain-language guides
 (GOV.UK, the US Federal Plain Language Guidelines), lists of AI-writing signs (Wikipedia,
 "Signs of AI writing"), and the MIT-licensed checkers avoid-ai-writing, vale-ai-tells and
 unslop. The word lists below are written for this tool and are not copied from them.
 
-An ``error`` makes ``check`` exit 1. A ``warning`` is reported and needs a look.
+An ``error`` makes ``check`` exit 1, so that a script can see it; the plan map prints it as a
+note and still builds. A ``warning`` is reported and needs a look.
 
 Standard library only.
 

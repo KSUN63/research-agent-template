@@ -31,11 +31,17 @@ tests/data_local/*
 !.scratchpad/.gitkeep
 
 # Per-machine Claude Code state.
+.claude/.approval_question
 .claude/.stop_gate_state
+.claude/.verify_gate_state
 .claude/.reevaluate_gate_state
 .claude/.map_state
-.claude/.approval_question
 .claude/settings.local.json
 
+# One worktree per ticket (tools/tickets.py). Each is a checkout of its own branch.
+.claude/worktrees/
+
 # The record of this machine's scheduler, resources and paths. Written by /onboard.
-.local/
+# Without a closing slash, because each ticket's worktree holds a link to this folder.
+.local
+.claude/.proof_filing

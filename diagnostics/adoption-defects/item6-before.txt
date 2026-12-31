@@ -1,0 +1,4 @@
+E       AssertionError: docs/plan/PLAN.md: the line `Status: approved` is the user's approval of the plan, and it locks the registration of every row that a step record is taken from (sequencing.md 5.8). Give the user the plan to read and end the tur
+E       assert ('typed instruction' in "docs/plan/PLAN.md: the line `Status: approved` is the user's approval of the plan, and it locks the registration of every row that a step record is taken from (sequencing.md 5.8). Give the user the plan to read
+FAILED tests/test_hooks.py::test_an_owner_who_types_the_approval_is_sent_to_the_question_prompt
+1 failed, 65 deselected in 1.30s

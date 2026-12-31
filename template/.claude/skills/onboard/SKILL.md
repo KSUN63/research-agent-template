@@ -6,7 +6,7 @@ allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, WebSearc
 
 # Onboarding
 
-`.claude/rules/sequencing.md` 5.0 and 5.9 and `.claude/rules/memory-and-data.md` 6.6 are the
+`docs/rules/sequencing.md` 5.0 and 5.9 and `docs/rules/memory-and-data.md` 6.6 are the
 authority. This session writes plans and records, and no code anywhere in the repository.
 
 The user knows what the project is for, and the files do not. A plan built on a goal that
@@ -367,6 +367,12 @@ Answers that hold for every machine go into the tracked file `docs/plan/README.m
 rules, who else works in the repository, and the literature tools. Ask only the questions
 that parts 1 and 2 left open. `docs/plan/00-session-zero.md` lists them.
 
+**How the user will approve.** Tell the user in two sentences what the planning session
+will ask of them (`docs/rules/sequencing.md` 5.8). They approve tasks, each with an endpoint
+that they can check, with one answer in the question prompt, and inside an approved task the
+agent decides and records what it decided. It comes back when the text of a task changes,
+when a budget is used up, when an endpoint cannot be reached, and at each endpoint.
+
 ## Done when
 
 The user has confirmed the goal and its parts, and they are recorded under **Goal and
@@ -376,8 +382,8 @@ has said that the plan map shows their path, and `docs/plan/PLAN.md` holds it as
 file.
 
 Before the session ends, commit what was agreed on the current branch, by explicit path:
-`docs/plan/README.md`, `docs/plan/adoption.md` and `docs/plan/exploration.md` when they
-exist, `docs/plan/PLAN.md`, `docs/notebook/plan.html`, `docs/notebook/index.html`,
+`docs/plan/README.md`, `docs/plan/approvals.jsonl`, `docs/plan/adoption.md` and
+`docs/plan/exploration.md` when they exist, `docs/plan/PLAN.md`, `docs/notebook/plan.html`, `docs/notebook/index.html`,
 `docs/plan/prior-work.md`,
 `docs/plan/queue.md`, `memory/feedback.jsonl`, `pyproject.toml` when `/adopt` listed the
 code folders, and `CLAUDE.md` and `README.md` when the goal changed, with the subject

@@ -41,7 +41,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_steps import PLAN, StepRow, StepsTable
 from runs import LOG_PATH, UNKNOWN, Run, RunLog, RunsError
-from step_record import StepRecord, StepRecords
+from step_record import StepRecord, StepRecords, rows_cap
 
 ATTEMPTS = Path("memory/attempts.jsonl")
 OUT = Path("docs/notebook/index.html")
@@ -58,6 +58,7 @@ VERDICTS = ("confirmed", "contradicted", "undecided")
 COLUMN, ROW, BOX_W, BOX_H, PILL_H, PAD = 236, 18, 204, 64, 24, 24
 SMALL = ("run", "attempt")
 HEIGHTS = {"run": 38, "attempt": PILL_H}
+STEP_LABEL = re.compile(r"(?:(?:row|step)[ \t]*#?[ \t]*|#)?(\d+)|step/(\d+)(?:-[\w.-]*)?", re.I)
 MAX_LISTED = 4
 MAX_FACTS = 10
 MAX_TEXT = 900
@@ -143,6 +144,7 @@ class ResearchMap:
         self._names: dict[str, list[str]] | None = None
         self.problems: list[str] = []
         self.planned = 0
+        self.parallel = False
         self.goal = self._goal()
         self.steps = self._steps()
         self.effort = ""
@@ -182,8 +184,12 @@ class ResearchMap:
         for number, row in shown.items():
             node = self._node(row)
             blockers = [f"step-{n}" for n in row.blocked_by if n in shown]
-            node.after = blockers or ([f"step-{max(steps)}"] if steps else [])
+            # In a plan with a Touches column, rows without a blocker may run side by side
+            # (sequencing.md 5.1), so the map does not draw them one after another.
+            chained = [] if table.touches_column else [f"step-{max(steps)}"] if steps else []
+            node.after = blockers or chained
             steps[number] = node
+        self.parallel = table.touches_column
         return steps
 
     def _node(self, row: StepRow) -> Node:
@@ -226,9 +232,11 @@ class ResearchMap:
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         section = text.split("\n## Budget\n", 1)[-1].split("\n## ", 1)[0]
         found = LIMIT.search(section)
+        cap = rows_cap(self.root) if self.parallel else None
+        rows = f" At most {cap} rows are in work at once." if cap else ""
         if found is None or UNKNOWN in found.group(1):
-            return "No budget is recorded."
-        return f"The budget is: {found.group(1).strip().rstrip('.')}."
+            return "No budget is recorded." + rows
+        return f"The budget is: {found.group(1).strip().rstrip('.')}.{rows}"
 
     def _run(self, run: Run) -> Node:
         node = Node(f"run-{run.id}", "run", f"{run.id}. {run.purpose}", run.state)
@@ -258,6 +266,27 @@ class ResearchMap:
             )
         return node
 
+    def _attempt_step(self, attempt: str, step: object) -> list[str]:
+        """Return the node that an attempt hangs under, from the ``step`` field of its entry.
+
+        The field names a plan row, such as ``2``, ``row 2`` or ``#2``, or the branch of the
+        step, ``step/2-<name>`` (``change-scope.md`` 3.4). Any other label goes under the end
+        goal. A label that holds a number and is not one of these is named, because a digit
+        inside a label, as in ``stage-1 replay``, says nothing about the row.
+        """
+        label = str(step or "").strip()
+        found = STEP_LABEL.fullmatch(label)
+        number = int(found.group(1) or found.group(2)) if found else None
+        if number is not None and number in self.steps:
+            return [f"step-{number}"]
+        if re.search(r"\d", label):
+            self.problems.append(
+                f"The attempt {attempt} names the step '{label}', which is not a row that the "
+                "map shows, written as the row number or as the branch step/<row>-<name>. The "
+                "attempt is drawn below the end goal."
+            )
+        return ["goal"]
+
     def _attempts(self) -> list[Node]:
         path = self.root / ATTEMPTS
         if not path.is_file():
@@ -272,7 +301,6 @@ class ResearchMap:
                 raise MapError(f"{ATTEMPTS} line {number} is not JSON: {exc}") from exc
             evidence = entry.get("evidence") or []
             cited = " ".join(evidence) if isinstance(evidence, list) else str(evidence)
-            step = re.findall(r"\d+", str(entry.get("step", "")))
             node = Node(
                 f"attempt-{entry.get('id', number)}",
                 "attempt",
@@ -285,7 +313,7 @@ class ResearchMap:
                 source=str(ATTEMPTS),
                 evidence=self._evidence(cited),
             )
-            node.after = [f"step-{int(step[0])}"] if step else ["goal"]
+            node.after = self._attempt_step(str(entry.get("id", number)), entry.get("step"))
             if entry.get("supersedes"):
                 node.after.append(f"attempt-{entry['supersedes']}")
             nodes.append(node)

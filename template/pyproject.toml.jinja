@@ -13,6 +13,7 @@ dependencies = ["pydantic>=2.7", "pyyaml>=6"]
 dev = [
     "pytest>=8",
     "pytest-cov>=5",
+    "pytest-xdist>=3",  # CI runs the suite with one worker per core; see sequencing.md 5.2
     "ruff>=0.14",  # tools/baseline.py reads `ruff format --check --output-format json`
     "mypy>=1.11",
     "import-linter>=2.0",
@@ -36,6 +37,14 @@ packages = ["src/{{ package_name }}"]
 line-length = 100
 src = ["src", "tests"]
 
+# tools/ and .claude/hooks/ start as `python3`, the interpreter of the machine, which can be
+# as old as Python 3.9. With this target, ruff asks for no newer form there, such as
+# `zip(..., strict=True)` or `itertools.pairwise`, and it reports newer syntax as an error.
+# `TOOLS_PYTHON=<a python3 of 3.9> uv run pytest` starts the hooks and the tools under it.
+[tool.ruff.per-file-target-version]
+"tools/**" = "py39"
+".claude/hooks/**" = "py39"
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 # tools/ and .claude/hooks/ run under the system python3, which can be older than the
@@ -46,7 +55,15 @@ ignore = ["UP017"]
 # depend on the package name.
 [tool.ruff.lint.isort]
 known-first-party = ["{{ package_name }}"]
-known-local-folder = ["battery", "known_failures"]
+known-local-folder = [
+    "approving",
+    "battery",
+    "fake_slurm",
+    "filing",
+    "known_failures",
+    "subset_count",
+    "tools_python",
+]
 
 [tool.mypy]
 strict = true

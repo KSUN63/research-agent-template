@@ -185,24 +185,26 @@ def suite(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_known_failures_are_strict_expected_failures(suite: Path) -> None:
+@pytest.mark.parametrize("split", [(), ("-n", "2")], ids=["one-process", "two-workers"])
+def test_known_failures_are_strict_expected_failures(suite: Path, split: tuple[str, ...]) -> None:
+    """The list holds in one process, and with the workers that CI uses (5.2)."""
     out = suite / "failing.json"
-    first = pytest_in(suite, "--known-failures-out", str(out))
+    first = pytest_in(suite, *split, "--known-failures-out", str(out))
     assert first.returncode == 1
     assert json.loads(out.read_text()) == ["tests/test_a.py::test_broken"]
 
     init = tool("baseline.py", suite, "--only", "lint", "init", "--failing-tests", str(out))
     assert init.returncode == 0, init.stderr
-    held = pytest_in(suite)
+    held = pytest_in(suite, *split)
     assert held.returncode == 0 and "1 xfailed" in held.stdout
 
     test_file = suite / "tests" / "test_a.py"
     test_file.write_text("def test_broken():\n    assert True\n\n\ndef test_fine():\n    pass\n")
-    passing = pytest_in(suite)
+    passing = pytest_in(suite, *split)
     assert passing.returncode == 1 and "XPASS(strict)" in passing.stdout
 
     test_file.write_text("def test_renamed():\n    assert True\n")
-    gone = pytest_in(suite)
+    gone = pytest_in(suite, *split)
     assert gone.returncode != 0 and "no longer exist" in gone.stdout + gone.stderr
 
 
@@ -276,3 +278,105 @@ def test_only_tracked_files_are_archived(documents: Path) -> None:
     (documents / "draft.md").write_text("untracked\n")
     done = tool("archive.py", documents, "move", "draft.md", "--why", "nothing")
     assert done.returncode == 1 and "not a tracked file" in done.stderr
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("name", "text", "codes"),
+    [
+        ("a.py", "try:\n    f()\nexcept E:\n    pass\n", ["swallowed-error"]),
+        ("a.py", "for i in x:\n    try:\n        f()\n    except E:\n        continue\n", 1),
+        ("a.py", "with suppress(E):\n    f()\n", ["swallowed-error"]),
+        ("a.py", "def g():\n    try:\n        f()\n    except E:\n        return 0.0\n", 1),
+        ("a.py", "def g():\n    try:\n        f()\n    except E:\n        return -math.inf\n", 1),
+        ("test_a.py", "def test_x():\n    f()\n", ["test-without-check"]),
+        ("test_a.py", "def test_x():\n    assert True\n", ["test-without-check"]),
+        ("test_a.py", "@pytest.mark.skip\ndef test_x():\n    assert f()\n", ["skipped-test"]),
+        ("test_a.py", "def test_x():\n    pytest.skip('no')\n    assert f()\n", ["skipped-test"]),
+    ],
+)
+def test_the_rules_gate_sees_each_broken_rule(name: str, text: str, codes: list[str] | int) -> None:
+    found = [f.code for f in baseline.RuleReader(name, text).findings()]
+    assert found == codes or len(found) == codes
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("a.py", "try:\n    f()\nexcept E:\n    pass  # declared fallback: f is optional\n"),
+        ("a.py", "with suppress(E):  # declared fallback: f is optional\n    f()\n"),
+        ("a.py", "def main():\n    try:\n        f()\n    except E:\n        return 2\n"),
+        ("a.py", "try:\n    f()\nexcept E as e:\n    raise G from e\n"),
+        ("a.py", "def test_x():\n    f()\n"),
+        ("test_a.py", "def ok():\n    assert f()\n\n\ndef test_x():\n    ok()\n"),
+        ("test_a.py", "def test_x():\n    with pytest.raises(E):\n        f()\n"),
+        ("test_a.py", "def test_x():\n    np.testing.assert_allclose(f(), 1)\n"),
+    ],
+)
+def test_the_rules_gate_accepts_what_the_rules_allow(name: str, text: str) -> None:
+    assert baseline.RuleReader(name, text).findings() == []
+
+
+def test_the_findings_that_a_comment_clears_are_listed_for_the_reviewer(project: Path) -> None:
+    """The author writes the comment, so somebody else has to see it."""
+    text = "try:\n    f = 1\nexcept ValueError:\n    pass  # declared fallback: {}\n"
+    (project / "pkg" / "c.py").write_text(text.format("f is optional"))
+    (project / "pkg" / "d.py").write_text("x = 1  # declared fallback: it clears nothing here\n")
+    git(project, "add", "--", ".")
+    git(project, "commit", "-qm", "one")
+    git(project, "branch", "-M", "main")
+    git(project, "switch", "-qc", "work")
+    (project / "pkg" / "e.py").write_text(text.format("a bad value is rare"))
+    git(project, "add", "--", ".")
+    git(project, "commit", "-qm", "two")
+    said = tool("baseline.py", project, "declared")
+    assert said.returncode == 0, said.stderr
+    assert said.stdout.splitlines() == [
+        "2 findings are cleared by a comment, 1 of them new",
+        "  new pkg/e.py:3: swallowed-error, declared: a bad value is rare",
+        "      pkg/c.py:3: swallowed-error, declared: f is optional",
+    ]
+    checked = tool("baseline.py", project, "--only", "rules", "check")
+    assert checked.returncode == 0 and "2 more are cleared by a comment" in checked.stdout
+
+
+def test_a_section_that_is_new_is_recorded_once_and_then_only_falls(project: Path) -> None:
+    """A folder that recorded its baseline before the gate existed can still adopt the gate."""
+    (project / "pkg" / "c.py").write_text("try:\n    f = 1\nexcept ValueError:\n    pass\n")
+    assert tool("baseline.py", project, "--only", "lint,format,types", "init").returncode == 0
+    assert "rules" not in baseline_of(project)
+    done = tool("baseline.py", project, "check")
+    assert done.returncode == 1 and "has no section rules" in done.stderr
+    assert tool("baseline.py", project, "--only", "rules", "init").returncode == 0
+    assert baseline_of(project)["rules"] == {"pkg/c.py": {"swallowed-error": 1}}
+    assert tool("baseline.py", project, "check").returncode == 0
+    assert tool("baseline.py", project, "--only", "rules", "init").returncode == 1, "only once"
+
+
+@pytest.mark.adversarial
+def test_the_ratchet_refuses_a_baseline_that_was_raised_by_hand(project: Path) -> None:
+    path = project / ".baseline.json"
+    assert tool("baseline.py", project, "ratchet").returncode == 0, "no commit, no baseline"
+    assert tool("baseline.py", project, "init").returncode == 0
+    git(project, "add", "--", ".")
+    git(project, "commit", "-qm", "baseline")
+    assert tool("baseline.py", project, "ratchet").returncode == 0
+    recorded = baseline_of(project)
+
+    def ratchet(**sections: object) -> subprocess.CompletedProcess[str]:
+        path.write_text(json.dumps({**recorded, **sections}))
+        return tool("baseline.py", project, "ratchet")
+
+    assert ratchet(lint={}).returncode == 0, "a fall is allowed"
+    assert "raised from 1 to 2" in ratchet(lint={"pkg/a.py": {"F401": 2}}).stderr
+    assert "known failures" in ratchet(tests={"tests/test_a.py::test_x": "why"}).stderr
+    path.write_text(json.dumps({k: v for k, v in recorded.items() if k != "lint"}))
+    assert "section was removed" in tool("baseline.py", project, "ratchet").stderr
+    git(project, "switch", "-qc", "work")
+    ratchet(lint={"pkg/a.py": {"F401": 2}})
+    git(project, "commit", "-qam", "raise it")
+    assert tool("baseline.py", project, "ratchet").returncode == 0, "the last commit holds it"
+    first = subprocess.run(
+        ["git", "rev-parse", "HEAD~1"], cwd=project, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    assert tool("baseline.py", project, "ratchet", "--base", first).returncode == 1

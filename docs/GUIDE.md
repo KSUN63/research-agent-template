@@ -196,12 +196,14 @@ small group, and who run part of it on a cluster.
 
 | Part | Purpose |
 | --- | --- |
-| Seven rules in `.claude/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data; coding conventions; the writing style |
+| `CLAUDE.md` | The end goal, the rules that are breached most often, the stages of a step, the never-do list and an index of the rules. It is the only instruction file that loads in every session, and it is at most 150 lines |
+| Seven rules in `docs/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data; coding conventions; the writing style. They are read when the work needs them, so they cost no context in a session that does not |
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
 | Seventeen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it; `/notebook` for the research map; `/unslop` for plain prose |
-| Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, step record guard, lint after edit, map rebuild, recording the plan approval, review record and analysis before a turn ends |
+| Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, guard of committed tests and checks, step record guard, the fast `tools/verify.py` before a turn ends, lint after edit, map rebuild, recording the plan approval, review record and analysis before a turn ends |
 | `tools/` | Attempts record, user feedback, step records, task queue, runs record, research map and its plan page, folder survey, data manifest, large-file guard, frozen-value check, local CI and machine record. For an existing folder, it also holds the archive of superseded documents and the baseline that lets CI pass on the findings the folder already had; that count may only fall. |
 | `docs/plan/queue.md` | Work that an agent found or thought of and that no current step needs; the user promotes or drops each item in a planning session, and only an item that blocks is raised at once |
+| `docs/long-runs.md`, `tools/tickets.py` | One session works through the plan from a goal with a budget. A tool states which rows to dispatch, up to the cap, each with its own agent and worktree; a wait for a job costs no turns, an answer or a follow-up goes back to the same agent, and each row leaves a handoff note |
 | `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, approved by the user before the work; then the result, the analysis and the proposed changes to the plan |
 | `memory/attempts.jsonl` | What was tried, what was observed, what was learned; failures included |
 | `memory/feedback.jsonl` | What the user said about how to work; a note given three times becomes a permanent preference that every session reads before it asks a question |
@@ -245,7 +247,7 @@ finished until it passes.
 A new feature is tried in `diagnostics/<feature>/` before it is merged into `template/`. The
 folder stays afterward so that the run can be repeated. `diagnostics/step-records/` walks one step
 through registration, approval, a contradicted result, analysis and acceptance in a
-generated project, and holds the recorded output.
+generated project. Its recorded output is in the tag `v0.0.2`.
 
 Every change is made on its own branch, cut from `dev`, and reaches `dev` through a pull
 request. A release is a pull request from `dev` into `main`, followed by a tag such as
@@ -258,7 +260,7 @@ once its pull request is merged.
 | --- | --- |
 | Generated projects pass lint, types, registry checks, pre-commit and their tests | verified on Linux arm64 and macOS arm64, Python 3.11 to 3.13, Copier 9.19 |
 | Invalid answers are refused; `copier update` applies a change | verified |
-| Step records: the tool, the guard, the gate on `src/` and the gate at the end of a turn | verified as subprocesses: `template/tests/` and the 28 decisions of `diagnostics/step-records/output.txt`, on macOS arm64 |
+| Step records: the tool, the guard, the gate on `src/` and the gate at the end of a turn | verified as subprocesses: `template/tests/` and the 28 decisions of `git show v0.0.2:diagnostics/step-records/output.txt`, on macOS arm64 |
 | `/plan-project` with `/survey-prior-work` and the `literature-scout` agent | ran once in a live planning session on 2026-11-29: six scouts, 26 entries, a plan of 5 steps. `diagnostics/skills-trial/` holds the report and the 16 problems it found; 12 led to edits, and the edited skills have not run again. |
 | `/work` with `/register-step`, the gate on `src/` and `/reevaluate` | ran once in a live implementation session on 2026-11-29, on one step of a trial project, with an agent session approving in place of the user. The trial found two defects in the tool and the guards, which are fixed and tested. `reevaluate_gate.py` had no reason to block there, so its block is verified as a subprocess only. The skills as edited after the trial have not run again. |
 | Workflows on GitHub Actions | verified for Template CI on 2026-11-29: [green on `main`](https://github.com/KSUN63/research-agent-template/actions/runs/46181683243) at commit `511e182`, and [red on a deliberately failing test](https://github.com/KSUN63/research-agent-template/actions/runs/46351377418) in the generation step. The workflow of a generated project has not run on GitHub. |

@@ -1,0 +1,27 @@
+{
+  "units": [
+    {
+      "unit_id": "worked-instance",
+      "endpoint": "example.score_item",
+      "inputs": {
+        "item_id": "b",
+        "manifest": { "a": 1.0, "b": 4.5 },
+        "reference": 4.0
+      },
+      "expected": { "value": 0.5 },
+      "tolerance": 1e-12,
+      "basis": "By hand: |4.5 - 4.0| = 0.5."
+    },
+    {
+      "unit_id": "abstention",
+      "endpoint": "example.score_item",
+      "inputs": {
+        "item_id": "absent",
+        "manifest": { "a": 1.0, "b": 4.5 },
+        "reference": 4.0
+      },
+      "expected": { "reason": "item 'absent' is absent from the manifest" },
+      "basis": "The contract states that an identifier that the manifest lacks gives an abstention."
+    }
+  ]
+}

@@ -39,7 +39,8 @@ Files: the `onboard`, `adopt` and `plan-project` skills, `sequencing.md` 5.0,
 The script `make_trial.sh` makes a made-up existing folder that holds a small solubility
 package, a roadmap of four items and one result. It adds the template from a clone of this
 branch, as route 2 of the README says. `run.sh` then writes what setup records at two moments, using `fill_setup.py`,
-and runs the plan tools after each. `output.txt` holds the output.
+and runs the plan tools after each. The output is in the tag `v0.0.2`
+(`git show v0.0.2:diagnostics/existing-folder-path/output.txt`).
 
 | Moment | What is written | What the tools showed |
 | --- | --- | --- |

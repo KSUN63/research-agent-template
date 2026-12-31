@@ -59,11 +59,12 @@ from plan_steps import (
     StepRow,
     StepsTable,
     Table,
+    end_goal,
     joined,
     row_numbers,
     section,
 )
-from step_record import OUTLINE, StepRecords, plan_approved
+from step_record import OUTLINE, StepRecords, plan_approved, undeclared_tests
 from unslop import Checker
 
 OUT = Path("docs/notebook/plan.html")
@@ -199,7 +200,7 @@ class PlanOverview:
         self.status, self.approved_by = self._status()
         self.approved = plan_approved(root)
         self.part_of: dict[int, str] = {}
-        self.steps = StepsTable(self.text)
+        self.steps = StepsTable(self.text, goal=self.goal)
         self.rows = self._rows()
         self.restarted_as = self._restarts()
         self.tldr = ""
@@ -227,11 +228,7 @@ class PlanOverview:
         return path.read_text(encoding="utf-8", errors="replace")
 
     def _goal(self) -> str:
-        path = self.root / "CLAUDE.md"
-        text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-        after = text.split("## The end goal", 1)[1] if "## The end goal" in text else ""
-        lines = after.split("\n## ", 1)[0].splitlines()
-        goal = " ".join(" ".join(ln.lstrip(">").split()) for ln in lines if ln.startswith(">"))
+        goal = end_goal(self.root)
         if not goal:
             self.problems.append(
                 "CLAUDE.md states no end goal as quoted lines in '## The end goal'."
@@ -459,21 +456,34 @@ class PlanOverview:
             name = f"Step {number} ({plain.title()})" if plain else f"Row {number}"
             if record.state == "draft":
                 items.append(
-                    f"{name}: approve what it expects before the work starts, in {path}, with "
-                    f"`python3 tools/step_record.py approve {number}`."
+                    f"{name}: approve what it expects before the work starts, in {path}. "
+                    "The agent asks you once you have read it."
                 )
             elif record.state == "awaiting acceptance" and record.verdict == "confirmed":
                 items.append(
-                    f"{name}: its result confirmed the expectation. Read {path}, then "
-                    f"accept it with `python3 tools/step_record.py accept {number}`."
-                    + _goal_note(record.reaches_goal)
+                    f"{name}: its result confirmed the expectation. Read {path}; the agent "
+                    "then asks you to accept it." + _goal_note(record.reaches_goal)
                 )
             elif record.state == "awaiting acceptance":
                 items.append(
-                    f"{name}: its verdict is {record.verdict}, so the next step waits "
+                    f"{name}: its verdict is {record.verdict}, so {self._held_up(number)} "
                     f"until you have read {path}." + _goal_note(record.reaches_goal)
                 )
         return items
+
+    def _held_up(self, number: int) -> str:
+        """Return which steps a result that waits to be read holds up (5.8).
+
+        In a plan with a Touches column, only the rows that list it under Blocked by wait.
+        """
+        if not self.steps.touches_column:
+            return "the next step waits"
+        rows = self.steps.waiting_on(number)
+        if not rows:
+            return "no step waits for it, and the others go on"
+        if len(rows) == 1:
+            return f"step {rows[0]} waits for it"
+        return "steps " + ", ".join(str(n) for n in rows) + " wait for it"
 
     def cut_off(self) -> list[str]:
         """Return a sentence for each unfinished row that waits for a dead-end row."""
@@ -752,6 +762,50 @@ class MindMap:
             said += " You have not accepted the analysis yet."
         return said
 
+    def _touches(self, row: StepRow) -> str:
+        """Return the folders that a row changes, as its Touches cell states them."""
+        if row.touches is None:
+            return "not stated, so this step runs alone"
+        return ", ".join(f"`{folder or '.'}`" for folder in row.touches) or "no folder"
+
+    def _importance(self, row: StepRow) -> list[Any]:
+        """Return the importance of a row, or its tier in a plan that still states tiers."""
+        if row.tier and not self.overview.steps.importance_column:
+            return ["Tier", row.tier]
+        return ["Importance", row.importance_label]
+
+    def _tickets(self, row: StepRow) -> list[str]:
+        """Return one line for each ticket of a row that is broken down (sequencing.md 5.12).
+
+        A finished handoff note is the tracked sign that a ticket ended. The notes arrive in
+        the main version with the branch of the row, so the line names what this checkout holds.
+        """
+        inside = self.overview.steps.breakdown.of(row.number)
+        if not inside:
+            return []
+        from tickets import HANDOFFS, handoff_gaps
+
+        lines = []
+        for ticket in inside:
+            notes = sorted(
+                (self.overview.root / HANDOFFS).glob(f"{row.number:02d}.{ticket.part}-*")
+            )
+            ended = [note.name for note in notes if not handoff_gaps(note)]
+            state = (
+                f"ended, with its handoff note `{HANDOFFS}/{ended[0]}`"
+                if ended
+                else "no finished handoff note in this checkout"
+            )
+            waits = f" Waits for {', '.join(ticket.wait_ids)}." if ticket.waits else ""
+            waits += f" Used by {ticket.users}." if ticket.users else ""
+            waits += f" Without it: {ticket.lost.rstrip('.')}." if ticket.lost else ""
+            lines.append(
+                f"{ticket.id}: {ticket.step}. Done when: {ticket.done_when}. "
+                f"{ticket.importance_label.capitalize()}. Changes {self._touches(ticket)}."
+                f"{waits} State: {state}."
+            )
+        return lines
+
     def _row_panel(self, row: StepRow) -> dict[str, Any]:
         plan = self.overview
         rows = plan.rows
@@ -770,9 +824,14 @@ class MindMap:
             ["Done when", row.done_when],
             ["Expected outcome", expected],
             ["Budget", row.budget or "not stated"],
-            ["Tier", row.tier],
+            ["Kind", row.kind or "not stated"],
+            self._importance(row),
             ["Registration", self._registration(row)],
         ]
+        if self.overview.steps.touches_column:
+            details.insert(5, ["Touches", self._touches(row)])
+        if tickets := self._tickets(row):
+            details.append(["Tickets", tickets])
         if record is not None:
             verdict = f", verdict {record.verdict}" if record.verdict else ""
             details.append(
@@ -953,9 +1012,9 @@ class MindMapPage:
         elif not plan.approved:
             items.insert(
                 0,
-                "<li>Approve the plan: choose it when the agent asks you in the session, or run "
-                "<code>python3 tools/step_record.py approve plan --by "
-                '"&lt;your name&gt;"</code>. A comment here does not approve it.</li>',
+                "<li>Approve the plan: the agent shows you what <code>python3 "
+                "tools/approve.py</code> lists and asks you one question, and your answer "
+                "<b>Approve</b> records it. A comment here does not approve it.</li>",
             )
         if not items:
             return '<p class="muted">Nothing in the plan is waiting on you.</p>'
@@ -998,6 +1057,9 @@ def main() -> int:
         overview = PlanOverview(args.root)
         for note in overview.notes:
             print(f"NOTE {note}")
+        held = "" if overview.approved else undeclared_tests(args.root)
+        if held:
+            print(f"NOTE {PLAN}: {held}. The plan cannot be approved before that.")
         mind_map = MindMap(overview)
         page = MindMapPage(mind_map).render() if args.command == "build" else ""
     except Exception as exc:

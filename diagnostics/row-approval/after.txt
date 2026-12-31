@@ -1,0 +1,39 @@
+
+==============================================================================
+approve the plan        exit 0: docs/plan/PLAN.md is approved, with one line `Row approved` for each of its 2 readable row(s). Its ready steps may start; `python3 tools/step_record.py ready` lists them.
+the head of the plan    ['Status: approved', 'Approved by: A. Person, 2026-12-30', 'Row approved: row 1, A. Person, 2026-12-30, 7374184d7c057c15', 'Row approved: row 2, A. Person, 2026-12-30, 0d07e5618e0cd7e2']
+
+A. A row that the user never saw, added after the approval and locked
+  the hook on the edit   exit 0 (no objection)
+  the hook on the shell  exit 0 (no objection)
+  the tool               exit 1: FAIL the user's approval of docs/plan/PLAN.md holds no line for row 3, so it does not cover that row. The row was added, or it stated no registration, after the plan was approved. The user reads the row and approves it with `python3 tools/step_record.py approve row --row 3 --by "<name>"`. An agent does not run that command. Give it to the user and end the turn (sequencing.md 5.8).
+  the check              exit 0: 0 step records; 0 compared with an earlier version
+
+==============================================================================
+approve the plan        exit 0: docs/plan/PLAN.md is approved, with one line `Row approved` for each of its 2 readable row(s). Its ready steps may start; `python3 tools/step_record.py ready` lists them.
+the head of the plan    ['Status: approved', 'Approved by: A. Person, 2026-12-30', 'Row approved: row 1, A. Person, 2026-12-30, 7374184d7c057c15', 'Row approved: row 2, A. Person, 2026-12-30, 0d07e5618e0cd7e2']
+
+B. The expectation and the budget of row 2, reworded after the approval
+  the tool               exit 1: FAIL row 2 of docs/plan/PLAN.md has changed since the user approved it, so the approval covers other text than the row now states. The user reads the row and approves it with `python3 tools/step_record.py approve row --row 2 --by "<name>"`. An agent does not run that command. Give it to the user and end the turn (sequencing.md 5.8).
+  the check              exit 0: 0 step records; 0 compared with an earlier version
+
+==============================================================================
+approve the plan        exit 0: docs/plan/PLAN.md is approved, with one line `Row approved` for each of its 2 readable row(s). Its ready steps may start; `python3 tools/step_record.py ready` lists them.
+the head of the plan    ['Status: approved', 'Approved by: A. Person, 2026-12-30', 'Row approved: row 1, A. Person, 2026-12-30, 7374184d7c057c15', 'Row approved: row 2, A. Person, 2026-12-30, 0d07e5618e0cd7e2']
+
+C. The done-condition of setup row 1, weakened after the approval
+  the tool               exit 1: FAIL row 1 of docs/plan/PLAN.md has changed since the user approved it, so the approval covers other text than the row now states. The user reads the row and approves it with `python3 tools/step_record.py approve row --row 1 --by "<name>"`. An agent does not run that command. Give it to the user and end the turn (sequencing.md 5.8).
+  the check              exit 0: 0 step records; 0 compared with an earlier version
+
+==============================================================================
+approve the plan        exit 0: docs/plan/PLAN.md is approved, with one line `Row approved` for each of its 2 readable row(s). Its ready steps may start; `python3 tools/step_record.py ready` lists them.
+the head of the plan    ['Status: approved', 'Approved by: A. Person, 2026-12-30', 'Row approved: row 1, A. Person, 2026-12-30, 7374184d7c057c15', 'Row approved: row 2, A. Person, 2026-12-30, 0d07e5618e0cd7e2']
+
+D. The way out: the person approves the one row that they read
+  the tool refuses       exit 1: FAIL the user's approval of docs/plan/PLAN.md holds no line for row 3, so it does not cover that row. The row wa
+  what waits             [not committed yet] A row to approve: row 3 reads otherwise than the plan the user approved
+  the person approves    exit 0: Row 3 of docs/plan/PLAN.md is approved as it now reads, and `python3 tools/step_record.py new 3 <short-name> --from-plan` may lock its record. Commit the plan.
+  the hook on that       exit 0 {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "`step_record.py approve` and `accept` record the decision of a person, so a person runs them. The record is ready when the user has read it; give the user the command and end the turn."}}
+  the tool               exit 0: docs/plan/steps/03-big.md was created from row 3 of docs/plan/PLAN.md and is locked by the approval of that plan. The work may start; no further approval is needed.
+  what waits now         Nothing waits on the user.
+  the check              exit 0: 1 step records; 0 compared with an earlier version

@@ -1,0 +1,12 @@
+E       AssertionError: 0 entries accepted, 1 problems; append-only: not-verified (no readable copy at 'base')
+E           FAIL append-only check could not run against 'base'
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['<home>/.cache/uv/archive-v0/FUxlmBnywOFp38dL/bin/python', '<home>/Documents/rese...d-only: not-verified (no readable copy at 'base')\n", stderr="  FAIL append-only check could not run agains
+E       AssertionError: error: No `pyproject.toml` found in current directory or any parent directory
+E         
+E       assert 2 == 1
+E        +  where 2 = CompletedProcess(args=['bash', '-e', '-c', 'uv lock --check\n'], returncode=2, stdout='', stderr='error: No `pyproject.toml` found in current directory or any parent directory\n').returncode
+FAILED tests/test_tools.py::test_memory_validate_has_nothing_to_compare_at_a_base_without_the_record
+FAILED tests/test_tools.py::test_ci_says_in_plain_words_that_the_lock_file_is_not_committed
+2 failed, 252 deselected in 0.58s

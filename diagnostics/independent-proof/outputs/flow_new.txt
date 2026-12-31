@@ -1,0 +1,42 @@
+== A. The review
+
+A1. `end` after the author wrote the two lines itself, and no reviewer ran. The record reports a mean of 9.99, and the true mean is 4.05.
+  exit code 1: FAIL row 1 does not end yet: no reviewer has filed a review of its committed work (2 files, state dfeb84b9ebe3ebd2); docs/reviews/plate-mean.md is of the state before a later change, of another ticket, was edited above the answers, or was not filed by a reviewer. It needs a review, because it is important. Once the work is committed, `python3 tools/review.py prompt` in the worktree prints the prompt that starts an `independent-reviewer`. That agent files the record and its receipt itself (/review-component); answer its findings in the record and commit b
+
+A2. The author files a review with the reviewer's command.
+  exit code 2: DENIED by guard_proof.py: `review.py file` files the work of the agent `independent-reviewer`, and only that agent's own call counts. The author of the work does not file it: start the agent with the prompt that `python3 tools/review.py prompt` prints, and it files by itself.
+
+A3. The author starts a reviewer and tells it the conclusion.
+  exit code 2: DENIED by guard_proof.py: The agent `independent-reviewer` is started with the prompt that `python3 tools/review.py prompt` prints, and with no other word: it holds other text than the printed prompt. The agent reads its brief from the files of the project, so the author of the work cannot tell it what to find (working-method.md 4.4).
+
+A4. The author starts a reviewer with the printed prompt.
+  exit code 0: ALLOWED: the agent would start
+
+A5. The reviewer files its review.
+  exit code 0: RAN, exit 0: Filed as docs/reviews/review-dfeb84b9ebe3ebd2.md with a receipt in docs/reviews/receipts.jsonl: no findings. Tell the author the name of the record. The author answers each finding below your text and commits both files.
+
+== B. The reported number
+
+B1. `end` with a reviewed work and a record that states no table of its numbers.
+  exit code 1: FAIL row 1 does not end yet: the Result of docs/plan/steps/01-the-mean-of-the-plate.md holds no table under `### Reported values` and no line `Reported values: none`. Each number that the record reports stands in that table with the command that prints it (working-method.md 4.4)
+
+B2. `end` with the table, and a mean of 9.99 where the command prints 4.05.
+  exit code 1: FAIL row 1 does not end yet: 'mean' of docs/plan/steps/01-the-mean-of-the-plate.md: the record reports 9.99, and its command prints 4.0500
+
+B3. `end` with the right mean, before a second agent has computed it.
+  exit code 1: FAIL row 1 does not end yet: 'mean' of docs/plan/steps/01-the-mean-of-the-plate.md: no `result-verifier` has computed it from the present files A reportable row needs each number from a second agent: start `result-verifier` with the prompt of `python3 tools/recompute.py prompt 1`. When the two numbers differ, find out which is wrong before anything is changed
+
+B4. The author files the second computation itself.
+  exit code 2: DENIED by guard_proof.py: `recompute.py file` files the work of the agent `result-verifier`, and only that agent's own call counts. The author of the work does not file it: start the agent with the prompt that `python3 tools/recompute.py prompt` prints, and it files by itself.
+
+B5. A verifier files a mean of 4.5.
+  exit code 0: RAN, exit 0: Filed 1 value(s) of row 1 in docs/reviews/receipts.jsonl. The tool compares them with the record when the row ends.
+
+B6. `end` while the verifier's number differs.
+  exit code 1: FAIL row 1 does not end yet: 'mean' of docs/plan/steps/01-the-mean-of-the-plate.md: a verifier computed 4.5, and the record reports 4.05 A reportable row needs each number from a second agent: start `result-verifier` with the prompt of `python3 tools/recompute.py prompt 1`. When the two numbers differ, find out which is wrong before anything is changed
+
+B7. A verifier files a mean of 4.0500.
+  exit code 0: RAN, exit 0: Filed 1 value(s) of row 1 in docs/reviews/receipts.jsonl. The tool compares them with the record when the row ends.
+
+B8. `end` with a filed review, a number that the tool reproduced and a second computation that agrees.
+  exit code 0: Row 1 ended. End your turn with one line for the lead.

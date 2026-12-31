@@ -1,22 +1,26 @@
 ---
 name: review-component
-description: Dispatch an independent reviewer that did not produce the work and is not told the author's conclusion, then verify the review itself. Use after implementing or changing any endpoint, before closing a step. Required by the Stop gate.
+description: Start an independent reviewer that did not produce the work, is told nothing by the author and files its review itself, then verify the review. Use after implementing or changing any endpoint, before closing a step. Required by the Stop gate.
 argument-hint: "[path-to-component]"
 allowed-tools: Read, Write, Grep, Glob, Bash, Task
 ---
 
 # Independent review
 
-`.claude/rules/working-method.md` 4.4 is the authority.
+`docs/rules/working-method.md` 4.4 is the authority.
 
 ## Two rules that decide whether this is worth doing
 
 **Dispatch a pass that did not produce the work.** Reviewing your own code checks it against
 the model you built it with, and the defects are outside that model.
 
-**Do not tell the reviewer your conclusion.** Handing a reviewer the hypothesis gets the
-hypothesis back confirmed. Give the code, the contract and the question — never the
-rationale.
+**Tell the reviewer nothing.** Handing a reviewer the hypothesis gets the hypothesis back
+confirmed. The reviewer reads its brief from the files of the project, and you add no word
+to it.
+
+**The reviewer files the review, not you.** A record that the author of the work wrote shows
+only that the author wrote it. `tickets.py end` and the Stop gate count a review when the
+reviewing agent filed it with its own tool call.
 
 ## Dispatch
 
@@ -26,13 +30,23 @@ across turns never succeeds. Dispatch it in the foreground and stay in the turn 
 returns. Do not end the turn with the step's work staged and the step not closed: when a
 review cannot be obtained, record that as the gap (4.5) and close the step.
 
-Use the Task tool with the `independent-reviewer` agent, supplying the contract from
-`contracts/capabilities.json`, the code path, the test path, and the end goal. Add the
-question the work was meant to answer. Add nothing about why any choice was made.
+In the worktree of a ticket, commit the work first. Then print the prompt in the checkout
+that holds the work:
 
-Where a claim is **load-bearing, review it from more than one angle.** Correctness, and
-whether the evidence supports the claim, are different reads and catch different
-things — run both, as separate passes.
+```bash
+python3 tools/review.py prompt
+```
+
+Start the agent `independent-reviewer` with exactly the printed sentence as its prompt. A
+hook refuses the start with any other prompt, so that no reason and no hint reaches the
+reviewer. The reviewer then runs `python3 tools/review.py brief`, which prints the end goal,
+the work and its done-condition, the changed files, their state and the locked registration.
+What the reviewer needs beyond that belongs in the contract, the registration or the code,
+where every later reader finds it too.
+
+Where a claim is **load-bearing, review it twice.** Start a second reviewer with the same
+prompt after the first has filed. Two reviewers read differently and catch different things,
+and a load-bearing row ends only with the reviews of two different agents.
 
 ## A verdict needs a record of what was tried
 
@@ -49,31 +63,40 @@ it. Reproduce at least the CRITICALs yourself before acting on them.
 
 ## Close it out
 
-Fix every CRITICAL. Close or accept every MAJOR **in writing, with a reason**. When a fix
-changed behavior, dispatch the reviewer again on the changed files.
+The reviewer has filed `docs/reviews/review-<state>.md` and a line of
+`docs/reviews/receipts.jsonl`, and its last message names the record. `python3
+tools/review.py status` shows what is filed for the present state.
+
+Fix every CRITICAL. Close or accept every MAJOR **in writing, with a reason**. Write each
+answer in the record below the heading `## Answers of the author`. The text above that
+heading is what the reviewer filed: a record in which it was changed no longer counts, and a
+hook refuses the edit. When a fix changed the work, its state changed too: print the prompt
+again and start a reviewer for the new state.
 
 A finding that the done-condition of the step does not need, such as a refactoring, a
 further case or a feature, is answered "queued as Q<n>". It is added with
 `python3 tools/task_queue.py add --found-in "review of <component>"` and is not fixed in this
 step (`change-scope.md` 3.7).
 
-Then write the record to `docs/reviews/<component>-<date>.md`. A session that shares the
-folder may be refused writes under `.claude/`, so records are not kept there:
+**The state of a review.** `python3 .claude/hooks/stop_gate.py --state` prints the state that
+a review is of. In the worktree of a ticket it is the state of everything that the ticket
+changed, as committed, and `tickets.py end` asks for a filed review of it (`sequencing.md`
+5.12). In a linked worktree where a row is worked by hand it is the state of everything that
+the branch changed, committed or not. In the main checkout it is the state of the changes that
+are not committed yet, so the reviewer files before the commit. When there is nothing to
+review the command prints no state.
 
-```bash
-python3 .claude/hooks/stop_gate.py --state
-```
+The Stop gate is cleared only by a review that a reviewer filed for the present state. An edit
+of the work after the review changes the state, and then a reviewer looks at that change too.
+Never write a record or a receipt by hand, and never copy one from another state: the check of
+the receipts shows each line to the reader of the pull request.
 
-The record holds, in this order: the `reviewed-state: <hash>` line that the command prints,
-the files that were reviewed, the question that the reviewer received, each finding with
-its severity and its answer, and the list of what the reviewer tried. The Stop gate is
-cleared only by a record that holds the hash of the present state of the changed files. An
-edit in the code folders after the record was written changes the hash.
-
-The record is committed with the step, so the reader of the pull request can open it.
+Commit the record and `docs/reviews/receipts.jsonl` with the step, so the reader of the pull
+request can open both.
 
 ## Do not
 
 - Soften a finding because you disagree. Argue with it in writing instead.
 - Re-run the reviewer until it agrees with you.
+- File a review, write a receipt or add a word to the reviewer's prompt.
 - Close a step with an open CRITICAL.

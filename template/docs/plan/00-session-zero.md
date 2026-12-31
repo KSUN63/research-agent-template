@@ -50,6 +50,13 @@ and its parts are agreed, and skips any that the folder or an earlier answer set
 - [ ] Environment manager; is there an existing environment to extend?
 - [ ] Test runner; existing CI?
 - [ ] Branch and push permissions — may the agent push, or hand back a diff?
+- [ ] Merge permission — may the agent merge a finished row that is not load-bearing, so that a
+      long run can start the rows that wait for it (`docs/rules/sequencing.md` 5.12)? A "yes"
+      counts once the user approved it.
+- [ ] Approval by task — does the user know that they approve tasks and not single rows, with
+      one answer in the question prompt, and that an agent decides inside an approved task and
+      records what it decided (`docs/rules/sequencing.md` 5.8)? Say also what stops a task: a
+      change of its text, a used-up budget and an endpoint that cannot be reached.
 - [ ] License of the project. Ask only when the repository is about to become public or the
       code is about to be given to someone. While it is undecided, `pyproject.toml` states none.
 - [ ] Network access from compute nodes?

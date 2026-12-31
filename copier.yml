@@ -29,8 +29,9 @@ _message_after_copy: |
     uv run pre-commit install
     git add . && git commit -m "chore: generate from template"
 
-  Commit uv.lock; CI fails without it. Then start a Claude Code session in the folder and
-  run /onboard. README.md describes the three sessions: setup, planning, implementation.
+  Commit uv.lock; CI fails without it. `python3 tools/verify.py` shows that the project
+  works. Then start a Claude Code session in the folder and run /onboard. README.md
+  describes the three sessions: setup, planning, implementation.
 
 _message_after_update: |
   The template was updated. Review the diff, and resolve every *.rej file and conflict
@@ -38,7 +39,10 @@ _message_after_update: |
 
     uv sync --all-extras
     uv run pre-commit run --all-files
-    uv run pytest -m "not compute and not local_data"
+    python3 tools/verify.py
+
+  Committed tests and tools are locked. When the update changed them, add a row to the
+  decision log in docs/plan/README.md that names their folders in backticks.
 
 project_name:
   type: str

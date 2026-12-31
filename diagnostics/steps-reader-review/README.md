@@ -3,8 +3,8 @@
 An independent review of the shared Steps reader (`template/tools/plan_steps.py`, commit
 44452f3, folder `diagnostics/steps-reader/`) found eleven defects and one regression of the
 plan page. The reviewer compared the new tools with those of 80f9a33. This folder holds the
-tests, the probe and the logs of the fix, which is on the local branch
-`fix/steps-reader-review`.
+probe of the fix, which was made on the local branch `fix/steps-reader-review`. The logs of
+its tests are in the tag `v0.0.2`.
 
 ## What changed
 
@@ -43,21 +43,26 @@ The reader now keeps two views of the Steps table and sorts every problem it fin
 
 ## Files
 
+A name that starts with `v0.0.2:` is a file in that tag and no longer in this folder.
+`git show <name>` prints it.
+
 | File | Content |
 | --- | --- |
 | `compare.py` | Runs the tools of 80f9a33 and of this branch on the review's cases and on 300 fuzzed plans, and lists every difference that no intended change explains |
-| `compare-80f9a33.txt` | Its output |
-| `tests-before.txt` | The new tests of round two run against the tools of 6158bc7 |
-| `tests-before-round3.txt` | The new tests of round three run against the tools of bd0e204 |
-| `tests-after.txt` | The whole `test_tools.py` after round three |
-| `clean-clone-tests.txt` | `tests/test_generate.py` and `tests/test_generality.py` on a clean clone of the branch |
+| `v0.0.2:diagnostics/steps-reader-review/compare-80f9a33.txt` | Its output |
+| `v0.0.2:diagnostics/steps-reader-review/tests-before.txt` | The new tests of round two run against the tools of 6158bc7 |
+| `v0.0.2:diagnostics/steps-reader-review/tests-before-round3.txt` | The new tests of round three run against the tools of bd0e204 |
+| `v0.0.2:diagnostics/steps-reader-review/tests-after.txt` | The whole `test_tools.py` after round three |
+| `v0.0.2:diagnostics/steps-reader-review/clean-clone-tests.txt` | `tests/test_generate.py` and `tests/test_generality.py` on a clean clone of the branch |
 
 ## Tests
 
 Every new test was seen to fail before the fix, except the placeholder test, which guards
-against a mutant and passes on correct code. `tests-before.txt` records 37 failures among
-166 tests with the new test file and the tools of 6158bc7. After round two, 166 of 166
-passed (commit bc79327); `tests-after.txt` now holds the run after round three.
+against a mutant and passes on correct code.
+`v0.0.2:diagnostics/steps-reader-review/tests-before.txt` records 37 failures among 166
+tests with the new test file and the tools of 6158bc7. After round two, 166 of 166 passed
+(commit bc79327); `v0.0.2:diagnostics/steps-reader-review/tests-after.txt` holds the run
+after round three.
 
 | Test | Finding |
 | --- | --- |
@@ -86,11 +91,12 @@ Both copies were made in a scratch folder and are not kept.
 
 ## The comparison with 80f9a33
 
-`python3 diagnostics/steps-reader-review/compare.py <80f9a33 tools> template/tools 300`
-runs both versions of `plan_map.py check` and `build`, `report.py check` and `write`, and
+`python3 diagnostics/steps-reader-review/compare.py <80f9a33 tools> template/tools 300` runs
+both versions of `plan_map.py check` and `build`, `report.py check` and `write`, and
 `notebook.py check` on 15 cases that the review named and on 300 plans. Each of the 300
 plans is made by one to three random changes to one three-row plan, drawn from 18 kinds of
-change with a fixed seed. Its output is `compare-80f9a33.txt`.
+change with a fixed seed. Its output is
+`v0.0.2:diagnostics/steps-reader-review/compare-80f9a33.txt`.
 
 - **The review's ten report cases.** These are the four `Blocked by` forms, the notes
   table and the registration table inside Steps, a missing `Done when` or `Blocked by`
@@ -127,9 +133,10 @@ are below. The class of defect is closed by a cross-check rather than case by ca
 | Mutants | Removing "'## Steps' holds no row", or sending a bad status to the pages only, passed every test | `test_research_map_names_an_empty_steps_table` and `test_report_refuses_a_status_outside_the_four` now fail under each mutant |
 | The class | A row that masking hides was left out in silence | The report reads the raw lines of the Steps section, without masking, and counts each line that looks like a numbered row, also without a leading pipe or inside a quote. It refuses and names each one that it does not count. Lines of another table inside the section are not rows |
 
-With the new tests and the tools of bd0e204, 13 of 181 tests failed (`tests-before-round3.txt`).
-After the fix, 181 of 181 pass (`tests-after.txt`). Each of the two mutants makes exactly one
-test fail.
+With the new tests and the tools of bd0e204, 13 of 181 tests failed
+(`v0.0.2:diagnostics/steps-reader-review/tests-before-round3.txt`). After the fix, 181 of
+181 pass (`v0.0.2:diagnostics/steps-reader-review/tests-after.txt`). Each of the two mutants
+makes exactly one test fail.
 
 The cross-check counts lines, so a row hidden by a comment or a fence is now a refusal of the
 report, although the two pages still leave it out without refusing. The pages draw what
@@ -137,7 +144,8 @@ Markdown shows; the report counts what the file holds.
 
 The comparison with 80f9a33 was run again over 300 plans, with six more named cases (N1 to
 N4 and N6) and three more kinds of random change. The new kinds are a notes table before a
-row, an unclosed fence, and a numbered risks table. `compare-80f9a33.txt` holds the output.
+row, an unclosed fence, and a numbered risks table.
+`v0.0.2:diagnostics/steps-reader-review/compare-80f9a33.txt` holds the output.
 
 - **Unchanged from 80f9a33:** the fence with backticks in its info string, the `<!--` in a
   code span, and the numbered risks table; on all three, every tool decides as before.

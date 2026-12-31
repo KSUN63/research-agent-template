@@ -9,9 +9,35 @@ on:
   push:
     branches: [main, dev]
 
+# A new push to a pull request stops the run of the push before it. A push to dev or main has
+# no head_ref and gets a group of its own, so every merge there keeps its run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  generate:
+  # The tests of test_generate.py in five parts that run at once, and the slowest part sets the
+  # wait. The last part is everything that the others do not name, so a new test always runs. A
+  # part that matches no test fails. diagnostics/ticket-tests/parts.py shows what each part runs.
+  tests:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: failing checks
+            tests: test_a_ticket_does_not_end or test_a_project_without_a_remote
+          - part: ticket ended
+            tests: test_a_ticket_ends_only_when
+          - part: project in one process
+            tests: test_generated_project_passes and verify_me
+          - part: other projects
+            tests: test_generated_project_passes and not verify_me
+          - part: rest
+            tests: >-
+              not test_a_ticket_does_not_end and not test_a_project_without_a_remote
+              and not test_a_ticket_ends_only_when and not test_generated_project_passes
+    name: tests (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,9 +49,20 @@ jobs:
           enable-cache: true
 
       - name: Generate projects and run their checks
-        run: uvx --with copier --with pytest pytest tests/test_generate.py -v
+        run: >-
+          uvx --with copier --with pytest pytest tests/test_generate.py -v --durations=5
+          -k "${{ matrix.tests }}"
 
       - name: The generality check of this repository
+        if: matrix.part == 'rest'
         run: |
           uvx --with pytest pytest tests/test_generality.py -v
           python3 .claude/hooks/generality.py check
+
+  # One answer for the whole run. It passes only when every part has passed.
+  generate:
+    runs-on: ubuntu-latest
+    needs: tests
+    if: always()
+    steps:
+      - run: test "${{ needs.tests.result }}" = success

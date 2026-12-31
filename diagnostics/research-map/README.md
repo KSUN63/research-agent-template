@@ -6,11 +6,11 @@ The research map of `template/tools/notebook.py`, built on the three trial proje
 | File | Content |
 | --- | --- |
 | `run_maps.py` | Builds the map of each trial project into `out/`, runs `check`, and parses the page script with `node --check` |
-| `output.txt` | The recorded output of the last run |
+| `git show v0.0.2:diagnostics/research-map/output.txt` | The recorded output of the script, in the tag |
 | `out/` | The pages of the last run, not tracked by git |
 
 ```bash
-python3 diagnostics/research-map/run_maps.py | tee diagnostics/research-map/output.txt
+python3 diagnostics/research-map/run_maps.py
 ```
 
 ## What was tested, and what it found
@@ -34,9 +34,9 @@ python3 diagnostics/research-map/run_maps.py | tee diagnostics/research-map/outp
 
 ## The template tests
 
-`test_generate.log` holds the 13 tests of `tests/test_generate.py`: 13 passed, on
-2026-12-11. They ran in a fresh clone of the template with the working changes copied in,
-because a trial session's git worktree under `.claude/worktrees/` made `copier copy --vcs-ref
-HEAD` fail in the repository itself. Copier's temporary copy does not carry
-`.git/info/exclude`, so it sees the worktree as a submodule without a URL. The failure is in
-the development setup and not in the template.
+The 13 tests of `tests/test_generate.py` passed on 2026-12-11
+(`git show v0.0.2:diagnostics/research-map/test_generate.log`). They ran in a fresh clone of the
+template with the working changes copied in, because a trial session's git worktree under
+`.claude/worktrees/` made `copier copy --vcs-ref HEAD` fail in the repository itself.
+Copier's temporary copy does not carry `.git/info/exclude`, so it sees the worktree as a
+submodule without a URL. The failure is in the development setup and not in the template.

@@ -1,12 +1,12 @@
 ---
 name: plan-project
-description: Planning session. Draw the path to the end goal on the map and revise it with the user until they confirm it; then search prior work through subagents and turn the path into docs/plan/PLAN.md - ordered steps that each have a done-condition, a tier and a test plan - and obtain the user's approval. Use after /onboard and before any implementation, and whenever the plan must be revised. Writes no code under src/.
+description: Planning session. Draw the path to the end goal on the map and revise it with the user until they confirm it; then search prior work through subagents and turn the path into docs/plan/PLAN.md - ordered steps that each have a done-condition, an importance and a test plan - and obtain the user's approval. Use after /onboard and before any implementation, and whenever the plan must be revised. Writes no code under src/.
 allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Task, Agent, Skill, AskUserQuestion
 ---
 
 # Planning session
 
-`.claude/rules/sequencing.md` 5.0 and 5.4, and `.claude/rules/change-scope.md` 3.1 to 3.5 are
+`docs/rules/sequencing.md` 5.0 and 5.4, and `docs/rules/change-scope.md` 3.1 to 3.5 are
 the authority. This session ends with a plan file and an approval. It writes no code in
 the code folders (`src/` unless `pyproject.toml` lists others); the phase gate denies such an edit until the plan is approved.
 
@@ -50,8 +50,9 @@ the user has already answered.
    (6.12) says so in its plain line, with a rough cost that is labeled as an estimate.
 2. **Show it.** Build and publish the map as step 7 describes, and give the user the link. Say
    in a few sentences what you added to the user's plan and why, which idea of the user is
-   not on the path, and where the lines of work meet. Lines of work that could run at the same
-   time take turns for now, because one step is open at a time (5.1); say so.
+   not on the path, and where the lines of work meet. Say which lines of work could run at the
+   same time once the steps are worked out, because ready rows that change different folders
+   run side by side (5.1).
 3. **Ask for the user's opinion** on what would change the path, in the same message as the
    map: one question, the most important one first. When no such question is left, ask with
    the question prompt: this is my path, change something, or I have more to add. The user may
@@ -105,10 +106,23 @@ When the search cannot run, write its questions under **Not searched** and go on
 plan. In step 7, say first that the search has not run, name the steps that rest on it, and
 recommend to search before the plan is approved.
 
-## 5. Work out the steps in `docs/plan/PLAN.md`
+## 5. Work out the tasks and the steps in `docs/plan/PLAN.md`
 
 Keep the path that the user confirmed. A step that has to be split keeps its place, and any
 other change of the path goes back to step 2.
+
+- **Cut the path into tasks first** (5.8). The user approves tasks and not rows, so the
+  tasks are what the user reads most closely. Under `## Tasks`, write one row per task:
+  what the task is in one sentence, an **Endpoint** that the user can check without reading
+  code, the **Folders** that the task may change, its **Budget**, the committed
+  **Checks** that it may change, and the **Frozen** files that it may change. Name these two
+  with care: inside the task an agent changes only the checks and the frozen files that the
+  task names, and every other one needs the user. Prefer several small tasks with clear endpoints to one
+  large task with many rows. A good endpoint names what exists at the end, such as a table,
+  a figure or a passing command, and a result that would show the task has failed. Give each
+  row of **Steps** its task in the column `Task`. The rows are the plan of today for
+  reaching the endpoint; an agent may add, reword and drop rows inside an approved task, so
+  do not spend the user's time on the wording of a row.
 
 - **Start with At a glance.** The user reads the plan through its mind map first, often
   instead of the file, and every word on a node comes from `## At a glance`. Write a TL;DR
@@ -136,7 +150,7 @@ other change of the path goes back to step 2.
 - Step 1 is tests and CI (5.2), including the proof that CI fails on a broken commit.
 - Step 2 is one unit that runs from input to ledger row, with every other part stubbed.
 - Each later step is one sentence, with a done-condition that is a command and its expected
-  result, a tier (3.2), and the tests that it needs (3.5).
+  result, its importance (3.2), and the tests that it needs (3.5).
 - For each step that needs a scheduler, an accelerator or a data file, state which resource
   from `.local/environment.json` it uses, the expected cost, and whether the user or the
   agent submits the job.
@@ -165,8 +179,7 @@ other change of the path goes back to step 2.
   (`tools/archive.py`), make CI pass against a committed baseline (`tools/baseline.py`,
   `.largefiles-allow`, the known failing tests), and install pre-commit. It does only that
   and changes no behavior of the project's code. Its done-condition is the command that
-  `adoption.md` records, and its row has a registration like any other (`/adopt` step 4,
-  topic 3). The fixes that the user accepted come right
+  `adoption.md` records, and it is a setup row (`/adopt` step 4, topic 3). The fixes that the user accepted come right
   after step 1, before any new work.
 - For an adopted folder, each open item of the earlier roadmap that `adoption.md` sends to a
   part is cited by the row that does it, and each item sent to the queue is in
@@ -176,10 +189,46 @@ other change of the path goes back to step 2.
 - For each row that implements or compares a method, cite the entries of
   `docs/plan/prior-work.md` under **Prior work that this plan depends on**. A row whose
   entries are `not-verified`, or that has none, states that.
-- **Write the registration of a row into the plan, under `## Registrations`, as a
+- **Give every row its kind** in the Kind column: setup, exploratory or reportable
+  (`change-scope.md` 3.2). Setup is for work that later rows run on and that reports no
+  number. A row whose done-condition states a number that the goal reports is reportable,
+  and code that computes such a number is never setup. Name the kinds when you present the
+  plan, because the kind decides where the agent stops and who closes the row.
+- **Give every row its importance** in the Importance column: `marginal`, `important`, or
+  `important, load-bearing` (`change-scope.md` 3.2). Write `marginal` only where an error would
+  be seen soon, cost little and reach no result. A reportable row is never marginal, and
+  neither is one that changes a check, a frozen value or the ledger schema. When you present the plan, name the
+  marginal rows, because nobody reviews them once the user approved it.
+- **Give every row its Touches cell**: the folders or files that it changes, or `none`
+  (`change-scope.md` 3.3). Its own step record and its own cells of the plan are not listed.
+  List a folder that is in doubt, because an overlap only makes two rows take turns. Two
+  ready rows whose cells do not overlap may then run at the same time (5.1).
+- **Break a row down into tickets where its work is too large for one agent**, in the table under
+  `## Tickets`: one line each, with one done-condition, an importance, the folders inside the
+  Touches cell of the row, and the tickets of that row that it waits for (`sequencing.md` 5.12).
+  For an important ticket, write its chain in the last two cells: what uses its product, which is a
+  ticket, a row or a part of the Overview by its name, and what would be lost without it. Then run
+  `python3 tools/tickets.py chain <id>` and read the chain down to the user's goal. A ticket for
+  which you find no honest user is a question to raise, and not a sentence to fill in.
+  Give parts that can run at once separate folders. Most rows need no tickets, and work with a
+  question of its own is a row. The registration stays with the row. Name the marginal tickets
+  when you present the plan. The approval of the plan covers them as they are then; a ticket that is
+  added or changed later counts as important until the user approves that breakdown (3.2).
+- **State the cap beside the budget.** The line `Rows in work at once:` under **Budget** in
+  `docs/plan/README.md` says how many rows may be in work together, three by default. When
+  you present the plan, say which rows could run together and what that costs from the
+  budget, so the user approves both at once.
+- **Write the registration of an exploratory or reportable row into the plan, under
+  `## Registrations`, as a
   `### Row <n>` section with five `#### ` parts: Investigation, Assumptions, Expected
   outcome, What each outcome will mean, Discretion (5.8, 5.10).** The user's approval of the
   plan locks them, and the step then starts without a second approval.
+- **Name the committed checks that a row will edit**, in the row `Checks that change` of its
+  Discretion part, with each path in backticks (`working-method.md` 4.10). Every other
+  committed test stays locked during the step, and the approval refuses a plan whose row names
+  one under `Tests` without opening it. A new test goes in a new file. The row that adds the
+  first real endpoint names `tests/fixtures/verify_unit.json`, because `/verify` then runs a
+  unit of that endpoint in place of the example.
 - **Write one only for a row whose expectation can be stated now.** The expectation of step 4
   often depends on the result of step 3, and a registration written before that result states
   an expectation under assumptions that nothing has tested yet. Leave such a row without a
@@ -229,32 +278,29 @@ the estimated total, and which runs have no estimate. When the estimate is above
 say so first and propose what to leave out. Ask for the approval alone, after the decisions
 that it rests on are answered.
 
-Ask it with the question prompt (`AskUserQuestion`), as the only question, in exactly these
-words. `<folder>` is the name of the project's folder:
-
-| Part | Text |
-| --- | --- |
-| Question | `Do you approve the plan of <folder> and the resources that it uses?` |
-| First option | `Approve the plan`, with the number of steps and the estimated total of the runs |
-| Other options | `Change something` and `Not yet` |
-
-**The user's answer is the approval.** The hook `record_approval.py` reads it from the prompt and
-sets the two lines at the top of `docs/plan/PLAN.md`, under the name in the user's git settings.
-The agent never sets them. When the hook confirms it, tell the user in one line that the plan is
-approved and under which name. When the user chooses `Change something`, ask what, revise the
-plan, show it and ask again.
-
-When the hook says that the answer came with a note, or that the plan changed, settle that with
-the user and ask again. When the session has no question prompt, when the hook refuses the
-exact question, or when it confirms nothing after `Approve the plan`, say why and
-give the user this command in a block of its own, with their name filled in. Then end the turn:
+**The user approves with one answer in the question prompt** (5.8). State in one message
+each task with its endpoint, its folders and its budget, the estimated total of the runs,
+and the ids of the marginal rows and tickets, which nobody will review. Say what the
+approval of a task means. Inside it the agent adds, starts and drops rows, and it records
+each decision. It comes back when the text of the task changes, when the budget is used up
+and when the endpoint cannot be reached. Then:
 
 ```bash
-python3 tools/step_record.py approve plan --by "<name>"
+python3 tools/approve.py       # what waits, and how it differs from the last approval
+python3 tools/approve.py ask   # the question to ask, word for word
 ```
 
-Any other yes, such as a typed "looks good" or a comment on the map, is not recorded. Ask the
-question above then.
+Show the user the first listing. Ask the question of the second command with the question
+prompt, as its only question, with the options `Approve` and `Not yet`. The hook
+`record_approval.py` refuses a question in other words, and it records the answer `Approve`
+and sets the two lines at the top of `docs/plan/PLAN.md`. Commit
+`docs/plan/approvals.jsonl` with the plan. When the user asks for a change instead, revise
+the plan and present it again.
+
+Any other yes, such as a typed "looks good", an answer to another question or a comment on
+the map, approves nothing. Say so in one sentence and ask the question. Never run the
+user's terminal commands (`approve.py sign`, `step_record.py approve`), write the approvals
+file, or start the hook yourself.
 
 ## Done when
 
@@ -264,5 +310,13 @@ with `Status: draft` and every row that can state its registration now has one u
 `python3 tools/plan_map.py check` pass, the critic's comments are answered, every open item
 of an earlier roadmap has a destination, and the plan is presented.
 The user then approves the plan. After the approval, offer to commit both files on a branch
-named `plan/<date>`. Implementation is a separate
-session (`/work`).
+named `plan/<date>`. Implementation is a separate session (`/work`).
+
+Offer one more thing in the same message: a run, in which a session works through the approved
+rows for hours without a message for each step. It suits a plan with several rows that are ready
+or that follow from each other. With the user's yes, and once the plan is committed, print its
+line and tell the user to paste it into a new session (`docs/long-runs.md`):
+
+```bash
+python3 tools/tickets.py goal "<what the run is to reach, in one sentence>"
+```

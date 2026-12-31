@@ -3,10 +3,11 @@
 
 The unit tests in ``template/tests/`` check each hook and each command alone. This script
 checks that they agree with each other when they run in the order of a real step, in a
-project that Copier generated from the working tree. It prints every decision, and
-``output.txt`` holds the recorded run.
+project that Copier generated from the working tree. It prints every decision. The
+recorded run is in the tag v0.0.2:
+``git show v0.0.2:diagnostics/step-records/output.txt``.
 
-Usage: ``uvx --with copier python diagnostics/step-records/run_lifecycle.py > output.txt``
+Usage: ``uvx --with copier python diagnostics/step-records/run_lifecycle.py``
 """
 
 from __future__ import annotations

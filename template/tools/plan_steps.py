@@ -17,26 +17,76 @@ in CI, so a refusal over a cell that changes no word of the report would block e
 A table line inside an HTML comment or a fenced code block is not a row, because Markdown
 does not show it as one.
 
+The reader also says which rows may start (``docs/rules/sequencing.md`` 5.1). A row is
+ready when every row in its ``Blocked by`` cell is settled, and two ready rows may run at the
+same time when the folders in their ``Touches`` cells do not overlap. The Touches column is
+optional, so a plan written before it existed still reads, and keeps one row at a time.
+
+The Importance column states how much an error in the row would matter (``change-scope.md``
+3.2). It is optional too. A cell that states nothing, and every row of a plan without the
+column, is important, and only a cell that says ``marginal`` makes a row marginal.
+
+A row may be broken down into tickets, such as 3.1 and 3.2, in the one table under
+``## Tickets`` (``sequencing.md`` 5.12). ``Breakdown`` reads it. A line of that table that is
+no whole ticket is named, and the row that it belongs to does not start, so no ticket is left
+out in silence. A plan without the section has one ticket for each row.
+
+An important ticket also states its chain to the end goal: what it produces, what uses that, and
+what would be lost without it. ``Breakdown.path`` follows the users up to a part of the goal in the
+Overview, and so to the user's words in ``CLAUDE.md``. It finds names and links. Whether a claim is
+true is for the plan critic and the user to judge.
+
 Standard library only, because the tools run under the system ``python3``.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
+import posixpath
 import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from step_record import StepRecord
+from step_record import DEFAULT_KIND, KINDS, StepRecord
 
 PLAN = Path("docs/plan/PLAN.md")
+GOAL_FILE = Path("CLAUDE.md")
 STATUSES = ("open", "in progress", "closed", "dropped")
 # A row that restarts an earlier one after the scope changed opens its Step cell this way.
 RESTARTS = re.compile(r"^\s*\**Restarts row (\d+)\b", re.IGNORECASE)
-COLUMNS = ("#", "step", "done when", "tier", "status", "blocked by")
+COLUMNS = ("#", "step", "done when", "status", "blocked by")
+MARGINAL, IMPORTANT, LOAD_BEARING = "marginal", "important", "load-bearing"
+# What an Importance cell may say. Load-bearing work is important work with more process, so
+# the word alone is enough; beside ``marginal`` it is a contradiction, which the row refuses.
+IMPORTANCES = {
+    frozenset({MARGINAL}): (MARGINAL, False),
+    frozenset({IMPORTANT}): (IMPORTANT, False),
+    frozenset({LOAD_BEARING}): (IMPORTANT, True),
+    frozenset({IMPORTANT, LOAD_BEARING}): (IMPORTANT, True),
+    frozenset({MARGINAL, LOAD_BEARING}): (MARGINAL, True),
+}
+# Paths of every project whose change is load-bearing (change-scope.md 3.2).
+LOAD_BEARING_PATHS = (
+    "docs/plan/frozen",
+    "tools",
+    "contracts/selftest.py",
+    ".claude/hooks",
+    ".claude/settings.json",
+    ".github/workflows",
+)
 NO_BLOCKER = ("", "—", "-", "none")
 WIDEST_RANGE = 500
+# A Touches cell that names no folder at all, as opposed to one that is not filled in yet.
+NO_FOLDER = ("none",)
+# A path that does not start inside the repository: absolute, a home folder, a variable, a drive
+# letter, or a parent segment that is left once the path is in its plain form.
+OUTSIDE = re.compile(r"/|~|\$|[A-Za-z]:|\.\.(/|$)")
+UNSTATED = ("", "—", "-", "not-verified", "todo")
+# A cell of the chain that states nothing (sequencing.md 5.12).
+NO_LINK = (*UNSTATED, "none", "nothing")
 CELL_BREAK = re.compile(r"(?<!\\)\|")
 EN_DASH = chr(0x2013)
 ROW_LIST = re.compile(rf"^(\d+)(?:\s*[-{EN_DASH}]\s*(\d+))?$")
@@ -185,6 +235,34 @@ def row_numbers(cell: str) -> list[int] | None:
     return numbers
 
 
+def end_goal(root: Path) -> str:
+    """Return the end goal in the user's words, the quoted lines of ``CLAUDE.md``, or ``""``."""
+    path = root / GOAL_FILE
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    after = text.split("## The end goal", 1)[1] if "## The end goal" in text else ""
+    lines = after.split("\n## ", 1)[0].splitlines()
+    return " ".join(" ".join(ln.lstrip(">").split()) for ln in lines if ln.startswith(">"))
+
+
+def goal_parts(visible: str) -> dict[str, list[int]]:
+    """Return the parts of the end goal in the Overview, each with the rows that serve it.
+
+    A line that cannot be read gives no part. ``tools/plan_map.py`` names the reason.
+    """
+    found = section(visible, "Overview")
+    if found is None:
+        return {}
+    table = Table.read("Overview", found[0], found[1], [])
+    name, rows = table.column("part", []), table.column("rows", [])
+    if name < 0 or rows < 0:
+        return {}
+    return {
+        line[name]: row_numbers(line[rows].strip("`* ")) or []
+        for _, line in table.rows
+        if line[name]
+    }
+
+
 def joined(text: str) -> str:
     """Remove HTML comments and join every line of *text* into one."""
     return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).split())
@@ -198,6 +276,70 @@ def part_text(text: str, heading: str) -> str:
         flags=re.MULTILINE | re.DOTALL | re.IGNORECASE,
     )
     return joined(found.group(1)) if found else ""
+
+
+def folders(cell: str) -> tuple[str, ...] | None:
+    """Return the folders that a Touches cell lists, or ``None`` when it lists none yet.
+
+    Folders are separated by commas, semicolons or spaces, and backticks are ignored.
+    ``none`` is an empty list: the row changes no folder beyond its own record and plan
+    cells. An empty or ``not-verified`` cell gives ``None``, which overlaps every folder, so
+    a row whose folders are not stated runs alone. ``.`` stands for the whole repository.
+
+    Each path is put in its plain form, so ``src/../tools`` is ``tools`` and ``src/..`` is the
+    whole repository. A path outside the repository keeps its leading ``..`` or ``/``.
+    """
+    plain = cell.replace("`", "").replace("*", "").strip()
+    if plain.lower() in UNSTATED:
+        return None
+    if plain.lower() in NO_FOLDER:
+        return ()
+    found = []
+    for token in re.split(r"[,;\s]+", plain):
+        token = token.strip()
+        if not token:
+            continue
+        token = posixpath.normpath(re.sub(r"[/\\]+", "/", token))
+        found.append("" if token == "." else token)
+    return tuple(found) if found else None
+
+
+def shared_folders(first: tuple[str, ...] | None, second: tuple[str, ...] | None) -> list[str]:
+    """Return the folders that two Touches cells share; an unstated cell shares everything.
+
+    A folder overlaps another when it is the same folder or lies inside it, so ``src`` and
+    ``src/model`` overlap and ``src/a`` and ``src/ab`` do not.
+    """
+    if first is None or second is None:
+        return ["every folder, because a Touches cell is not filled in"]
+    shared = []
+    for one in first:
+        for other in second:
+            inside = (
+                one == other
+                or not one
+                or not other
+                or other.startswith(one + "/")
+                or one.startswith(other + "/")
+            )
+            if inside:
+                widest = min((one, other), key=len)
+                name = widest or "the whole repository"
+                if name not in shared:
+                    shared.append(name)
+    return shared
+
+
+def importance(cell: str) -> tuple[str, bool] | None:
+    """Return the importance that a cell states and whether it says load-bearing.
+
+    An unstated cell is ``important``. ``None`` means that the cell says something else, and
+    the caller names it, so that no misspelling passes as ``marginal``.
+    """
+    plain = cell.replace("`", "").replace("*", "").strip().lower()
+    if plain in UNSTATED:
+        return IMPORTANT, False
+    return IMPORTANCES.get(frozenset(word for word in re.split(r"[,;\s]+", plain) if word))
 
 
 @dataclass
@@ -259,13 +401,30 @@ class StepRow:
     line: int
     step: str
     done_when: str
-    tier: str
     status: str
     blocked_by: list[int] = field(default_factory=list)
+    # The Blocked by cell when it is not a list of row numbers, or "". Such a row does not
+    # start, because the rows that it waits for are not known.
+    unread_blockers: str = ""
     budget: str = ""
+    # The Tests cell, or "" in a plan without the column.
+    tests: str = ""
+    # The Kind cell, or "" in a plan written before the column existed (change-scope.md 3.2).
+    kind: str = ""
+    # The folders that the Touches cell lists; ``None`` when the cell or the column is absent.
+    touches: tuple[str, ...] | None = None
+    # The Tier cell of a plan written before the Importance column existed, or "".
+    tier: str = ""
+    # How much an error in the row would matter, and whether the row is load-bearing.
+    importance: str = IMPORTANT
+    load_bearing: bool = False
+    # Why the importance that the row states cannot hold, or "". Such a row does not start.
+    importance_problem: str = ""
     expected: str = ""
     registered: bool = False
     record: StepRecord | None = None
+    # The task that the Task cell names, or ``None`` in a plan without the column (5.8).
+    task: int | None = None
 
     @property
     def state(self) -> str:
@@ -294,6 +453,110 @@ class StepRow:
         return self.status
 
     @property
+    def settled(self) -> bool:
+        """Return whether the rows that list this one under Blocked by may start.
+
+        A row is settled when its record is closed, or waits only for a person to accept a
+        ``confirmed`` result (5.8), or, for a row without a record, when the plan marks it
+        closed. A dead end, a dropped row and a ``contradicted`` or ``undecided`` result that
+        nobody has read are not settled, so they hold up the rows that wait for them and no
+        other row.
+        """
+        record = self.record
+        if record is None:
+            return self.status == "closed"
+        if record.reaches_goal == "no":
+            return False
+        if record.state == "closed":
+            return True
+        return record.state == "awaiting acceptance" and record.verdict == "confirmed"
+
+    @property
+    def concluded_in_task(self) -> bool:
+        """Return whether an agent concluded this row inside a task that the user approved.
+
+        The rows of the same task may then start whatever the verdict is, because inside an
+        approved task the agent decides how the work goes on (5.8). A dead end and a dropped
+        row settle nothing.
+        """
+        record = self.record
+        if record is None or not record.task or self.status == "dropped":
+            return False
+        return record.state == "awaiting acceptance" and record.reaches_goal != "no"
+
+    def waits_for(self, rows: dict[int, StepRow]) -> list[int]:
+        """Return the rows of its Blocked by cell that are not settled yet, or not in *rows*.
+
+        A row of the same task counts as settled once it is concluded, also when its result
+        is ``contradicted`` or ``undecided``.
+        """
+        waiting = []
+        for number in self.blocked_by:
+            other = rows.get(number)
+            same_task = other is not None and self.task is not None and other.task == self.task
+            if other is None or not (other.settled or (same_task and other.concluded_in_task)):
+                waiting.append(number)
+        return waiting
+
+    def ready(self, rows: dict[int, StepRow]) -> bool:
+        """Return whether this row may start now, as far as the plan and its records say.
+
+        It is ready when it is neither closed nor dropped, has no step record yet, and every
+        row that it waits for is settled. A row whose Blocked by cell cannot be read is not
+        ready, because nothing says what it waits for. Whether it may start beside the rows
+        in work is a question of the cap and the Touches cells, which ``step_record.py``
+        answers.
+        """
+        open_row = self.status in ("open", "in progress")
+        known = not self.unread_blockers and not self.waits_for(rows)
+        return open_row and self.record is None and known
+
+    @property
+    def importance_label(self) -> str:
+        """Return the importance in words, such as ``important, load-bearing``."""
+        return f"{self.importance}, {LOAD_BEARING}" if self.load_bearing else self.importance
+
+    def set_importance(self, cell: str) -> None:
+        """Read the Importance cell, and say why it cannot hold when it cannot.
+
+        A cell that cannot be read gives the strictest reading: important and load-bearing.
+        The kind, the Touches cell and the Tier cell of the row are read before this one.
+        """
+        stated = importance(cell)
+        self.importance, load_bearing = stated or (IMPORTANT, True)
+        self.load_bearing = self.load_bearing or load_bearing
+        if stated is None:
+            self.importance_problem = (
+                f"{self.name} has the importance '{cell}', which is not '{MARGINAL}', "
+                f"'{IMPORTANT}' or '{IMPORTANT}, {LOAD_BEARING}', so its process is not known"
+            )
+        elif self.importance == MARGINAL and (why := self._not_marginal()):
+            self.importance_problem = f"{self.name} cannot be {MARGINAL}: {why}"
+
+    def _not_marginal(self) -> str:
+        """Return why this row cannot be a marginal one, or ``""``."""
+        if self.kind not in KINDS:
+            return f"it states no known kind, so it counts as {DEFAULT_KIND}"
+        if self.kind == DEFAULT_KIND:
+            return f"it is a {DEFAULT_KIND} row"
+        if self.load_bearing:
+            return f"it is marked {LOAD_BEARING}"
+        if self.touches is None:
+            return "its Touches cell states no folder, so it could change a load-bearing one"
+        if outside := [path for path in self.touches if OUTSIDE.match(path)]:
+            return f"it changes {', '.join(outside)}, which is outside the repository"
+        # `Tools` is `tools` on a file system that ignores case, as on many laptops.
+        lowered = tuple(path.lower() for path in self.touches)
+        if shared := shared_folders(lowered, LOAD_BEARING_PATHS):
+            return f"it changes {', '.join(shared)}, which holds {LOAD_BEARING} files"
+        return ""
+
+    @property
+    def name(self) -> str:
+        """Return what a message calls this row."""
+        return f"row {self.number}"
+
+    @property
     def restarts(self) -> int | None:
         """Return the row that this row restarts, from a step that opens "Restarts row <n>".
 
@@ -314,6 +577,8 @@ class StepRow:
         record = self.record
         if record is None:
             return label
+        if record.state == "closed" and record.kind == "setup":
+            return f"{label} · setup done"
         if record.state == "closed":
             end = " · dead end" if record.reaches_goal == "no" else ""
             return f"{label} · {record.verdict or 'record closed'}{end}"
@@ -321,6 +586,350 @@ class StepRow:
             waiting = "to accept" if record.state == "awaiting acceptance" else "not yet accepted"
             return f"{label} · {record.verdict}, {waiting}"
         return f"{label} · record {record.state}"
+
+
+# The columns of the table under ``## Tickets``. It holds these and no other. A table written
+# before the chain existed holds none of the chain columns, and its tickets are not asked for one.
+CHAIN_COLUMNS = ("used by", "lost without it")
+OLDER_TICKET_COLUMNS = ("#", "ticket", "done when", "importance", "touches", "waits for")
+TICKET_COLUMNS = (*OLDER_TICKET_COLUMNS, *CHAIN_COLUMNS)
+TICKET_ID = re.compile(r"^(0|[1-9][0-9]*)\.([1-9][0-9]*)$")
+TICKET_LIKE = re.compile(r"^[\s>]*(?:<!--)?\s*\|?\s*([0-9]+\.[0-9]+)\s*(?<!\\)\|")
+
+
+@dataclass
+class TicketRow(StepRow):
+    """One ticket of a row that is broken down. Its ``number`` is the number of that row.
+
+    The kind and the load-bearing mark come from the row, so the reasons that refuse a marginal
+    row refuse a marginal ticket too.
+    """
+
+    part: int = 0
+    # The tickets of the same row that this one waits for, by their second number.
+    waits: list[int] = field(default_factory=list)
+    # The chain: the ids of the rows and tickets that use what this one produces, the parts of the
+    # end goal that use it directly, and what would be lost without it. Empty when unstated.
+    used_by: list[str] = field(default_factory=list)
+    serves: list[str] = field(default_factory=list)
+    lost: str = ""
+
+    @property
+    def users(self) -> str:
+        """Return what uses this ticket, in words, or ``""`` when it states nothing."""
+        named = [f"{'ticket' if '.' in ident else 'row'} {ident}" for ident in self.used_by]
+        return ", ".join([*named, *(f"the part '{part}' of the end goal" for part in self.serves)])
+
+    @property
+    def id(self) -> str:
+        """Return the id, such as ``3.1``."""
+        return f"{self.number}.{self.part}"
+
+    @property
+    def name(self) -> str:
+        """Return what a message calls this ticket."""
+        return f"ticket {self.id}"
+
+    @property
+    def wait_ids(self) -> list[str]:
+        """Return the ids of the tickets that this one waits for."""
+        return [f"{self.number}.{part}" for part in self.waits]
+
+
+class Breakdown:
+    """The tickets of the plan's rows, and why a line under ``## Tickets`` is not one.
+
+    Each problem names the row that it belongs to, or ``None`` when no row can be told. A
+    problem without a row holds back every row, because any of them could be the one whose
+    ticket would be left out.
+    """
+
+    def __init__(self, visible: str, raw: str, rows: dict[int, StepRow], goal: str) -> None:
+        self.rows = rows
+        self.goal = goal
+        self.parts = goal_parts(visible)
+        # Whether the table states chains; one written before they existed does not.
+        self.chained = False
+        self.stated: list[tuple[TicketRow, str]] = []
+        self.tickets: dict[int, list[TicketRow]] = {}
+        self.problems: list[tuple[int | None, str]] = []
+        found = section(visible, "Tickets")
+        body, first = found or ("", 0)
+        lines = range(first, first + len(body.split("\n"))) if found else range(0)
+        self._other_tables(visible, lines)
+        if found:
+            read = self._read(body, first)
+            self._left_out(visible, raw, lines, read)
+            self._waits()
+            self._chains()
+
+    def of(self, number: int) -> list[TicketRow]:
+        """Return the tickets of row *number*, by id, or none when it is not broken down."""
+        return sorted(self.tickets.get(number, []), key=lambda t: t.part)
+
+    def gaps(self, number: int) -> list[str]:
+        """Return why the breakdown of row *number* cannot be trusted, or none."""
+        return [text for row, text in self.problems if row in (None, number)]
+
+    def _note(self, first_cell: str, text: str) -> None:
+        """Keep a problem, with the row that the id in *first_cell* names when it exists."""
+        found = TICKET_ID.match(first_cell)
+        number = int(found.group(1)) if found else None
+        self.problems.append((number if number in self.rows else None, text))
+
+    def _other_tables(self, text: str, own: range) -> None:
+        """Name each table of tickets that stands outside the section that is read."""
+        lines = text.split("\n")
+        for index, line in enumerate(lines[:-1]):
+            if index + 1 in own or not line.strip().startswith("|"):
+                continue
+            names = [name.strip("`* ").lower() for name in cells(line)]
+            if {"#", "ticket", "waits for"} <= set(names) and SEPARATOR.fullmatch(
+                lines[index + 1].strip()
+            ):
+                self._note(
+                    "",
+                    f"{PLAN} line {index + 1} holds a table of tickets outside the first "
+                    "'## Tickets', so no tool reads it. Move its lines into that table.",
+                )
+
+    def _read(self, body: str, first: int) -> set[int]:
+        """Read the table, and return the numbers of the lines that were judged."""
+        if not any(line.strip().startswith("|") for line in body.split("\n")):
+            return set()
+        problems: list[str] = []
+        table = Table.read("Tickets", body, first, problems)
+        names = [name.strip("`* ") for name in table.header]
+        self.chained = sorted(names) == sorted(TICKET_COLUMNS)
+        if not self.chained and sorted(names) != sorted(OLDER_TICKET_COLUMNS):
+            wanted = ", ".join(TICKET_COLUMNS)
+            self._note(
+                "", f"{PLAN} '## Tickets' needs one table with exactly the columns {wanted}."
+            )
+            return set()
+        source = body.split("\n")
+        for line, text in table.skipped.items():
+            self._note(cells(source[line - first])[0], text)
+        for line, found in table.rows:
+            self._ticket(line, dict(zip(names, found)))
+        return {line for line, _ in table.rows} | set(table.skipped)
+
+    def _left_out(self, visible: str, raw: str, lines: range, read: set[int]) -> None:
+        """Name each line that looks like a ticket and that the table does not hold.
+
+        The section is searched as the file holds it, so a ticket inside a comment, a code
+        fence or a quote is named too.
+        """
+        shown, held = visible.split("\n"), raw.split("\n")
+        for line in lines:
+            text = held[line - 1]
+            like = TICKET_LIKE.match(text)
+            bare = shown[line - 1].strip()
+            loose = not bare.startswith("|") and len(CELL_BREAK.findall(bare)) >= 3
+            if line not in read and (like or loose):
+                self._note(
+                    like.group(1) if like else "",
+                    f"{PLAN} line {line} looks like a ticket, and the table of '## Tickets' does "
+                    "not hold it. Make it a line of the table or remove it.",
+                )
+
+    def _ticket(self, line: int, cell: dict[str, str]) -> None:
+        """Add the ticket of one line, or name every reason why the line is not one."""
+        ident, where = cell["#"], f"{PLAN} line {line}"
+        found = TICKET_ID.match(ident)
+        row = self.rows.get(int(found.group(1))) if found else None
+        if found is None or row is None:
+            why = (
+                f"belongs to row {found.group(1)}, which the plan does not have"
+                if found
+                else "is not a row and a number, such as 3.1"
+            )
+            self._note(ident, f"{where}: the ticket id '{ident}' {why}.")
+            return
+        ticket = TicketRow(
+            number=row.number,
+            line=line,
+            step=cell["ticket"],
+            done_when=cell["done when"],
+            status="open",
+            budget=row.budget,
+            kind=row.kind,
+            touches=folders(cell["touches"]),
+            load_bearing=row.load_bearing,
+            part=int(found.group(2)),
+        )
+        ticket.set_importance(cell["importance"])
+        reasons = [
+            f"states no '{name}'"
+            for name in ("ticket", "done when", "touches")
+            if cell[name].strip("`* ").lower() in UNSTATED
+        ]
+        if any(t.part == ticket.part for t in self.of(row.number)):
+            reasons.append("appears more than once")
+        if ticket.importance_problem:
+            reasons.append(f"cannot start: {ticket.importance_problem}")
+        elif ticket.load_bearing and not row.load_bearing:
+            reasons.append(
+                f"is {LOAD_BEARING} and row {row.number} is not. A person approves the pull "
+                "request of the row, so the row says it"
+            )
+        reasons += self._outside(ticket, row)
+        waits = cell["waits for"].strip("`* ")
+        for token in [] if waits.lower() in NO_BLOCKER else waits.split(","):
+            other = TICKET_ID.match(token.strip())
+            if other is None or int(other.group(1)) != row.number:
+                reasons.append(
+                    f"waits for '{token.strip()}', which is no ticket id of row {row.number}. A "
+                    "wait for another row stands in the Blocked by cell of the row"
+                )
+            else:
+                ticket.waits.append(int(other.group(2)))
+        for reason in reasons:
+            self._note(ident, f"{where}: ticket {ident} {reason}.")
+        self.tickets.setdefault(row.number, []).append(ticket)
+        if self.chained:
+            lost = cell["lost without it"]
+            ticket.lost = "" if lost.strip("`* ").lower() in NO_LINK else lost
+            self.stated.append((ticket, cell["used by"].strip("`* ")))
+
+    @staticmethod
+    def _outside(ticket: TicketRow, row: StepRow) -> list[str]:
+        """Return why the folders of a ticket are not folders that its row may change.
+
+        The user approved the folders of the row, and other rows are kept off them, so a
+        ticket stays inside.
+        """
+        if row.touches is None:
+            return [f"has a row whose Touches cell states no folder, so row {row.number} needs one"]
+        beyond = [
+            path or "the whole repository"
+            for path in ticket.touches or ()
+            if OUTSIDE.match(path)
+            or not any(not own or path == own or path.startswith(own + "/") for own in row.touches)
+        ]
+        if not beyond:
+            return []
+        return [f"changes {', '.join(beyond)}, which the Touches cell of row {row.number} lacks"]
+
+    def _waits(self) -> None:
+        """Name each wait for a ticket that does not exist, and each circle of waits."""
+        for number in self.tickets:
+            tickets = {t.part: t for t in self.of(number)}
+            for ticket in tickets.values():
+                for part in ticket.waits:
+                    if part not in tickets:
+                        self._note(
+                            ticket.id,
+                            f"{PLAN} line {ticket.line}: ticket {ticket.id} waits for ticket "
+                            f"{number}.{part}, which the plan does not have.",
+                        )
+            circle = [t.id for t in tickets.values() if t.part in self._behind(tickets, t.part)]
+            if circle:
+                self._note(
+                    circle[0],
+                    f"{PLAN}: the waits of ticket(s) {', '.join(circle)} form a circle, so none "
+                    "of them could start.",
+                )
+
+    def _chains(self) -> None:
+        """Name each ticket whose chain has a wrong link, or a missing one that it needs.
+
+        A user that does not exist is an error in any ticket. The three parts, and the way up to
+        the end goal, are asked of important tickets only (change-scope.md 3.2).
+        """
+        unknown = {id(ticket): self._link(ticket, cell) for ticket, cell in self.stated}
+        for ticket, _ in self.stated:
+            reasons = [
+                f"is used by '{name}', which is no row, no ticket and no part of '## Overview' in "
+                "the plan"
+                for name in unknown[id(ticket)]
+            ]
+            if ticket.importance != MARGINAL:
+                if not ticket.users and not reasons:
+                    reasons.append(
+                        "names nothing that uses it. Its Used by cell names a ticket, a row or a "
+                        "part of '## Overview'"
+                    )
+                elif not reasons and (stop := self.path(ticket.id)[1]):
+                    reasons.append(f"has a chain that does not reach the end goal: {stop}")
+                if not ticket.lost:
+                    reasons.append("does not say what would be lost without it")
+            for reason in reasons:
+                self._note(ticket.id, f"{PLAN} line {ticket.line}: ticket {ticket.id} {reason}.")
+
+    def _link(self, ticket: TicketRow, cell: str) -> list[str]:
+        """File each user that a Used by cell names, and return the names that do not exist.
+
+        Commas or semicolons separate the users. A part whose own name holds a comma is known
+        when it stands alone or between semicolons.
+        """
+
+        def plain(name: str) -> str:
+            return " ".join(name.strip("`* ").split())
+
+        parts = {plain(name).lower(): name for name in self.parts}
+        ids = {str(n) for n in self.rows} | {t.id for held in self.tickets.values() for t in held}
+        names: list[str] = []
+        for piece in cell.split(";"):
+            names += [piece] if plain(piece).lower() in parts else piece.split(",")
+        unknown = []
+        for name in map(plain, names):
+            if name in ids:
+                ticket.used_by.append(name)
+            elif name.lower() in parts:
+                ticket.serves.append(parts[name.lower()])
+            elif name.lower() not in NO_LINK:
+                unknown.append(name)
+        return unknown
+
+    def part_of(self, number: int) -> str:
+        """Return the part of the end goal that row *number* serves, or ``""``."""
+        return next((name for name, rows in self.parts.items() if number in rows), "")
+
+    def path(self, ident: str) -> tuple[list[str], str]:
+        """Return the shortest way from a row or ticket up to a part of the goal, or why none is.
+
+        The way lists the ids and ends with the name of the part. One user that leads there is
+        enough. A ticket goes on through its users, and a row through its part of the Overview.
+        """
+        ways, seen, stops = [[ident]], {ident}, []
+        for way in ways:  # the list grows while it is read, so the shortest way is found first
+            row, _, part = way[-1].partition(".")
+            if part:
+                ticket = next(t for t in self.of(int(row)) if t.part == int(part))
+                ends, onward = ticket.serves, ticket.used_by
+                stop = f"ticket {ticket.id}, which names no user that exists"
+            else:
+                dropped = self.rows[int(row)].status == "dropped"
+                name = "" if dropped else self.part_of(int(row))
+                ends, onward = [name] if name else [], []
+                why = "is dropped" if dropped else "is in no part of '## Overview'"
+                stop = f"row {row}, which {why}"
+            if ends and self.goal.lower() not in UNSTATED:
+                return [*way, ends[0]], ""
+            if ends:
+                return [], f"{GOAL_FILE} states no end goal as quoted lines in '## The end goal'"
+            if not onward:
+                stops.append(stop)
+            for user in onward:
+                if user not in seen:
+                    seen.add(user)
+                    ways.append([*way, user])
+        if stops:
+            return [], f"it stops at {' and at '.join(stops)}"
+        return [], f"it runs in a circle through {', '.join(sorted(seen))}"
+
+    @staticmethod
+    def _behind(tickets: dict[int, TicketRow], part: int) -> set[int]:
+        """Return every ticket that *part* waits for, directly or through another one."""
+        found: set[int] = set()
+        todo = list(tickets[part].waits)
+        while todo:
+            other = todo.pop()
+            if other in tickets and other not in found:
+                found.add(other)
+                todo += tickets[other].waits
+        return found
 
 
 class StepsTable:
@@ -338,11 +947,12 @@ class StepsTable:
     map does not draw, and ``unreadable`` the row numbers of lines that cannot be read.
     """
 
-    def __init__(self, text: str, required: bool = True) -> None:
+    def __init__(self, text: str, required: bool = True, goal: str = "") -> None:
         """Read the Steps table of the plan *text*.
 
         With *required*, a plan that has text and no ``## Steps`` section is a problem. The
-        report passes ``False``, because it states an absent table in its own text.
+        report passes ``False``, because it states an absent table in its own text. *goal* is the
+        end goal in the user's words, where the chain of each important ticket ends.
         """
         visible = Visible(text)
         self.raw = text
@@ -351,6 +961,10 @@ class StepsTable:
         self.report_problems: list[str] = []
         self.named_lines: set[int] = set()
         self.header: list[str] = []
+        # Whether the table has a Touches column, which allows rows in parallel (5.1).
+        self.touches_column = False
+        # Whether the table has an Importance column, which replaces the Tier column (3.2).
+        self.importance_column = False
         self.rows: dict[int, StepRow] = {}
         self.counted: dict[int, StepRow] = {}
         self.faulty: set[int] = set()
@@ -369,13 +983,17 @@ class StepsTable:
         self._tables_elsewhere()
         self._read()
         self._uncounted_rows()
+        # The tickets of the rows that are broken down. The report states none of them.
+        self.breakdown = Breakdown(self.text, text, self.rows, goal)
+        for _, problem in self.breakdown.problems:
+            self._note(problem, report=False)
 
     @classmethod
     def load(cls, root: Path, required: bool = True) -> StepsTable:
         """Return the Steps table of the plan in *root*; a plan that does not exist has none."""
         path = root / PLAN
         text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-        return cls(text, required)
+        return cls(text, required, end_goal(root))
 
     @property
     def planned(self) -> int:
@@ -443,6 +1061,8 @@ class StepsTable:
         kinds = self._kinds(pipe) if table.header else {}
         for message in messages:
             line = next((n for n, text in table.skipped.items() if text == message), None)
+            if line is not None and kinds.get(line) == "other":
+                continue  # a line of a note or another table that is no table of steps
             own = bool(pipe) if line is None else kinds.get(line) == "own"
             self._note(message, report=own, line=line)
         if not table.header:
@@ -464,11 +1084,32 @@ class StepsTable:
             return
         complete = -1 not in at.values()
         budget = table.column("resource", [])
+        tests = table.column("tests", [])
+        kind = table.column("kind", [])
+        touches = table.column("touches", [])
+        tier = table.column("tier", [])
+        weight = table.column("importance", [])
+        task = table.column("task", [])
+        self.touches_column = touches >= 0
+        self.importance_column = weight >= 0
         for line, row_cells in table.rows:
             cell = {name: row_cells[index] if index >= 0 else "" for name, index in at.items()}
             row = self._row(line, cell, complete, kinds.get(line) == "own")
             if row is not None:
                 row.budget = row_cells[budget] if budget >= 0 else ""
+                row.tests = row_cells[tests] if tests >= 0 else ""
+                if kind >= 0:
+                    row.kind = self._kind(row, row_cells[kind])
+                if touches >= 0:
+                    row.touches = folders(row_cells[touches])
+                if tier >= 0:
+                    row.tier = row_cells[tier]
+                    row.load_bearing = LOAD_BEARING in row.tier.lower()
+                if weight >= 0:
+                    self._importance(row, row_cells[weight])
+                if task >= 0:
+                    named = re.fullmatch(r"[`* ]*(\d+)[`* ]*", row_cells[task])
+                    row.task = int(named.group(1)) if named else None
         if complete and not self.rows:
             self._note(f"{PLAN} '## Steps' holds no row.", report=False)
         for row in self.rows.values():
@@ -521,8 +1162,9 @@ class StepsTable:
         """Return, for each table line after the header, which table of the section it is in.
 
         ``own`` is a line of the Steps table, also after a repeated header; ``head`` is the
-        header or separator line of a later table; ``foreign`` is a line of a table with
-        other columns, such as a note or a registration that stands inside the section. A
+        header or separator line of a later table of steps; ``foreign`` is a line of a table
+        of steps with other columns; ``other`` is any line of a table that is not a table of
+        steps, such as a note or a registration that stands inside the section. A
         table ends where its lines stop, as in Markdown, so a row after a blank line or a
         heading belongs to the Steps table again.
         """
@@ -540,15 +1182,15 @@ class StepsTable:
                 index += 1
                 continue
             names = [name.lower() for name in cells(line)]
-            kind = "own" if names == header else "foreign"
-            if kind == "foreign" and steps_header(names):
+            kind = "own" if names == header else "foreign" if steps_header(names) else "other"
+            if kind == "foreign":
                 self._note(
                     f"{PLAN} line {number}: a second table of steps starts inside '## Steps' "
                     "with other columns, so its rows are not counted with the first. Join the "
                     "two tables.",
                     page=False,
                 )
-            kinds[number] = kinds[pipe[index + 1][0]] = "head"
+            kinds[number] = kinds[pipe[index + 1][0]] = "other" if kind == "other" else "head"
             index += 2
         return kinds
 
@@ -613,9 +1255,9 @@ class StepsTable:
             line=line,
             step=cell["step"],
             done_when=cell["done when"],
-            tier=cell["tier"],
             status=status,
-            blocked_by=numbers,
+            blocked_by=numbers or [],
+            unread_blockers="" if numbers is not None else cell["blocked by"].strip() or "?",
             expected=part_text(registration.group(0), "Expected outcome") if registration else "",
             registered=registration is not None,
         )
@@ -625,8 +1267,37 @@ class StepsTable:
             self.counted[number] = row
         return row
 
-    def _blockers(self, where: str, number: int, cell: dict[str, str], page: bool) -> list[int]:
-        """Return the rows that block this one; a problem in the cell concerns only the pages."""
+    def _kind(self, row: StepRow, cell: str) -> str:
+        """Return the kind that a Kind cell states, and name a cell that states none of them."""
+        value = cell.strip("`* ").lower()
+        if value not in KINDS:
+            self.faulty.add(row.number)
+            self._note(
+                f"{PLAN} line {row.line}: row {row.number} has the kind '{cell}', which is not "
+                f"one of {', '.join(KINDS)}, so the process of the row is not known.",
+                line=row.line,
+            )
+        return value
+
+    def _importance(self, row: StepRow, cell: str) -> None:
+        """Give the row its importance, and name a cell that cannot hold.
+
+        The report states no importance, so the reason concerns only the pages. The row
+        itself does not start (``step_record.Parallel``).
+        """
+        row.set_importance(cell)
+        if row.importance_problem:
+            self.faulty.add(row.number)
+            self._note(f"{PLAN} line {row.line}: {row.importance_problem}.", report=False)
+
+    def _blockers(
+        self, where: str, number: int, cell: dict[str, str], page: bool
+    ) -> list[int] | None:
+        """Return the rows that block this one, or ``None`` when the cell cannot be read.
+
+        The pages name a cell that cannot be read. The row itself does not start
+        (``StepRow.ready``), because a cell that reads as no blocker would let it start early.
+        """
         if page and not cell["step"]:
             self.faulty.add(number)
             self._note(f"{where}: row {number} states no step.", report=False)
@@ -640,8 +1311,38 @@ class StepsTable:
                     "a list of row numbers.",
                     report=False,
                 )
-            return []
+            return None
         return numbers
+
+    def ready_rows(self) -> list[StepRow]:
+        """Return the rows that may start now, in row order, before the cap is applied."""
+        return [row for _, row in sorted(self.rows.items()) if row.ready(self.rows)]
+
+    def waiting_on(self, number: int) -> list[int]:
+        """Return the rows that list row *number* under Blocked by, in row order."""
+        return [n for n, row in sorted(self.rows.items()) if number in row.blocked_by]
+
+    def marked_marginal(self, number: int) -> list[str]:
+        """Return the names of row *number* and of its tickets that the plan calls marginal."""
+        lines = [self.rows[number], *self.breakdown.of(number)] if number in self.rows else []
+        return [line.name for line in lines if line.importance == MARGINAL]
+
+    def breakdown_hash(self, number: int) -> str:
+        """Return the hash of what the user approves when marginal work skips its review.
+
+        It covers the step, the done-condition, the kind, the importance and the folders of the
+        row, and every cell of each of its tickets, so a ticket that is added, removed, changed
+        or lowered changes it. The status, the branch, the budget and the blockers of the row do
+        not (``change-scope.md`` 3.2).
+        """
+        row = self.rows[number]
+        cells: list[object] = [
+            [row.step, row.done_when, row.kind, row.importance_label, row.touches]
+        ]
+        for part in self.breakdown.of(number):
+            stated = [part.id, part.step, part.done_when, part.importance_label, part.touches]
+            cells.append([*stated, part.wait_ids, part.users, part.lost])
+        return hashlib.sha256(json.dumps(cells).encode()).hexdigest()[:16]
 
     def attach(self, records: list[StepRecord]) -> list[str]:
         """Give each row its step record, and return why each other record has no place.
@@ -669,13 +1370,14 @@ class StepsTable:
                 )
                 continue
             number, sound = record.number, True
-            if record.approved and record.field("Registered") != record.registration_hash():
+            edited = record.field("Registered") != record.registration_hash()
+            if record.states_approval and edited:
                 sound = False
                 note(
                     f"{path}: its registration differs from the one that was approved, so it "
                     "is not clear which expectation its verdict answers."
                 )
-            if record.verdict and not record.approved:
+            if record.verdict and not record.approved and not (record.states_approval and edited):
                 sound = False
                 note(
                     f"{path} states a verdict, and nobody approved its registration, so there "

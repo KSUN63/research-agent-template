@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Edit, Bash, Agent
 
 # Unslop
 
-`.claude/rules/writing-style.md` states how text for a reader is written. This skill helps
+`docs/rules/writing-style.md` states how text for a reader is written. This skill helps
 an agent check that text before it reaches the reader, because an agent does not easily see
 its own habits in a text that it has just written. It is a guideline: clear text matters
 more than a clean check, and no tool or step waits for this skill to pass.

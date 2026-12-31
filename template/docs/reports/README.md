@@ -1,7 +1,7 @@
 # Reports
 
 The report that a run of the plan hands to the user, one file per run, named
-`<date>-run.md`. `.claude/rules/sequencing.md` 5.11 states the rule, and `tools/report.py`
+`<date>-run.md`. `docs/rules/sequencing.md` 5.11 states the rule, and `tools/report.py`
 writes the file.
 
 A report here is **generated, never written by hand**. Every sentence of it comes from a

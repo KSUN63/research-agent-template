@@ -1,0 +1,22 @@
+    2.0 s  exit 0  uvx copier copy --defaults --trust --vcs-ref HEAD -d project_name=Timing -d package_name=timing -d project_slug=timing -d end_goal=State X is reached at a cost below Y on system Z. -d author_name=A. Author -d author_email=a@example.org TEMPLATE WORK/project
+    0.0 s  exit 0  git init -q
+    1.0 s  exit 0  uv sync --all-extras
+    0.1 s  exit 0  git -c user.name=t -c user.email=t@example.org add .
+    0.0 s  exit 0  git -c user.name=t -c user.email=t@example.org commit -qm init
+    0.0 s  exit 0  uv lock --check
+    3.6 s  exit 0  uv run python tools/baseline.py check
+    0.5 s  exit 0  uv run lint-imports
+    0.3 s  exit 0  uv run python contracts/build.py --check
+    0.2 s  exit 0  uv run python contracts/selftest.py
+  254.1 s  exit 0  uv run pytest -q -m not compute and not local_data
+   47.0 s  exit 0  uv run pytest -q -m not compute and not local_data -n auto
+    1.4 s  exit 0  uv run pre-commit run --all-files
+
+  310.0 s in all
+
+the slowest:
+  254.1 s  exit 0  uv run pytest -q -m not compute and not local_data
+   47.0 s  exit 0  uv run pytest -q -m not compute and not local_data -n auto
+    3.6 s  exit 0  uv run python tools/baseline.py check
+    2.0 s  exit 0  uvx copier copy --defaults --trust --vcs-ref HEAD -d project_name=Timing -d package_name=timing -d project_slug=timing -d end_goal=State X is reached at a cost below Y on system Z. -d author_name=A. Author -d author_email=a@example.org TEMPLATE WORK/project
+    1.4 s  exit 0  uv run pre-commit run --all-files

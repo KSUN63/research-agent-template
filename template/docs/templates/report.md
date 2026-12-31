@@ -7,7 +7,7 @@ Date, author, and the step or plan row that this report covers.
 <!--
 Copy this file for every shared report: a Claude Artifact, a result write-up, or a status
 report. Keep the four headings and their order. Write in plain English, as
-.claude/rules/writing-style.md describes. Delete these comments before you share the report.
+docs/rules/writing-style.md describes. Delete these comments before you share the report.
 -->
 
 ## Summary

@@ -69,7 +69,7 @@ kind, not only some of them.
   Those five blocks were restored to their committed text, the script now skips generated
   blocks, and a test covers it. All 32 generated blocks match the committed text.
 - **Lists of short items, 3 findings.** Two table cells of `diagnostics/plan-map/README.md`
-  and row F1 of `docs/releases/v0.0.2-plan.md`, which lists the seven rules that could stop
+  and row F1 of the v0.0.2 plan, which is now only in git history, which lists the seven rules that could stop
   a step.
 - **One word that the checker flags, 2 findings.** In `template/.claude/rules/working-method.md` 4.5 it separates
   what has run from what is specified, implemented or tested. In

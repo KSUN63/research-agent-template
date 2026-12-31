@@ -6,7 +6,7 @@ allowed-tools: Read, Write, Grep, Glob, Bash
 
 # Gap analysis
 
-`.claude/rules/working-method.md` 4.5 is the authority.
+`docs/rules/working-method.md` 4.5 is the authority.
 
 ## Four sets, not two
 

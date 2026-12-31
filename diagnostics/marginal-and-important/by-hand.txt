@@ -1,0 +1,18 @@
+What the tool printed in a project made by make_trial.py, with both tickets started, their work and
+handoff notes committed by hand, and no review of either. Nothing here was done by a session.
+
+$ python3 tools/tickets.py end 1.1          (marked marginal, the breakdown is approved)
+Ticket 1.1 ended. End your turn with one line for the lead.
+exit 0
+$ python3 tools/tickets.py join 1.1
+Ticket 1.1 is in step/1-the-mean-of-the-plate. Run `next`.
+exit 0
+$ python3 tools/tickets.py end 1.2          (important)
+FAIL ticket 1.2 does not end yet:
+  no record in docs/reviews/ is of its committed work (1 files). It needs a review, because it is important. /review-component starts a reviewer who did not do the work and writes the record; `python3 .claude/hooks/stop_gate.py --state` in the worktree prints the lines that it needs, once the work is committed
+exit 1
+$ python3 .claude/hooks/stop_gate.py --state          (in the worktree of 1.2)
+reviewed-state: 6927ebb8d24fd8ef
+reviewed-by: <the id of the reviewer that the subagent tool returned, or a name>
+The state is that of ticket 1.2. Its 1 changed files:
+  src/samples/plate_mean.py

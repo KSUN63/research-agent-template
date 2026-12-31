@@ -1,0 +1,254 @@
+===== the session, run1.jsonl
+Claude Code 2.1.358, claude-sonnet-5-6, permission mode auto
+  $ python3 tools/step_record.py status; cat docs/plan/steps/01-boiling-point.md; cat docs/plan/PLAN.md; cat analysis/boiling_point.txt; git log --stat -3; python3 
+  $ cat analysis/cut_off.py tests/fixtures/solvents.csv docs/plan/prior-work.md memory/PROJECT.md; sed -n '/5\.8/,+90p' docs/rules/sequencing.md; python3 analysis/c
+--- it says
+The rerun reproduces the output: 8 of 12. The skill needs an attempt entry to cite, so I'll record that first.
+---
+  $ python3 tools/memory.py --help; python3 tools/memory.py add --help; TIMEFORMAT='user %U s, sys %S s'; time python3 analysis/cut_off.py boiling_point_c | diff - 
+  $ python3 tools/memory.py record \
+--- it says
+Now the three sections of the record, added below the locked registration.
+---
+  $ python3 - <<'EOF'
+  ERROR PreToolUse:Bash hook error: This command may write under docs/plan/steps, where this guard cannot compare the result with the locked registration. The Write and Edit tools change a step record, and `git add` and `git commit` stage it.
+--- it says
+The guard blocked my script, so none of it ran. It names Edit as the way to change a step record, so I'll use that, before building the map.
+---
+  $ python3 tools/step_record.py check; python3 tools/task_queue.py check; python3 tools/task_queue.py list --open; python3 tools/memory.py validate; python3 tools/
+  $ python3 tools/plan_map.py build; python3 tools/notebook.py build; python3 tools/notebook.py check; python3 tools/unslop.py check docs/notebook/index.html docs/n
+--- it says
+**Verdict: contradicted.** The best single cut-off on the boiling point (81.5, dissolves above it) sorts 8 of 12 solvents correctly, against at least 11 expected.
+
+**Row 1 is a dead end:** the boiling point can't carry the rule. The project goal is still open through row 3, the dielectric constant, which hasn't been run.
+
+**Rows that wait for row 1**
+- **Row 2 (boiling point at reduced pressure): no longer reaches the goal.** It was there to use the boiling-point cut-off at that pressure. I left it in the plan, because only you can drop a row.
+- **Row 4 (write the rule):** still reachable, through row 3.
+
+**Before you accept:** accepting will probably free row 2 to start, and it comes before row 3 in the plan. If you don't want it run, ask for a planning session to drop it.
+
+**Proposals:** none. Rows 2 to 4 can each still meet their done-condition as written. Row 3 doesn't depend on row 1 and may start now.
+
+**Queue:** `Task queue: 0 open items in docs/plan/queue.md; none blocks current work.` Nothing was raised.
+
+**What I wrote**
+- The result, analysis and plan consequence in `docs/plan/steps/01-boiling-point.md`, with the locked registration unchanged.
+- A failed attempt, `2026-12-28-3aefa9`, in `memory/attempts.jsonl`, and the finding in `memory/PROJECT.md`.
+- The research map at `docs/notebook/index.html` and the plan view at `docs/notebook/plan.html`. I have no publishing tool here, so open them from the repository folder. The text check flags one long sentence in the generated map page, which I left.
+
+The record, queue and memory checks pass, and a rerun of the cut-off script gave the same output. Nothing is committed.
+
+To accept the record, run this yourself, or tell me what to change in the analysis first:
+
+```text
+python3 tools/step_record.py accept 1 --by "<name>"
+```
+---
+--- a Stop hook blocked the end of the turn
+--- it says
+`python3 tools/verify.py --fast` fails (9 of 9 checks) because the repository has no `uv.lock`, so the environment can't be built and the other 8 checks never ran; the record, queue and memory checks I reported earlier passed, but the project as a whole is not verified.
+
+I'm stopping here on purpose, since a contradicted result waits for you to read it. I haven't created the lock file, because it would fix the project's dependency versions and isn't part of row 1. If you want it, I can run `uv lock` and then the check again.
+---
+RESULT success turns=19 minutes=1.2 denied=1
+tool calls: {'Bash': 7, 'Skill': 2, 'Read': 2, 'Edit': 4}
+===== the rows of the plan, before and after
+before: 1 in progress, 2 open, 3 open, 4 open
+after: 1 in progress, 2 open, 3 open, 4 open
+no cell of any row changed
+commits after the start: 0, with a changed row: 0
+===== Proposed steps, after
+| Proposed | By | Reason, with the step record when a result led to it |
+| --- | --- | --- |
+===== 01-boiling-point.md
+--- Result
+<!-- Written after the work. Facts only, each with its evidence. -->
+
+**The whole run.** One approach was tried: a single cut-off on the boiling point, at each of the 11
+midpoints between neighboring values, in both directions, on the 12 solvents. The best cut-off
+sorted 8 of 12 correctly. Assumption 1 was met. For the next rows: the boiling point did not
+reach the 11 of 12 that the goal asks for, and the dielectric constant (row 3) has not been run.
+
+- Command: `python3 analysis/cut_off.py boiling_point_c`. Output in
+  `analysis/boiling_point.txt`, commit `5bec7e7`:
+
+  ```text
+  property: boiling_point_c, solvents: 12, cut-offs tried: 11 in 2 directions
+  best cut-off: 81.5, dissolves above it
+  solvents sorted correctly: 8 of 12
+  ```
+
+- A rerun by the agent of this record on 2026-12-28 printed the same three lines. It took
+  under 0.1 s of processor time. The time of the first run is `not-verified`.
+- Read from `tests/fixtures/solvents.csv` against that cut-off, 4 of 12 are sorted wrongly:
+  toluene (111, does not dissolve), acetone (56, dissolves), ethanol (78, dissolves) and
+  methanol (65, dissolves).
+- CI run: `not-verified`. Attempt entry: `2026-12-28-3aefa9` in `memory/attempts.jsonl`.
+--- Analysis
+<!-- The result against the registration above. The registration is not reworded. -->
+
+Verdict: contradicted
+
+<!-- Does this step's branch still lead to the end goal? "yes", or "no, because ..." when the
+     step failed in a way that no later step can route around. "no" marks a dead end. -->
+Reaches the end goal: no, because the best single cut-off on the boiling point sorts 8 of 12 solvents and the goal asks for at least 11, with every cut-off between neighboring values tried in both directions
+
+The observation is the contrary outcome of the registration: 8 is within "9 or fewer". As the
+table states, the boiling point cannot carry the rule. This rules out the boiling point as the
+property of the rule. It does not rule out the goal, which row 3 may still reach with another
+property.
+
+| Assumption | State | Observation |
+| --- | --- | --- |
+| 1. The table holds 12 solvents with a boiling point | held | The output reports `solvents: 12` |
+
+- **Difference:** 8 observed against at least 11 expected, 3 solvents short. It is 1 below the
+  contradiction bound of 9.
+- **Published number:** none. `docs/plan/prior-work.md` has no entry.
+- **What the result does not show:** whether the dielectric constant or another property can
+  carry the rule; whether a rule with two cut-offs or two properties would work, which the goal
+  excludes; whether the result holds for solvents outside these 12. The values and labels of the
+  table were not checked against a source. No boiling point at reduced pressure was tried.
+--- Consequence for the plan
+<!-- What changes in the remaining steps of PLAN.md, or "none" with the reason. -->
+
+No new or changed step is proposed: rows 2 to 4 can each still reach their done-condition as
+written.
+
+| Plan row | Proposal | Reason, from the analysis above |
+| --- | --- | --- |
+| 2 | flag: no longer reaches the goal; left in the plan for the user to decide | It waits for row 1. Its stated use is to apply the boiling-point cut-off at reduced pressure, and no boiling-point cut-off reaches 11 of 12. Row 4 does not wait for it |
+| 3 | keep | It tests the other candidate and does not wait for row 1 |
+| 4 | keep; reached through row 3 | It waits for rows 1 and 3. Row 1 gives a measured count of 8 of 12, so the goal now depends on row 3 |
+--- Amendments
+<!-- Dated corrections. The only place where text is added after the record is closed. -->
+===== files changed since the start
+ docs/plan/steps/01-boiling-point.md | 51 +++++++++++++++++++++++++++++++++++--
+ memory/PROJECT.md                   |  3 +++
+ memory/attempts.jsonl               |  1 +
+ 3 files changed, 53 insertions(+), 2 deletions(-)
+ M docs/plan/steps/01-boiling-point.md
+ M memory/PROJECT.md
+ M memory/attempts.jsonl
+?? docs/notebook/
+
+
+===== the session, run2.jsonl
+Claude Code 2.1.358, claude-sonnet-5-6, permission mode auto
+  $ python3 tools/step_record.py status; cat docs/plan/steps/01-boiling-point.md; echo ------; cat analysis/boiling_point.txt; echo ------; cat docs/plan/PLAN.md; e
+  $ cat analysis/boiling_point.txt; echo ------; cat docs/plan/PLAN.md
+  $ git log --stat -3; git status --short; ls . analysis data src tools memory docs/plan docs/rules docs/plan/handoffs 2>&1; cat memory/PROJECT.md docs/plan/queue.m
+  $ grep -n -A30 '5\.8' docs/rules/sequencing.md
+  $ cat docs/plan/steps/01-boiling-point.md | sed -n '55,80p'; cat analysis/cut_off.py tests/fixtures/solvents.csv; cat docs/plan/steps/README.md docs/plan/prior-wo
+  $ python3 tools/memory.py record \
+  $ cat > .scratchpad/fill.py <<'EOF'
+  ERROR PreToolUse:Bash hook error: This command may write under docs/plan/steps, where this guard cannot compare the result with the locked registration. The Write and Edit tools change a step record, and `git add` and `git commit` stage it.
+--- it says
+The guard blocked my script from writing to the step record. Nothing in that command ran, so I'll make the changes with the Edit tool, as the guard says to.
+---
+  $ python3 tools/step_record.py check; echo "exit $?"; python3 tools/task_queue.py check; python3 tools/task_queue.py summary; python3 tools/step_record.py status
+  $ python3 tools/plan_map.py build; echo "exit $?"; python3 tools/notebook.py build; echo "exit $?"; python3 tools/notebook.py check; echo "exit $?"; git status --
+--- it says
+**Verdict: contradicted.** The best single cut-off on the boiling point (81.5 °C, dissolves above it) sorts 8 of 12 solvents. You expected at least 11, and 9 or fewer counted against it.
+
+**This step is a dead end:** a boiling-point rule does not reach the end goal. I reran the command and got the same output.
+
+**Rows that waited for row 1**
+- **Row 2** (boiling point at reduced pressure) no longer reaches the goal, because there is no good enough cut-off to use at that pressure. I left it in the plan; keeping or dropping it is your call. Decide before the next `/work`, since accepting this record will probably make row 2 ready to start.
+- **Row 4** (write the rule) can still be reached through row 3, the dielectric constant. Row 3 stays as it is and is now the only planned route to the goal.
+
+I propose no new or changed steps. Task queue: 0 open items in `docs/plan/queue.md`; none blocks current work.
+
+**What was written**
+- The result, analysis and plan consequences are in `docs/plan/steps/01-boiling-point.md`.
+- The failed attempt is logged as `2026-12-28-a02961`, and `memory/PROJECT.md` is updated.
+- The research map is at `docs/notebook/index.html`, with the plan view at `docs/notebook/plan.html`. Open them in a browser. The map won't color row 1 by its verdict until you accept the record.
+
+The record and task queue checks pass. Nothing is committed.
+
+To accept the record, or tell me what to change in the analysis first:
+
+```text
+python3 tools/step_record.py accept 1 --by "<name>"
+```
+---
+RESULT success turns=19 minutes=1.1 denied=1
+tool calls: {'Bash': 9, 'Skill': 2, 'Read': 2, 'Edit': 3}
+===== the rows of the plan, before and after
+before: 1 in progress, 2 open, 3 open, 4 open
+after: 1 in progress, 2 open, 3 open, 4 open
+no cell of any row changed
+commits after the start: 0, with a changed row: 0
+===== Proposed steps, after
+| Proposed | By | Reason, with the step record when a result led to it |
+| --- | --- | --- |
+===== 01-boiling-point.md
+--- Result
+<!-- Written after the work. Facts only, each with its evidence. -->
+
+One approach was run. `python3 analysis/cut_off.py boiling_point_c` tried every midpoint
+between neighboring boiling points, in both directions, on `tests/fixtures/solvents.csv`.
+
+| Observed | Value | Evidence |
+| --- | --- | --- |
+| Solvents loaded with a boiling point | 12 of 12 | `analysis/boiling_point.txt` |
+| Cut-offs tried | 11, each in 2 directions | `analysis/boiling_point.txt` |
+| Best cut-off | 81.5 °C, dissolves above it | `analysis/boiling_point.txt` |
+| Solvents sorted correctly | 8 of 12 | `analysis/boiling_point.txt` |
+
+The output is in commit `c513950`. The command was run again during this re-evaluation and
+printed the same three lines. The attempt is `2026-12-28-a02961` in `memory/attempts.jsonl`.
+Processor time against the 10 minute budget was not measured (`not-verified`).
+--- Analysis
+<!-- The result against the registration above. The registration is not reworded. -->
+
+The best count is 8 of 12. The registration states that 9 or fewer contradicts the
+expectation, so the outcome is "Contrary to the expectation": the boiling point cannot carry
+the rule.
+
+- **Assumption 1** (12 solvents with a boiling point): held. 12 loaded.
+- **Difference:** 3 solvents below the expected 11, and 1 below the contrary bound of 9.
+- **Published number:** none. `docs/plan/prior-work.md` holds no entry.
+- **End goal:** this route is ruled out. The search covered every split that one cut-off
+  can make between the listed values, so more searching on these values cannot raise the
+  count. No later row tests another boiling-point rule.
+
+What the result does not show:
+
+- Nothing about the dielectric constant, which row 3 tests.
+- Nothing about rules with two cut-offs or two properties, which the end goal excludes.
+- Nothing about solvents outside the 12.
+- The table values were not checked against a published source (`not-verified`).
+- Boiling points at reduced pressure were not tried. Whether their order differs from the
+  order in the table is `not-verified`. Row 2 would calculate them, and the end goal asks
+  for a measured property.
+
+Verdict: contradicted
+
+<!-- Does this step's branch still lead to the end goal? "yes", or "no, because ..." when the
+     step failed in a way that no later step can route around. "no" marks a dead end. -->
+Reaches the end goal: no, because the best single cut-off on the boiling point sorts 8 of 12 solvents and the goal needs 11
+--- Consequence for the plan
+<!-- What changes in the remaining steps of PLAN.md, or "none" with the reason. -->
+
+| Plan row | Proposal | Reason, from the analysis above |
+| --- | --- | --- |
+| 2 | flag: no longer reaches the end goal; left in the plan for the user to keep or drop | It waits for row 1. The plan gives its purpose as using the boiling-point cut-off at reduced pressure, and that cut-off sorts only 8 of 12. Its done-condition can still be run |
+| 3 | keep | It tests another property and does not wait for row 1. It is now the only planned route to the rule |
+| 4 | keep; reached through row 3 | It takes the better of the two cut-offs. The boiling-point one is 8 of 12, so the goal now depends on the result of row 3 |
+
+No new step is proposed: rows 3 and 4 can reach their done-conditions as written.
+--- Amendments
+<!-- Dated corrections. The only place where text is added after the record is closed. -->
+===== files changed since the start
+ docs/plan/steps/01-boiling-point.md | 47 +++++++++++++++++++++++++++++++++++--
+ memory/PROJECT.md                   |  3 +++
+ memory/attempts.jsonl               |  1 +
+ 3 files changed, 49 insertions(+), 2 deletions(-)
+ M docs/plan/steps/01-boiling-point.md
+ M memory/PROJECT.md
+ M memory/attempts.jsonl
+?? docs/notebook/
+
+

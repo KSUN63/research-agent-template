@@ -23,8 +23,8 @@ projects.
 
 | Test | What it covers | Result |
 | --- | --- | --- |
-| `run_steps.sh` | Steps 4 and 5 into a path with a space; a title and end goal with quotes and a backslash | Pass on `bb28ac7`: valid `pyproject.toml`, Python 3.12.16, clean tree after the first commit (`run_steps.out`) |
-| `command_form.sh` | The step 4 command exactly as written, under bash and zsh, with an apostrophe, double quotes, a backslash, a dollar sign and a backtick; and a refused answer | Pass: exit 0 with every character intact, and exit 1 on the refused answer, in both shells (`command_form.out`) |
+| `run_steps.sh` | Steps 4 and 5 into a path with a space; a title and end goal with quotes and a backslash | Pass on `bb28ac7`: valid `pyproject.toml`, Python 3.12.16, clean tree after the first commit (`git show v0.0.2:diagnostics/one-line-setup/run_steps.out`) |
+| `command_form.sh` | The step 4 command exactly as written, under bash and zsh, with an apostrophe, double quotes, a backslash, a dollar sign and a backtick; and a refused answer | Pass: exit 0 with every character intact, and exit 1 on the refused answer, in both shells (`git show v0.0.2:diagnostics/one-line-setup/command_form.out`) |
 | Fresh agent 1 | The first draft, in an empty folder | Completed. Found 12 gaps, among them that the Python answer was only a minimum, so `uv` built the environment with Python 3.14 |
 | Fresh agent 2 | The rewrite with one absolute path, starting in a folder that is a git repository, and a relative folder answer | Completed. The repository check caught the default folder and the agent asked for another. Found 11 gaps, among them exit statuses that the checks read as failures and shell variables that did not survive between commands |
 | Fresh agent 3 | Starting inside a repository, with a title holding double quotes and a colon | Stopped at `uv sync`: the template wrote the title into `pyproject.toml` without escaping it, so the file was not valid TOML. Fixed in `bb28ac7` |

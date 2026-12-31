@@ -6,12 +6,13 @@ allowed-tools: Read, Grep, Glob, Bash
 
 # Plan before building
 
-You are in Phase A. **Do not write implementation code during this skill.**
+`docs/rules/working-method.md` 4.8 is the authority, and 4.9 says when the design needs a
+review of its own. **Do not write implementation code during this skill.**
 
 ## 1. Ask, in one message, then wait
 
 First read what is cheap to read: the plan, the machine record, the prior attempts and the
-entrypoints (`CLAUDE.md` A1). Then send every blocking question at once. Do not explore for
+entrypoints (4.8). Then send every blocking question at once. Do not explore for
 long and ask afterwards — an hour of exploring produces a half-inferred layout and a guess,
 and the guess is nearly always "this does not exist yet."
 

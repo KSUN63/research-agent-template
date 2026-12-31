@@ -1,0 +1,6 @@
+29 of the 171 tests that both projects have
+          wall   processor  git runs
+old     24.8 s      22.3 s      1524  exit 0  29 passed in 24.67s
+new     19.6 s      18.0 s       925  exit 0  29 passed in 19.45s
+old     25.1 s      22.4 s      1532  exit 0  29 passed in 24.94s
+new     19.9 s      18.0 s       925  exit 0  29 passed in 19.73s

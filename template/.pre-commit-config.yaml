@@ -7,10 +7,22 @@ repos:
   - repo: local
     hooks:
       - id: lint-and-format
-        name: ruff check and ruff format, against .baseline.json
-        entry: uv run python tools/baseline.py --only lint,format check
+        name: ruff check, ruff format and the repeated rules, against .baseline.json
+        entry: uv run python tools/baseline.py --only lint,format,rules check
         language: system
         types: [python]
+      - id: baseline-only-falls
+        name: no count in .baseline.json was raised
+        entry: python3 tools/baseline.py ratchet
+        language: system
+        pass_filenames: false
+        files: ^\.baseline\.json$
+      - id: locked-checks
+        name: no committed check changed without an agreement
+        entry: python3 tools/check_locks.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: large-files
         name: no large files, no data files
         entry: python3 tools/check_large_files.py --staged
@@ -41,6 +53,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^(memory/runs\.jsonl|tools/runs\.py)$
+      - id: review-receipts
+        name: docs/reviews/receipts.jsonl keeps its format
+        entry: python3 tools/review.py check
+        language: system
+        pass_filenames: false
+        files: ^(docs/reviews/receipts\.jsonl|tools/(review|proof)\.py)$
       - id: step-records
         name: step records keep their format and their locked registration
         entry: python3 tools/step_record.py check --staged

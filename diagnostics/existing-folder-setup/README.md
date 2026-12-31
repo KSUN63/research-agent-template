@@ -12,7 +12,10 @@ bash diagnostics/existing-folder-setup/try_setup.sh <empty scratch folder> <scra
 Use a clean clone as the template source. A local checkout that holds linked worktrees under
 `.claude/worktrees/` makes Copier fail, because it reads them as submodules with no URL.
 
-## Result of 2026-12-17 (`output.txt`)
+## Result of 2026-12-17
+
+The output is in the tag `v0.0.2`
+(`git show v0.0.2:diagnostics/existing-folder-setup/output.txt`).
 
 | Check | Result |
 | --- | --- |

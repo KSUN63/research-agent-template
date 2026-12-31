@@ -1,13 +1,13 @@
 ---
 name: register-step
-description: Before the work of a step starts, write its step record - the investigation, the assumptions, the expected outcome, and what each possible outcome will mean for the plan - and stop for the user's approval. Use for a standard or load-bearing step whose plan row states no registration, before any code, any run and any job submission; a row that states one is locked by the approval of the plan and starts with `step_record.py new <row> <name> --from-plan` instead. Also use when the user asks what a step is expected to show.
+description: Before the work of a step starts, write its step record - the investigation, the assumptions, the expected outcome, and what each possible outcome will mean for the plan - and stop for the user's approval. Use for an exploratory or reportable step whose plan row states no registration; a setup row has no registration, before any code, any run and any job submission; a row that states one is locked by the approval of the plan and starts with `step_record.py new <row> <name> --from-plan` instead. Also use when the user asks what a step is expected to show.
 argument-hint: "[plan row]"
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 ---
 
 # Register the step
 
-`.claude/rules/sequencing.md` 5.8 is the authority.
+`docs/rules/sequencing.md` 5.8 is the authority.
 
 A result is read against what was expected before it existed. An expectation that is written
 after the result agrees with the result every time, and so it shows nothing. This skill
@@ -25,6 +25,15 @@ python3 tools/step_record.py new <plan row> <short-name> --title "<the step in o
 
 The short name is the one that the branch of the step uses (`step/<plan row>-<short-name>`).
 When another record is approved and not closed, stop. That step is closed first (5.1).
+A row that holds tickets has one registration for all of them, and a ticket has none (5.12).
+
+When the plan row already states the five parts and `--from-plan` refused it because the
+approval of the plan does not cover that row, this skill is the long way round. Tell the
+user that the row reads otherwise than the plan they approved, and show what changed.
+`python3 tools/approve.py` lists that row, and the user's approval of it leaves the rest of
+the plan as it is (5.8). This happens only for a row outside the tasks: inside a task that
+the user approved, `--from-plan` locks a row as it now reads. Write a record by hand only
+when the row states no registration at all.
 
 The file has a fixed format: four header lines, and the sections Registration, Result,
 Analysis, Consequence for the plan, and Amendments. Keep every heading as it is. Every
@@ -40,7 +49,7 @@ Write each part for a reader who has none of this conversation.
 | **Assumptions** | A numbered list (A1, A2, …). Each assumption states what is taken as true, where that comes from (a file, an attempt id, an entry of `docs/plan/prior-work.md` such as `P3`, or `not-verified`), and what observation would show that it is false. When the expected outcome already says what follows if the assumption fails, the line adds "covered by the expectation" and how: its failure then does not stop the step (5.10, third edge). | An assumption has no way to turn out false, or one that the work depends on is missing. |
 | **Expected outcome** | The predicted result as something that can be observed: a number with its unit and tolerance, a file, a row count, an exit code. State the reason for the prediction in one sentence. | No result would contradict it (4.6). "The scorer works" is not an expectation. |
 | **What each outcome will mean** | The table of three rows: as expected, contrary to the expectation, undecided. For each row, the conclusion that will be drawn and what happens to the remaining plan. | Every row leads to the same next step. Then the step decides nothing, and the plan needs a different step. |
-| **Discretion** | What the agent decides alone inside this step: what may be decided, the bound on it, and what turns it into a stop (5.10). The first row states the budget, in the unit that the `Resource` column of the plan row uses; where the step spends nothing that can be measured, it states that the done-condition bounds the step. | A row states no bound, or states "whatever the work needs". A decision that cannot be bounded belongs in **Open decisions**. |
+| **Discretion** | What the agent decides alone inside this step: what may be decided, the bound on it, and what turns it into a stop (5.10). The first row states the budget, in the unit that the `Resource` column of the plan row uses; where the step spends nothing that can be measured, it states that the done-condition bounds the step. A row `Checks that change` lists, in backticks, the committed tests and other locked checks that the step will edit (`working-method.md` 4.10). | A row states no bound, or states "whatever the work needs". A decision that cannot be bounded belongs in **Open decisions**. |
 
 State also what the step does **not** show, in the Investigation part. A step that passes on
 three test systems does not show the behavior on the fourth.
@@ -73,18 +82,28 @@ open decision in the Investigation part.
   one sentence. The record is still needed, because the step can still fail, and the
   failure is what the user would learn.
 
-## 4. Stop and present
+## 4. Lock the registration
 
-Run `python3 tools/step_record.py check`, then give the user the path of the record, the
-expectation in one sentence, and this command:
+Run `python3 tools/step_record.py check`.
 
-```text
-python3 tools/step_record.py approve <plan row> --by "<name>"
+**The row belongs to a task that the user approved.** Lock the record yourself, before any
+work of the step:
+
+```bash
+python3 tools/step_record.py register <plan row>
 ```
 
-End the turn. The user reads the record and runs the command. The agent does not run it, and
-`guard_step_record.py` denies the attempt. When the user asks for a change, edit the draft
-and present it again.
+The tool locks the registration as it reads, records the lock in
+`docs/plan/task-log.jsonl`, and the work starts. Tell the user the expectation in one
+sentence; nothing waits for an answer. The tool refuses while the task is not approved as it
+now reads, is stopped or is accepted. That refusal is a stop for the user.
+
+**The row belongs to no task.** Give the user the path of the record and the expectation in
+one sentence. Show them what `python3 tools/approve.py` lists, and ask them with the question
+that `python3 tools/approve.py ask` prints, word for word, in the question prompt. The hook
+`record_approval.py` records the answer `Approve`. Run none of the user's terminal commands
+(`step_record.py approve`, `approve.py sign`); `guard_step_record.py` denies them. When the
+user asks for a change, edit the draft and present it again.
 
 ## Done when
 

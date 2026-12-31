@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 
 # Re-evaluate after the result
 
-`.claude/rules/sequencing.md` 5.8 is the authority.
+`docs/rules/sequencing.md` 5.8 is the authority.
 
 The registration of the step is locked. This skill adds three sections below it, in this
 order, and changes nothing above them. The order matters: the result is written before it is
@@ -32,6 +32,11 @@ not take it for the author's own run.
 
 When an approach inside the step was abandoned, add a dated entry here for that approach and
 continue the step. The registration is the same for every approach of the step.
+
+For an **exploratory** row, open the Result with one account of the whole run: what was
+tried, what was seen, which assumptions did not hold and what each changed, and what this
+means for the next rows. The user reads that account instead of several partial ones. A
+setup row needs no `/reevaluate`; `step_record.py done` closes it (5.8).
 
 ## 2. Analysis: the result against the registration
 
@@ -72,7 +77,7 @@ and `tools/step_record.py check` fails in pre-commit and in CI.
 ## 3. Consequence for the plan
 
 Read `docs/plan/PLAN.md` again. For each remaining step, decide whether the result leaves it
-as it is, changes it, removes it, or requires a new step before it. Write the outcome in the
+as it is, changes it, takes away its reason, or requires a new step before it. Write the outcome in the
 section **Consequence for the plan** as a table:
 
 | Plan row | Proposal | Reason, from the analysis above |
@@ -83,8 +88,11 @@ section **Consequence for the plan** as a table:
 
 Check the connections as well as the rows. When this step is a dead end, every remaining
 row that waits for it, directly or through other rows, has lost its way to the goal; propose
-for each one whether it is restarted, reached another way, or dropped. Read the closed
-records again too. This result may show that an earlier finished step no longer leads to the
+for each one whether it is restarted or reached another way. When neither holds, flag the row:
+state that it no longer reaches the goal, with the evidence, and leave it in the plan. The goal
+is the user's, so only the user drops a row. The flag is text, and no tool reads it: a flagged row
+that does not wait for the dead end may still start, so say so and ask the user whether to drop
+it. Read the closed records again too. This result may show that an earlier finished step no longer leads to the
 goal, or leads to it again. Then add a dated entry under that record's **Amendments** with
 the line `Reaches the end goal: no, because ...` or `yes, because ...`, and name it to the
 user. The last such line counts on the map.
@@ -136,24 +144,45 @@ line; the user decides later whether it becomes a skill.
 Run `python3 tools/step_record.py check`, `python3 tools/task_queue.py check` and
 `/notebook`, which rebuilds the research map from the records. Then give the user the
 verdict in one sentence, and one sentence on whether the step still reaches the end goal;
-say "dead end" when it does not. Add the rows that wait for a dead end, the proposals, and
-the raised queue items with their evidence.
-Also give the line that `python3 tools/task_queue.py summary` prints, the link or path of
-the map, and this command:
+say "dead end" when it does not. Add the proposals, and the raised queue items with their
+evidence. **Do not guess what the acceptance lets start.** Run this, and give the user what it
+prints: the rows that start, the rows that stay held and why, and the rows that never waited.
 
-```text
-python3 tools/step_record.py accept <plan row> --by "<name>"
+```bash
+python3 tools/step_record.py effect <plan row>
 ```
 
-For a `contradicted` or `undecided` verdict, end the turn: the user accepts the record, or
-asks for a change to the analysis or the proposals, before the next step. A `confirmed`
-record goes on to `/ship-slice`, and the user accepts it with the others at the end of the
-run (5.8). The agent does not run the command. A change of the plan rows themselves is a
-planning session (5.0).
+Also give the line that `python3 tools/task_queue.py summary` prints, the link or path of
+the map, and everything that waits on the user, which `python3 tools/waiting.py` lists with
+the age of each item, oldest first (5.8). Name the items that are older than this run, with
+their age, and not only the record that this step produced.
+
+**The row belongs to a task that the user approved.** Nothing waits for the user after one
+row. Go on to `/ship-slice` whatever the verdict, and decide what the result means for the
+other rows of the task: add a row, reword one that has not started, or drop one with
+`python3 tools/tasks.py drop <row> --reason "<why>"`. A dead end is the one result that the
+rows behind it cannot pass: drop them, or add a row that does not wait for it. Then check the
+task:
+
+- Its budget is used up: `python3 tools/tasks.py stop <task> --because budget --reason "<what was found>"`.
+- Its endpoint cannot be reached: the same command with `--because endpoint`.
+- Every row has a result or is dropped: `python3 tools/tasks.py end <task>`.
+
+After a stop or an end, show the user what `python3 tools/tasks.py report <task>` prints, and
+ask them with the question that `python3 tools/approve.py ask` prints (5.8).
+
+**The row belongs to no task.** For a `contradicted` or `undecided` verdict, end the turn:
+the user accepts the record, or asks for a change to the analysis or the proposals, before
+the next step. A `confirmed` record goes on to `/ship-slice`, and the user accepts it with
+the others at the end of the run (5.8). `python3 tools/approve.py` lists what waits, and the
+question of `python3 tools/approve.py ask` asks for it. A change of the plan rows of another
+task, or of rows outside the tasks, is a planning session (5.0).
 
 ## Done when
 
 The record holds the result, the verdict, the line `Reaches the end goal:` and the
 consequence for the plan, and
 `python3 tools/step_record.py status` reports it as `awaiting acceptance` or `closed`. The
-next step may start before the acceptance only when the verdict is `confirmed` (5.8).
+next step of a row outside the tasks may start before the acceptance only when the verdict is
+`confirmed`; inside an approved task it starts whatever the verdict, unless the result is a
+dead end (5.8).

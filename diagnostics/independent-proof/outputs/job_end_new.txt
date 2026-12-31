@@ -1,0 +1,29 @@
+== 1. The message of `wake` for each end state that the accounting holds
+COMPLETED|0:0          -> MESSAGE: Ticket 1.2. The wait is over. Job 501 ended COMPLETED with exit code 0:0, as sacct reports. A completed job can still hold a wrong result: read its output first, then go on with the row. Close the turn with `tickets.py end`, `pause` or `ask`.
+FAILED|1:0             -> MESSAGE: Ticket 1.2. The wait is over, and the job did not complete. Job 502 ended FAILED with exit code 1:0, as sacct reports. Read its log, finish the run as `failed` or `stopped` with `python3 tools/runs.py finish`, and record the attempt before anything else. Its output is not a result. Close the turn with `tickets.py end`, 
+TIMEOUT|0:15           -> MESSAGE: Ticket 1.2. The wait is over, and the job did not complete. Job 503 ended TIMEOUT with exit code 0:15, as sacct reports. Read its log, finish the run as `failed` or `stopped` with `python3 tools/runs.py finish`, and record the attempt before anything else. Its output is not a result. Close the turn with `tickets.py end`
+OUT_OF_MEMORY|0:125    -> MESSAGE: Ticket 1.2. The wait is over, and the job did not complete. Job 504 ended OUT_OF_MEMORY with exit code 0:125, as sacct reports. Read its log, finish the run as `failed` or `stopped` with `python3 tools/runs.py finish`, and record the attempt before anything else. Its output is not a result. Close the turn with `tickets.
+CANCELLED by 1000|0:15 -> MESSAGE: Ticket 1.2. The wait is over, and the job did not complete. Job 505 ended CANCELLED with exit code 0:15, as sacct reports. Read its log, finish the run as `failed` or `stopped` with `python3 tools/runs.py finish`, and record the attempt before anything else. Its output is not a result. Close the turn with `tickets.py en
+NODE_FAIL|0:0          -> MESSAGE: Ticket 1.2. The wait is over, and the job did not complete. Job 506 ended NODE_FAIL with exit code 0:0, as sacct reports. Read its log, finish the run as `failed` or `stopped` with `python3 tools/runs.py finish`, and record the attempt before anything else. Its output is not a result. Close the turn with `tickets.py end
+== 2. A job that squeue still lists in a state that is an end
+Ticket 1.2: job 507 is listed as FAILED. Wake it.
+MESSAGE: Ticket 1.2. The wait is over, and the job did not complete. Job 507 ended FAILED with exit code 2:0, as sacct reports. Read its log, finish the run as `failed` or `stopped` with `python3 tools/runs.py finish`, and record the attempt before anything else. Its output is not a result. Close the turn with `tickets.py end`, 
+== 3. A cluster without accounting: scontrol answers, and then nothing does
+MESSAGE: Ticket 1.2. The wait is over, and the job did not complete. Job 508 ended TIMEOUT with exit code 0:15, as scontrol reports. Read its log, finish the run as `failed` or `stopped` with `python3 tools/runs.py finish`, and record the attempt before anything else. Its output is not a result. Close the turn with `tickets.py e
+MESSAGE: Ticket 1.2. The wait is over, because the job left the queue. The end state of job 509 is not known (sacct: Slurm accounting storage is disabled; scontrol: slurm_load_jobs error: Invalid job id specified). Nothing here says that it succeeded: read the exit code in its log and its output before you go on. Close the turn with `tickets.py end`, `pause` or `ask`.
+== 4. What the ticket keeps of the job after the wake
+ "job": "",
+ "last_job": "509",
+ "job_end": "not-verified"
+== 5. The run record of a failed job
+-- finish --outcome done, with evidence that exists:
+Job 601 ended FAILED with exit code 1:0, as sacct reports, so the outcome of R1 is `failed` or `stopped`, and not `done`. What such a job left behind is not recorded as a result.
+-- finish --outcome done, with evidence that does not exist:
+The evidence 'runs/R1/table.csv' names no file or folder that exists below <scratch>/w-new/project/.claude/worktrees/1.2-a-function-that-returns-the. Give the path of the output or the log of the run, or 'not-verified'.
+-- finish --outcome failed:
+R1 (failed) step 1: Fit the model [the cluster; cost 1 hour, estimated 2 hours; job 601 ended FAILED 1:0]
+{"id": "R1", "kind": "finish", "recorded_at": "2026-12-31T03:57:44+00:00", "outcome": "failed", "cost": "1 hour", "result": "Killed at step 3 of 9", "evidence": "runs/R1/log.txt", "evidence_sha256": "3c7badadea53c097a471272feec5eb26d3becbcf34105f7be53df6b7df668eb2", "end_state": "FAILED 1:0"}
+== 6. The scheduler commands that the tools ran
+  11 sacct -n -X -P -o State,ExitCode
+   2 scontrol show -o
+  28 squeue -h -o %T

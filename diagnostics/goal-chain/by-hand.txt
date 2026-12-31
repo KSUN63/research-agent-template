@@ -1,0 +1,54 @@
+# A good chain
+
+$ python3 tools/tickets.py chain 2.1
+How ticket 2.1 helps the end goal:
+- Ticket 2.1 produces: A reader that returns one validated input
+    Without it: The scorer would run on unchecked input
+    Used by: ticket 2.2
+- Ticket 2.2 produces: A stubbed scorer that writes one ledger row
+    Without it: No result would be recorded
+    Used by: row 2
+- Row 2 produces: Build the smallest working version, from one input to one recorded result
+    Why it is needed: It shows that the whole path works before any part is made larger
+    How it helps: Each later step adds to a version that already runs
+    Used by: the part 'Working skeleton' of the end goal
+    State: row 2 · open
+- The part 'Working skeleton' of the end goal settles: A broken commit fails CI, and one unit runs from input to ledger row
+- The end goal, in the words of CLAUDE.md: "Method M ranks ten test cases with a lower error than method N."
+The names and the links were checked. Whether each claim is true was not: the plan critic and the user judge that.
+(exit 0)
+
+# Ticket 2.2 is used by 'The final report', which the plan does not have
+
+$ python3 tools/tickets.py chain 2.1
+FAIL the chain of ticket 2.1 cannot be read:
+  docs/plan/PLAN.md line 123: ticket 2.1 has a chain that does not reach the end goal: it stops at ticket 2.2, which names no user that exists.
+  docs/plan/PLAN.md line 124: ticket 2.2 is used by 'The final report', which is no row, no ticket and no part of '## Overview' in the plan.
+(exit 1)
+
+$ python3 tools/tickets.py start 2.1
+FAIL ticket 2.1 cannot start now: docs/plan/PLAN.md line 123: ticket 2.1 has a chain that does not reach the end goal: it stops at ticket 2.2, which names no user that exists.; docs/plan/PLAN.md line 124: ticket 2.2 is used by 'The final report', which is no row, no ticket and no part of '## Overview' in the plan.
+(exit 1)
+
+# Tickets 2.1 and 2.2 use each other
+
+$ python3 tools/tickets.py chain 2.1
+FAIL the chain of ticket 2.1 cannot be read:
+  docs/plan/PLAN.md line 123: ticket 2.1 has a chain that does not reach the end goal: it runs in a circle through 2.1, 2.2.
+  docs/plan/PLAN.md line 124: ticket 2.2 has a chain that does not reach the end goal: it runs in a circle through 2.1, 2.2.
+(exit 1)
+
+# A whole row
+
+$ python3 tools/tickets.py chain 1
+How row 1 helps the end goal:
+- Row 1 produces: Make the automatic checks catch a broken change
+    Why it is needed: Without them, a mistake can enter the main version and go unnoticed
+    How it helps: Every later result is checked the same way, so a number can be trusted
+    Used by: the part 'Working skeleton' of the end goal
+    State: row 1 · open
+- The part 'Working skeleton' of the end goal settles: A broken commit fails CI, and one unit runs from input to ledger row
+- The end goal, in the words of CLAUDE.md: "Method M ranks ten test cases with a lower error than method N."
+The names and the links were checked. Whether each claim is true was not: the plan critic and the user judge that.
+(exit 0)
+

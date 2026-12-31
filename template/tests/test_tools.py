@@ -7,15 +7,20 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from approving import USER, adopt, as_user, is_users, sign_all
+from tools_python import PYTHON
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import approvals  # noqa: E402
 import notebook  # noqa: E402
 import plan_map  # noqa: E402
 import report  # noqa: E402
@@ -32,13 +37,36 @@ def git(repo: Path, *args: str) -> None:
 
 
 def tool(name: str, repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run a tool. A command that approves runs on a terminal with a typed yes, as the user's."""
+    command = [PYTHON, str(ROOT / "tools" / name), "--root", str(repo), *args]
+    if is_users([name, *args]):
+        return as_user(command, repo)
+    return subprocess.run(command, cwd=repo, capture_output=True, text=True, check=False)
+
+
+def agent_tool(name: str, repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run a tool as an agent does: with no terminal, whatever the command is."""
+    command = [PYTHON, str(ROOT / "tools" / name), "--root", str(repo), *args]
     return subprocess.run(
-        [sys.executable, str(ROOT / "tools" / name), "--root", str(repo), *args],
-        cwd=repo,
+        command, cwd=repo, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL
+    )
+
+
+PROGRAMS = sorted([*(ROOT / "tools").glob("*.py"), *(ROOT / ".claude" / "hooks").glob("*.py")])
+
+
+@pytest.mark.parametrize("program", PROGRAMS, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_every_hook_and_tool_loads_under_the_interpreter_that_starts_it(program: Path) -> None:
+    """A hook that cannot load exits 1, and Claude Code lets the tool call go on after that."""
+    load = "import runpy, sys; runpy.run_path(sys.argv[1], run_name='loaded')"
+    done = subprocess.run(
+        [PYTHON, "-c", load, program.name],
+        cwd=program.parent,
         capture_output=True,
         text=True,
         check=False,
     )
+    assert done.returncode == 0, done.stderr
 
 
 @pytest.fixture
@@ -218,7 +246,8 @@ def test_large_file_guard_reports_a_git_failure(tmp_path: Path) -> None:
     assert done.returncode == 2
 
 
-def test_frozen_change_needs_a_decision_log_entry(repo: Path) -> None:
+def test_a_frozen_change_needs_a_decision_log_entry_and_the_users_approval(repo: Path) -> None:
+    """A row of the decision log allows nothing by itself, because anybody can write one."""
     (repo / "docs" / "plan" / "frozen" / "x.yaml").write_text("a: 2\n")
     git(repo, "add", "--", "docs/plan/frozen/x.yaml")
     alone = tool("check_frozen.py", repo, "--staged")
@@ -226,7 +255,29 @@ def test_frozen_change_needs_a_decision_log_entry(repo: Path) -> None:
 
     (repo / "docs" / "plan" / "README.md").write_text("# Plan\n| 2026-01-01 | a: 1 to 2 | why |\n")
     git(repo, "add", "--", "docs/plan/README.md")
+    logged = tool("check_frozen.py", repo, "--staged")
+    assert logged.returncode == 1 and "tasks.py note" in logged.stderr
+
+    asked = tool("tasks.py", repo, "note", "docs/plan/frozen/x.yaml")
+    assert asked.returncode == 1, "a recorded change states its reason"
+    reason = ("--reason", "The cutoff was measured again")
+    asked = tool("tasks.py", repo, "note", "docs/plan/frozen/x.yaml", *reason)
+    assert asked.returncode == 0, asked.stdout
+    git(repo, "add", "--", "docs/plan/task-log.jsonl")
+    alone = tool("check_frozen.py", repo, "--staged")
+    assert alone.returncode == 1, "outside a task the agent's own record allows nothing"
+    sign_all(repo)
+    assert tool("check_frozen.py", repo, "--staged").returncode == 1, "the entry is not staged"
+    git(repo, "add", "--", "docs/plan/approvals.jsonl")
     assert tool("check_frozen.py", repo, "--staged").returncode == 0
+    git(repo, "commit", "-qm", "a: 1 to 2")
+
+    (repo / "docs" / "plan" / "frozen" / "x.yaml").write_text("a: 3\n")
+    readme = repo / "docs" / "plan" / "README.md"
+    readme.write_text(readme.read_text() + "| 2026-01-02 | a: 2 to 3 | why |\n")
+    git(repo, "add", "--", "docs")
+    again = tool("check_frozen.py", repo, "--staged")
+    assert again.returncode == 1, "the committed exception allowed one change"
 
 
 def write_environment(repo: Path, **changes: object) -> None:
@@ -309,6 +360,25 @@ def register(repo: Path) -> Path:
     return record
 
 
+def put_record(repo: Path, name: str, text: str) -> Path:
+    """Write a step record as text, and let the user sign what its lines state.
+
+    A line such as `Status: approved` counts only with a signed entry (sequencing.md 5.8).
+    The signing leaves a record out whose registration differs from its line `Registered`.
+    """
+    path = repo / "docs" / "plan" / "steps" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    adopt(repo)
+    record = step_record.Backing(repo).of(read_record(path))
+    if "approval" in record.lacks and record.number >= 0 and record.field("Registered"):
+        # The user approved the registration that the line `Registered` names, and the text
+        # of the record was changed since: the signed entry holds the hash of that time.
+        item = {**step_record.record_item(record), "registered": record.field("Registered")}
+        assert step_record.record_decision(repo, [item], USER) is not None
+    return path
+
+
 def read_record(path: Path) -> step_record.StepRecord:
     """Return the record at *path*, read through the tool's own class."""
     return step_record.StepRecord.read(path)
@@ -354,9 +424,11 @@ At least 10 of the 12 systems fall within 0.5 kcal/mol.
 
 
 def write_plan(repo: Path, status: str = "approved", body: str = PLAN_ROW) -> Path:
-    """Write a global plan whose row 3 states a registration."""
+    """Write a global plan whose row 3 states a registration; the user signs an approved one."""
     path = repo / "docs" / "plan" / "PLAN.md"
     path.write_text(f"# Global plan\n\nStatus: {status}\n\n{body}")
+    if status.startswith("approved"):
+        adopt(repo)
     return path
 
 
@@ -385,7 +457,7 @@ def test_from_plan_refuses_a_row_that_states_four_of_the_five_parts(repo: Path) 
 
 
 def test_from_plan_refuses_while_another_record_holds_up_the_step(repo: Path) -> None:
-    """One step runs at a time (5.1), on this route as on the other."""
+    """A plan without a Touches column runs one step at a time (5.1), on both routes."""
     register(repo)
     assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
     write_plan(repo, body=PLAN_ROW.replace("Row 3", "Row 4"))
@@ -415,7 +487,10 @@ def test_a_plan_back_in_draft_keeps_the_locks_of_records_that_ran(repo: Path) ->
 
 
 def test_an_accepted_step_waits_only_when_its_verdict_is_not_confirmed(repo: Path) -> None:
-    """A confirmed result does not hold up the next step; any other verdict does (5.8)."""
+    """A confirmed result does not hold up the next step; any other verdict does (5.8).
+
+    The plan has no Touches column, so a waiting verdict holds up every later row.
+    """
     record = register(repo)
     assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
     replace(record, "## Result\n", "## Result\n\n10 of 12 within 0.5.\n")
@@ -433,7 +508,7 @@ def test_an_accepted_step_waits_only_when_its_verdict_is_not_confirmed(repo: Pat
 
 
 def test_step_record_refuses_a_registration_without_a_budget(repo: Path) -> None:
-    """The budget row is the bound of the step (`.claude/rules/sequencing.md` 5.10)."""
+    """The budget row is the bound of the step (`docs/rules/sequencing.md` 5.10)."""
     record = register(repo)
     replace(record, "| Budget | 30 minutes on this machine, no job | The bound is reached |\n", "")
     refused = tool("step_record.py", repo, "approve", "3", "--by", "A. Author")
@@ -463,7 +538,11 @@ def test_step_record_runs_from_registration_to_closure(repo: Path) -> None:
     early = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")
     assert early.returncode == 1 and "it is open" in early.stdout
 
-    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(
+        record,
+        "## Result\n",
+        "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n\nReported values: none\n",
+    )
     assert "awaiting analysis" in tool("step_record.py", repo, "status").stdout
     replace(record, "Verdict: —", "Verdict: contradicted\n\nA1 held.")
     replace(record, "## Amendments", "| 4 | change | 9 of 12 |\n\n## Amendments")
@@ -483,7 +562,8 @@ def test_step_record_approval_refuses_an_unfinished_registration(repo: Path) -> 
 
 
 @pytest.mark.adversarial
-def test_step_record_allows_one_step_in_work(repo: Path) -> None:
+def test_step_record_allows_one_step_in_work_without_a_touches_column(repo: Path) -> None:
+    """The route through `approve` keeps one step at a time in a plan without Touches."""
     register(repo)
     assert tool("step_record.py", repo, "approve", "3", "--by", "A").returncode == 0
     tool("step_record.py", repo, "new", "4", "next", "--title", "The next step")
@@ -815,7 +895,7 @@ def test_notebook_map_shows_records_and_attempts_and_flags_a_missing_citation(
     (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
     (repo / "docs" / "plan" / "steps").mkdir()
     accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t")
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    put_record(repo, "01-loader.md", accepted)
     attempt = {"id": "a1", "step": "1", "goal": "Read with pandas", "outcome": "failed"}
     (repo / "memory" / "attempts.jsonl").write_text(json.dumps(attempt) + "\n")
 
@@ -872,6 +952,246 @@ def test_a_person_approves_the_plan_with_one_command(repo: Path) -> None:
     assert plan.read_text() == after
 
 
+def test_the_approval_of_the_plan_covers_the_marginal_work_that_it_holds(repo: Path) -> None:
+    """Only rows that hold some get a line, and a later approval replaces the earlier lines."""
+    row = "| {} | Step {} | `true` | exploratory | {} | open | `src/{}` | — |"
+    table = [
+        "## Steps\n",
+        "| # | Step | Done when | Kind | Importance | Status | Touches | Blocked by |",
+        "|" + " --- |" * 8,
+        *(row.format(n, n, w, n) for n, w in ((1, "marginal"), (2, "important"), (3, "marginal"))),
+    ]
+    plan = write_plan(repo, status="draft\nApproved by: —", body="\n".join(table) + "\n")
+    done = tool("step_record.py", repo, "approve", "plan", "--by", "A. Author")
+    assert done.returncode == 0 and "nobody reviews it" in done.stdout
+    assert "row 1, row 3." in done.stdout
+    first = step_record.approved_breakdowns(repo)
+    assert sorted(first) == [1, 3]
+    text = plan.read_text().replace("Status: approved", "Status: draft")
+    text = text.replace("| Step 1 |", "| Another step |")
+    text = text.replace("marginal | open | `src/3`", "important | open | `src/3`")
+    plan.write_text(text)
+    assert tool("step_record.py", repo, "approve", "plan", "--by", "A").returncode == 0
+    second = step_record.approved_breakdowns(repo)
+    assert sorted(second) == [1] and second[1] != first[1]
+    assert "Breakdown approved:" not in plan.read_text(), "the approval is a signed entry"
+    assert plan.read_text().split("\n## ")[1:] == text.split("\n## ")[1:]
+
+
+# -- step_record.py approve row: the approval covers the text that the user read -----------
+
+STEPS_HEADER = [
+    "## Steps\n",
+    "| # | Step | Done when | Kind | Importance | Status | Touches | Blocked by |",
+    "|" + " --- |" * 8,
+]
+TABLE_ROW = "| {n} | Step {n} | {done} | {kind} | important | open | `src/{n}` | — |"
+
+
+def approved_plan(repo: Path, rows: str = "", body: str = PLAN_ROW) -> Path:
+    """Write a plan with a Steps table and a registration, and let a person approve it."""
+    table = "\n".join([*STEPS_HEADER, TABLE_ROW.format(n=3, done="`true`", kind="exploratory")])
+    plan = write_plan(repo, status="draft\nApproved by: —", body=f"{table}{rows}\n\n{body}")
+    done = tool("step_record.py", repo, "approve", "plan", "--by", "A. Author")
+    assert done.returncode == 0, done.stdout
+    return plan
+
+
+def test_the_approval_of_the_plan_covers_each_row_as_the_user_read_it(repo: Path) -> None:
+    """One signed item per row holds the hash of the text that the person approved (5.8)."""
+    plan = approved_plan(repo)
+    assert "Row approved" not in plan.read_text(), "the approval of a row is no line of the plan"
+    held = [(entry.by, item) for entry, item in approvals.of(repo).find("row", row=3)]
+    assert len(held) == 1 and held[0][0] == "A. Author"
+    assert re.fullmatch("[0-9a-f]{16}", held[0][1]["lock"])
+    assert held[0][1]["cells"]["importance"] == "important"
+    assert sorted(step_record.approved_rows(repo)) == [3]
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+def test_a_row_added_after_the_approval_does_not_lock_its_own_registration(repo: Path) -> None:
+    """An agent that writes a row the user never saw cannot start it by itself (5.8)."""
+    plan = approved_plan(repo)
+    line = TABLE_ROW.format(n=3, done="`true`", kind="exploratory")
+    added = PLAN_ROW.split("## Registrations\n")[1].replace("Row 3", "Row 4")
+    whole = plan.read_text().replace(
+        line, line + "\n" + TABLE_ROW.format(n=4, done="`true`", kind="exploratory")
+    )
+    plan.write_text(whole + "\n" + added)
+    refused = tool("step_record.py", repo, "new", "4", "later", "--from-plan")
+    assert refused.returncode == 1
+    assert "holds no approval of row 4" in refused.stdout
+    assert "`python3 tools/approve.py ask`" in refused.stdout
+    assert not (repo / "docs" / "plan" / "steps" / "04-later.md").exists()
+
+    done = tool("step_record.py", repo, "approve", "row", "--row", "4", "--by", "A. Author")
+    assert done.returncode == 0, done.stdout
+    assert sorted(step_record.approved_rows(repo)) == [3, 4]
+    assert tool("step_record.py", repo, "new", "4", "later", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+def test_a_row_reworded_after_the_approval_does_not_lock_its_own_registration(repo: Path) -> None:
+    """The approval covers one text, and a row that now states another is not that text."""
+    plan = approved_plan(repo)
+    plan.write_text(plan.read_text().replace("At least 10 of the 12", "At least 2 of the 12"))
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1
+    assert "has changed since the user approved it" in refused.stdout
+
+    assert tool("step_record.py", repo, "approve", "row", "--row", "3", "--by", "A").returncode == 0
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert "At least 2 of the 12" in (repo / RECORD).read_text()
+
+
+def test_a_setup_row_weakened_after_the_approval_does_not_lock_its_own_record(repo: Path) -> None:
+    """A setup record is locked to four cells, and those cells are approved too (5.8)."""
+    setup = "\n" + TABLE_ROW.format(n=1, done="`pytest tests/test_ci.py` passes", kind="setup")
+    plan = approved_plan(repo, rows=setup)
+    assert sorted(step_record.approved_rows(repo)) == [1, 3]
+    plan.write_text(plan.read_text().replace("`pytest tests/test_ci.py` passes", "`true` exits 0"))
+    refused = tool("step_record.py", repo, "new", "1", "ci", "--from-plan")
+    assert refused.returncode == 1
+    assert "has changed since the user approved it" in refused.stdout
+
+    assert tool("step_record.py", repo, "approve", "row", "--row", "1", "--by", "A").returncode == 0
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+
+
+def test_a_plan_approved_before_approvals_were_entries_is_confirmed_once(repo: Path) -> None:
+    """The line of text starts nothing; the user confirms what it states, once."""
+    path = repo / "docs" / "plan" / "PLAN.md"
+    path.write_text(f"# Global plan\n\nStatus: approved\nApproved by: A. Author\n\n{PLAN_ROW}")
+    assert step_record.approved_rows(repo) == {} and not step_record.plan_approved(repo)
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1 and "approve.py adopt" in refused.stdout
+    listed = adopt(repo)
+    assert "docs/plan/PLAN.md states `Status: approved`" in listed
+    assert sorted(step_record.approved_rows(repo)) == [3] and step_record.plan_approved(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert "No approval stands in the files as text" in tool("approve.py", repo, "adopt").stdout
+
+
+@pytest.mark.adversarial
+def test_adopt_leaves_out_a_row_that_changed_after_its_line_was_written(repo: Path) -> None:
+    """A plan of the earlier form names the hash of each row, and adopt holds a row to it."""
+    path = repo / "docs" / "plan" / "PLAN.md"
+    path.write_text(f"# Global plan\n\nStatus: draft\n\n{PLAN_ROW}")
+    held = step_record.lock_hash(repo, 3, step_record.row_lock_text(repo, 3) or "")
+    head = "Status: approved\nApproved by: A. Author\n"
+    head += f"Row approved: row 3, A. Author, 2026-01-01, {held}"
+    changed = PLAN_ROW.replace("At least 10 of the 12", "At least 6 of the 12")
+    assert changed != PLAN_ROW
+    path.write_text(f"# Global plan\n\n{head}\n\n{changed}")
+    adopt(repo)
+    assert step_record.plan_approved(repo) and step_record.approved_rows(repo) == {}
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1 and "holds no approval of row 3" in refused.stdout
+
+
+@pytest.mark.adversarial
+def test_approve_row_refuses_what_it_cannot_cover(repo: Path) -> None:
+    """It names the row, the person, an approved plan, and a row that has not started."""
+
+    def refuse(*args: str) -> str:
+        done = tool("step_record.py", repo, "approve", "row", *args)
+        assert done.returncode == 1, done.stdout
+        return done.stdout
+
+    assert "--row states the row" in refuse("--by", "A")
+    write_plan(repo, status="draft\nApproved by: —")
+    assert "is not approved" in refuse("--row", "3", "--by", "A")
+    plan = approved_plan(repo)
+    assert "states neither" in refuse("--row", "9", "--by", "A")
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    plan.write_text(plan.read_text().replace("At least 10 of the 12", "At least 6 of the 12"))
+    assert "has a step record already" in refuse("--row", "3", "--by", "A")
+    assert sorted(step_record.approved_rows(repo)) == [3]
+    assert len(list(approvals.of(repo).find("row", row=3))) == 1 and plan.is_file()
+
+
+@pytest.mark.parametrize("ends", [True, False])
+def test_the_effect_of_an_acceptance_is_stated_by_the_tool(repo: Path, ends: bool) -> None:
+    """A dead end starts nothing that waits for it, and a flagged row is held by nothing."""
+    row = "| {} | Step {} | `true` | exploratory | open | `src/{}` | {} |"
+    table = (
+        "| # | Step | Done when | Kind | Status | Touches | Blocked by |\n" + "| --- " * 7 + "|\n"
+    )
+    rows = ((1, "—"), (2, "1"), (3, "2"), (4, "—"))
+    body = "## Steps\n\n" + table + "\n".join(row.format(n, n, n, by) for n, by in rows) + "\n"
+    write_plan(repo, body=body)
+    (repo / "docs" / "plan" / "README.md").write_text("Rows in work at once: 3\n")
+    folder = repo / "docs" / "plan" / "steps"
+    folder.mkdir()
+    answer = "no, because the signal is absent" if ends else "yes"
+    text = LOCKED_RECORD.replace("Verdict: confirmed", "Verdict: contradicted")
+    text = text.replace("The expectation held", f"Reaches the end goal: {answer}\n\nIt was seen")
+    put_record(repo, "01-loader.md", text)
+    before = (folder / "01-loader.md").read_text()
+
+    said = tool("step_record.py", repo, "effect", "1")
+    assert said.returncode == 0, said.stdout
+    start, rest = said.stdout.split("It leaves held")
+    held, free = rest.split("These may start before and after it")
+    assert ("row 2" in start) != ends and ("row 2: row 2 waits for row 1" in held) == ends
+    assert "row 3: row 3 waits for row 2" in held, "it waits through another row"
+    assert "row 4: Step 4" in free
+    assert ("only the user drops a row" in free) == ends
+    assert (folder / "01-loader.md").read_text() == before
+    put_record(repo, "01-loader.md", before.replace("Plan reviewed by: —", "Plan reviewed by: A"))
+    closed = tool("step_record.py", repo, "effect", "1")
+    assert closed.returncode == 1 and "is closed" in closed.stdout
+
+
+@pytest.mark.adversarial
+def test_the_plan_is_not_approved_while_a_row_names_a_test_that_stays_locked(repo: Path) -> None:
+    """The lock would refuse the edit in the middle of the row, where only the user can help."""
+    (repo / "tests" / "test_old.py").write_text("def test_a():\n    assert True\n")
+    git(repo, "add", "--", "tests/test_old.py")
+    git(repo, "commit", "-qm", "a test")
+    head = "| # | Step | Done when | Kind | Tests | Status | Blocked by |\n" + "| --- " * 7 + "|\n"
+    row = "| 3 | Step | `true` passes.{note} | {kind} | {tests} | {status} | — |\n"
+    part = "\n## Registrations\n\n### Row 3\n\n#### Discretion\n\n{checks}\n"
+
+    def approve(checks: str | None, **cells: str) -> tuple[int, str]:
+        said = {"note": "", "kind": "reportable", "tests": "`tests/test_old.py::test_a`"}
+        body = "## Steps\n\n" + head + row.format(**{**said, "status": "open", **cells})
+        body += "" if checks is None else part.format(checks=checks)
+        write_plan(repo, status="draft\nApproved by: —", body=body)
+        done = tool("step_record.py", repo, "approve", "plan", "--by", "A")
+        return done.returncode, done.stdout
+
+    code, said = approve("| Budget | 1 h | — |")
+    assert code == 1 and "row 3 names tests/test_old.py under Tests" in said, said
+    assert not step_record.plan_approved(repo)
+    code, said = approve(None, kind="setup")
+    assert code == 1 and "Checks that change" in said
+    assert approve("| Checks that change | `tests/test_old.py` | — |")[0] == 0
+    assert approve("| Checks that change | `tests/` | — |")[0] == 0
+    assert approve(None, kind="setup", note=" Checks that change: `tests/test_old.py`")[0] == 0
+    assert approve("| Budget | 1 h | — |", tests="`tests/test_new.py`")[0] == 0
+    assert approve("| Budget | 1 h | — |", status="closed")[0] == 0
+    assert approve(None)[0] == 0, "/register-step still writes the registration of this row"
+
+
+def test_the_plan_map_names_a_locked_test_before_the_plan_is_approved(repo: Path) -> None:
+    (repo / "tests" / "test_old.py").write_text("def test_a():\n    assert True\n")
+    git(repo, "add", "--", "tests/test_old.py")
+    git(repo, "commit", "-qm", "a test")
+    old, new = (
+        "baseline | `pytest` passes | standard | unit",
+        "baseline | `pytest` passes | standard | `tests/test_old.py`",
+    )
+    part = "\n## Registrations\n\n### Row 3\n\n#### Discretion\n\n| Budget | 1 h | — |\n"
+    plan_map_repo(repo, OVERVIEW_PLAN.replace(old, new) + part)
+    done = tool("plan_map.py", repo, "check")
+    assert done.returncode == 0, done.stderr
+    assert "NOTE docs/plan/PLAN.md: row 3 names tests/test_old.py" in done.stdout
+    plan_map_repo(repo, OVERVIEW_PLAN + part)
+    assert "NOTE" not in tool("plan_map.py", repo, "check").stdout
+
+
 @pytest.mark.adversarial
 def test_the_plan_is_not_approved_without_a_name_a_header_or_a_file(repo: Path) -> None:
     def approve(by: str) -> str:
@@ -881,7 +1201,6 @@ def test_the_plan_is_not_approved_without_a_name_a_header_or_a_file(repo: Path) 
 
     assert "does not exist" in approve("A")
     plan = write_plan(repo, status="draft")
-    assert "who approves" in approve(" ")
     plan.write_text("# Global plan\n\n## Steps\n\nStatus: draft\nApproved by: —\n")
     assert "its top does not hold" in approve("A")
     assert not step_record.plan_approved(repo)
@@ -986,7 +1305,7 @@ def test_a_second_finish_corrects_the_first(repo: Path) -> None:
                 "--result",
                 "r",
                 "--evidence",
-                "e",
+                "not-verified",
             ),
             "planned",
         ),
@@ -1129,7 +1448,7 @@ def test_plan_map_shows_the_goal_every_part_and_every_row(repo: Path) -> None:
     page = plan_map_repo(repo)
     (repo / "docs" / "plan" / "steps").mkdir()
     record = LOCKED_RECORD.replace("Verdict: confirmed", "Verdict: contradicted")
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+    put_record(repo, "01-loader.md", record)
 
     built = tool("plan_map.py", repo, "build")
     assert built.returncode == 0, built.stderr
@@ -1145,7 +1464,7 @@ def test_plan_map_shows_the_goal_every_part_and_every_row(repo: Path) -> None:
     assert "its verdict is contradicted, so the next step waits" in text
 
     accepted = record.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    put_record(repo, "01-loader.md", accepted)
     assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
     assert node_state(text, 1) == "contradicted"
@@ -1207,6 +1526,7 @@ def test_plan_map_reads_the_approval_as_the_step_records_do(
 ) -> None:
     """A status line that only mentions approval must not show the plan as approved."""
     page = plan_map_repo(repo, OVERVIEW_PLAN.replace("Status: draft", f"Status: {status}"))
+    adopt(repo)  # the user signs a plan that states its approval, and nothing else
     assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
     assert ("Approve the plan" not in text) is approved
@@ -1269,7 +1589,7 @@ def test_plan_map_refuses_a_record_whose_verdict_it_cannot_place(
 ) -> None:
     page = plan_map_repo(repo)
     (repo / "docs" / "plan" / "steps").mkdir()
-    (repo / "docs" / "plan" / "steps" / name).write_text(record)
+    put_record(repo, name, record)
     built = tool("plan_map.py", repo, "build")
     assert built.returncode == 1 and reason in built.stderr
     assert not page.exists()
@@ -1279,7 +1599,7 @@ def test_plan_map_refuses_two_records_for_one_row(repo: Path) -> None:
     page = plan_map_repo(repo)
     (repo / "docs" / "plan" / "steps").mkdir()
     for name in ("01-loader.md", "001-loader.md"):
-        (repo / "docs" / "plan" / "steps" / name).write_text(LOCKED_RECORD)
+        put_record(repo, name, LOCKED_RECORD)
     built = tool("plan_map.py", repo, "build")
     assert built.returncode == 1 and "Row 1 has two step records" in built.stderr
     assert not page.exists()
@@ -1293,7 +1613,7 @@ def test_plan_map_lists_records_and_proposed_steps_that_wait_on_the_user(repo: P
     )
     page = plan_map_repo(repo, plan.replace("| before row 3 | — |", "| before row 3 | B1 |"))
     (repo / "docs" / "plan" / "steps").mkdir()
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(LOCKED_RECORD)
+    put_record(repo, "01-loader.md", LOCKED_RECORD)
     draft = LOCKED_RECORD.split("## Result")[0].replace(
         "Status: approved 2026-12-01", "Status: draft"
     )
@@ -1303,9 +1623,9 @@ def test_plan_map_lists_records_and_proposed_steps_that_wait_on_the_user(repo: P
     )
     assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
-    assert "accept it with <code>python3 tools/step_record.py accept 1</code>" in text
+    assert "the agent then asks you to accept it" in text
     assert "approve what it expects before the work starts" in text
-    assert "Step 2 (Rank two inputs)" in text and "step_record.py approve 2" in text
+    assert "Step 2 (Rank two inputs)" in text and "The agent asks you once you have read" in text
     assert "1 proposed change(s) to the plan wait" in text
     assert "Nothing in the plan is waiting on you" not in text
     assert node_state(text, 1) == "awaiting" and node_state(text, 2) == "open"
@@ -1322,7 +1642,7 @@ def test_plan_map_shows_each_row_s_budget_and_expected_outcome(repo: Path) -> No
     )
     page = plan_map_repo(repo, plan + registration)
     (repo / "docs" / "plan" / "steps").mkdir()
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(LOCKED_RECORD)
+    put_record(repo, "01-loader.md", LOCKED_RECORD)
     assert tool("plan_map.py", repo, "build").returncode == 0
     data = re.search(r'<script id="data"[^>]*>(.*?)</script>', page.read_text(), re.S)
     assert data, "the page holds no panel data"
@@ -1341,6 +1661,61 @@ def test_plan_map_shows_each_row_s_budget_and_expected_outcome(repo: Path) -> No
 
 
 @pytest.mark.adversarial
+def test_plan_map_lists_the_tickets_of_a_row(repo: Path) -> None:
+    """Each ticket stands in the panel of its row, and a finished handoff note ends it."""
+    table = (
+        "## Tickets\n\n| # | Ticket | Done when | Importance | Touches | Waits for |\n"
+        "| --- | --- | --- | --- | --- | --- |\n"
+        "| 2.1 | The parser reads a file | `pytest` passes | — | `src/a` | — |\n"
+        "| 2.2 | The writer writes a file | `pytest` passes | — | `src/b` | 2.1 |\n\n"
+    )
+    plan = OVERVIEW_PLAN.replace(
+        "| Blocked by |\n| --- |", "| Blocked by | Touches |\n| --- | --- |"
+    )
+    for row, blocked, touches in ((1, "—", "data"), (2, "1", "src"), (3, "1, 2", "x")):
+        plan = re.sub(
+            rf"^(\| {row} \| The .*\| {blocked} \|)$", rf"\1 `{touches}` |", plan, flags=re.M
+        )
+    page = plan_map_repo(repo, plan.replace("## Open decisions", f"{table}## Open decisions"))
+    notes = repo / "docs" / "plan" / "handoffs"
+    notes.mkdir(parents=True, exist_ok=True)
+    parts = (
+        "What was decided, and why",
+        "What failed",
+        "What is verified, and what is not",
+        "First action for whoever continues",
+    )
+    (notes / "02.1-parser.md").write_text("".join(f"## {part}\n\nNothing.\n\n" for part in parts))
+    (notes / "02.2-writer.md").write_text("## What failed\n\nTODO\n")
+    done = tool("plan_map.py", repo, "build")
+    assert done.returncode == 0, done.stderr
+    text = page.read_text()
+    assert "2.1: The parser reads a file" in text and "handoffs/02.1-parser.md" in text
+    assert "Waits for 2.1. State: no finished handoff note" in text
+
+    head = "| Waits for |\n| --- | --- | --- | --- | --- | --- |"
+    whole = (repo / "docs" / "plan" / "PLAN.md").read_text()
+    chain = head.replace("|\n", "| Used by | Lost without it |\n") + " --- | --- |"
+    new = whole.replace(head, chain).replace(
+        "`src/a` | — |", "`src/a` | — | 2.2 | No text to use |"
+    )
+    new = new.replace("`src/b` | 2.1 |", "`src/b` | 2.1 | Method, 2 | No file |")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(new)
+    done = tool("plan_map.py", repo, "build")
+    assert done.returncode == 0, done.stderr
+    assert "Used by ticket 2.2. Without it: No text to use." in page.read_text()
+    (repo / "docs" / "plan" / "PLAN.md").write_text(new.replace("| 2.2 | No", "| 2.7 | No"))
+    done = tool("plan_map.py", repo, "check")
+    assert done.returncode == 1 and "ticket 2.1 is used by '2.7', which is no row" in done.stderr
+    (repo / "docs" / "plan" / "PLAN.md").write_text(whole)
+
+    bad = page.parent.parent / "plan" / "PLAN.md"
+    bad.write_text(bad.read_text().replace("| 2.1 |\n\n", "| 2.9 |\n\n"))
+    done = tool("plan_map.py", repo, "build")
+    assert done.returncode == 1 and "waits for ticket 2.9" in done.stderr
+    assert not page.exists()
+
+
 def test_plan_map_escapes_the_plan_and_keeps_its_placeholders_inert(repo: Path) -> None:
     plan = OVERVIEW_PLAN.replace(
         "The scorer ranks two inputs", "@@DATA@@ <b>bold</b> <!--<script> @@SVG@@"
@@ -1359,7 +1734,7 @@ def test_plan_map_keeps_a_dropped_row_dropped_whatever_its_verdict(repo: Path) -
     page = plan_map_repo(repo, plan)
     (repo / "docs" / "plan" / "steps").mkdir()
     accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    put_record(repo, "01-loader.md", accepted)
     assert tool("plan_map.py", repo, "build").returncode == 0
     assert node_state(page.read_text(), 1) == "dropped"
 
@@ -1420,11 +1795,11 @@ def test_plan_map_deletes_the_earlier_page_when_the_tool_itself_fails(
 ) -> None:
     """A copy of the tool without its page template fails while rendering."""
     copy = tmp_path_factory.mktemp("tools")
-    for name in ("plan_map.py", "plan_steps.py", "step_record.py", "unslop.py"):
+    for name in ("plan_map.py", "plan_steps.py", "step_record.py", "approvals.py", "unslop.py"):
         shutil.copy(ROOT / "tools" / name, copy / name)
     page = plan_map_repo(repo)
     built = subprocess.run(
-        [sys.executable, str(copy / "plan_map.py"), "--root", str(repo), "build"],
+        [PYTHON, str(copy / "plan_map.py"), "--root", str(repo), "build"],
         capture_output=True,
         text=True,
         check=False,
@@ -1583,7 +1958,7 @@ def test_the_plan_page_and_the_research_map_colour_a_row_alike(
     plan_page = plan_map_repo(repo, plan)
     (repo / "docs" / "plan" / "steps").mkdir()
     if record is not None:
-        (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+        put_record(repo, "01-loader.md", record)
     built = tool("plan_map.py", repo, "build")
     assert built.returncode == 0, built.stderr
     assert tool("notebook.py", repo, "build").returncode == 0
@@ -1700,7 +2075,7 @@ def test_the_research_map_names_a_record_that_the_plan_has_no_row_for(
     if plan is not None:
         (repo / "docs" / "plan" / "PLAN.md").write_text(plan)
     (repo / "docs" / "plan" / "steps").mkdir()
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(ACCEPTED_RECORD)
+    put_record(repo, "01-loader.md", ACCEPTED_RECORD)
     checked = tool("notebook.py", repo, "check")
     assert checked.returncode == 1
     assert "01-loader.md belongs to row 1" in checked.stderr
@@ -1739,7 +2114,7 @@ def test_the_research_map_draws_no_node_for_a_row_it_names_as_a_problem(
     """The page never colours a row that its own list of problems says it cannot show."""
     (repo / "docs" / "plan" / "PLAN.md").write_text(plan)
     (repo / "docs" / "plan" / "steps").mkdir()
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(record)
+    put_record(repo, "01-loader.md", record)
     assert tool("notebook.py", repo, "build").returncode == 0
     page = (repo / "docs" / "notebook" / "index.html").read_text()
     assert reason in html.unescape(page)
@@ -1754,7 +2129,7 @@ def test_the_research_map_counts_every_row_and_names_why_a_record_has_no_place(
     """A record of an unreadable row is not said to have no row, and the count says 2 rows."""
     plan_map_repo(repo, steps_plan(STEPS_HEAD + LOAD_ROW + "| 2 | Short | x |\n"))
     (repo / "docs" / "plan" / "steps").mkdir()
-    (repo / "docs" / "plan" / "steps" / "02-score.md").write_text(ACCEPTED_RECORD)
+    put_record(repo, "02-score.md", ACCEPTED_RECORD)
     checked = tool("notebook.py", repo, "check")
     assert "02-score.md belongs to row 2, whose line in Steps cannot be read" in checked.stderr
     assert "which Steps does not have" not in checked.stderr
@@ -1783,7 +2158,11 @@ def finished(
     write_plan(repo, body=body)
     assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
     record = repo / RECORD
-    replace(record, "## Result\n", "## Result\n\n11 of 12 systems within 0.5 kcal/mol.\n")
+    replace(
+        record,
+        "## Result\n",
+        "## Result\n\n11 of 12 systems within 0.5 kcal/mol.\n\nReported values: none\n",
+    )
     replace(record, "Verdict: —", f"Verdict: {verdict}\n\n{analysis}")
     replace(record, "## Consequence for the plan\n", "## Consequence for the plan\n\nRow 4.\n")
     return record
@@ -1829,7 +2208,7 @@ def test_report_states_the_expectation_the_result_and_the_verdict_together(repo:
 def test_report_refuses_a_verdict_whose_record_holds_no_result(repo: Path) -> None:
     """A verdict with nothing to be a reading of (5.11)."""
     record = finished(repo)
-    replace(record, "\n11 of 12 systems within 0.5 kcal/mol.\n", "\n")
+    replace(record, "\n11 of 12 systems within 0.5 kcal/mol.\n\nReported values: none\n", "\n")
     refused = tool("report.py", repo, "check")
     assert refused.returncode == 1
     assert "nothing for the verdict to be a reading of" in refused.stdout
@@ -2184,7 +2563,7 @@ def test_research_map_says_why_a_record_of_a_readable_row_has_no_node(repo: Path
         steps_plan(head + "| 1 | Load | standard | open |\n")
     )
     (repo / "docs" / "plan" / "steps").mkdir()
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(ACCEPTED_RECORD)
+    put_record(repo, "01-loader.md", ACCEPTED_RECORD)
     checked = tool("notebook.py", repo, "check")
     assert "cannot be read" not in checked.stderr
     assert "01-loader.md belongs to row 1, which the pages cannot show" in checked.stderr
@@ -2427,7 +2806,7 @@ def outer_project(outer: Path, name: str = "project") -> Path:
 
 def outer_tool(project: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(project / "tools" / "outer_folder.py"), *args],
+        [PYTHON, str(project / "tools" / "outer_folder.py"), *args],
         cwd=project.parent,
         env={**os.environ, **env},
         capture_output=True,
@@ -2455,7 +2834,9 @@ def outer_denies(outer: Path, tool_name: str, **tool_input: str) -> bool:
                 text=True,
                 check=False,
             )
-            denied |= done.returncode == 2 or '"permissionDecision": "deny"' in done.stdout
+            failed = done.returncode not in (0, 2) and hook.get("onFailure") == "block"
+            denied |= failed or done.returncode == 2
+            denied |= '"permissionDecision": "deny"' in done.stdout
     return denied
 
 
@@ -2476,6 +2857,32 @@ def test_the_outer_folder_gets_guards_that_protect_only_the_project(tmp_path: Pa
     assert not outer_denies(tmp_path, "Write", file_path="my project/docs/a.md", content="a\n")
     shutil.rmtree(project)
     assert not outer_denies(tmp_path, "Write", file_path="private/a.py", content="X = 1\n")
+
+
+def blocking_hooks(settings: Path) -> int:
+    """Count the hooks of a settings file that block the call when they fail."""
+    hooks = json.loads(settings.read_text())["hooks"]
+    return sum(
+        hook.get("onFailure") == "block"
+        for groups in hooks.values()
+        for group in groups
+        for hook in group["hooks"]
+    )
+
+
+@pytest.mark.adversarial
+def test_the_guards_of_the_outer_folder_block_when_they_cannot_run(tmp_path: Path) -> None:
+    """A guard that did not run has not shown that the call is safe (4.6)."""
+    project = outer_project(tmp_path)
+    assert outer_tool(project, "install").returncode == 0
+    wanted = blocking_hooks(project / ".claude" / "settings.json")
+    assert blocking_hooks(tmp_path / ".claude" / "settings.json") == wanted > 0
+
+    harmless = {"file_path": "project/notes.txt", "content": "x\n"}
+    assert not outer_denies(tmp_path, "Write", **harmless)
+    with (project / ".claude" / "hooks" / "_common.py").open("a") as broken:
+        broken.write("\nimport a_module_that_does_not_exist\n")
+    assert outer_denies(tmp_path, "Write", **harmless)
 
 
 def test_a_starter_names_the_skill_of_the_project_and_copies_nothing(tmp_path: Path) -> None:
@@ -2566,9 +2973,11 @@ def test_each_agent_of_the_project_is_a_subagent_type_in_the_outer_folder(tmp_pa
         source = (project / ".claude" / "agents" / f"{name}.md").read_text()
         pointer = (agents / f"{name}.md").read_text()
         assert pointer.startswith(f"---\nname: {name}\ndescription: ")
-        for key in ("description", "tools"):
-            line = re.search(rf"^{key}: .+$", source, flags=re.MULTILINE)
-            assert line is not None and line.group(0) in pointer
+        fields = [
+            re.findall(r"^(?:description|tools|background): .+$", text, flags=re.MULTILINE)
+            for text in (source, pointer)
+        ]
+        assert fields[0] == fields[1] and fields[0][0].startswith("description: ")
         assert f"PROJECT/.claude/agents/{name}.md" in pointer
         assert len(pointer.splitlines()) < 30
     assert outer_tool(project, "check").returncode == 0
@@ -2616,7 +3025,7 @@ def test_a_tool_finds_its_project_from_any_folder(tmp_path: Path) -> None:
         ),
     ):
         done = subprocess.run(
-            [sys.executable, str(project / "tools" / name), *args],
+            [PYTHON, str(project / "tools" / name), *args],
             cwd=tmp_path,
             capture_output=True,
             text=True,
@@ -2687,7 +3096,7 @@ def test_plan_map_counts_the_steps_of_each_part_by_state(repo: Path) -> None:
     page = plan_map_repo(repo, plan)
     (repo / "docs" / "plan" / "steps").mkdir()
     accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    put_record(repo, "01-loader.md", accepted)
     assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
     first, second = part_node(text, 1), part_node(text, 2)
@@ -2736,15 +3145,20 @@ def test_plan_map_colors_a_dead_end_from_the_accepted_record(
     page = plan_map_repo(repo)
     (repo / "docs" / "plan" / "steps").mkdir()
     record = LOCKED_RECORD.replace("Verdict: confirmed", f"Verdict: contradicted\n\n{analysis}")
-    path = repo / "docs" / "plan" / "steps" / "01-loader.md"
-    path.write_text(record)
+    path = put_record(repo, "01-loader.md", record)
     assert tool("plan_map.py", repo, "build").returncode == 0
     # Until a person accepts the record, the row waits on the user, dead end or not.
     assert node_state(page.read_text(), 1) == "awaiting"
 
     accepted = record.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
-    path.write_text(accepted + amendment + "\n")
+    put_record(repo, path.name, accepted + amendment + "\n")
     assert tool("plan_map.py", repo, "build").returncode == 0
+    if "Reaches the end goal: yes" in amendment:
+        # An entry under Amendments is text that anybody can write, so it reopens no dead end
+        # until the user approves that the branch leads to the end goal again (route 5).
+        assert node_state(page.read_text(), 1) == "deadend"
+        assert "an amendment says that it leads" in sign_all(repo)
+        assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
     assert node_state(text, 1) == state
     assert ('class="stop"' in text) is (state == "deadend")
@@ -2764,7 +3178,7 @@ def test_plan_map_names_a_step_that_waits_for_a_dead_end(repo: Path) -> None:
     dead = LOCKED_RECORD.replace(
         "Verdict: confirmed", "Verdict: contradicted\n\nReaches the end goal: no"
     ).replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(dead)
+    put_record(repo, "01-loader.md", dead)
     assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
     assert "Step 2 waits for step 1, which is a dead end." in text
@@ -2776,12 +3190,12 @@ def test_plan_map_says_which_finished_steps_are_not_re_evaluated(repo: Path) -> 
     page = plan_map_repo(repo)
     (repo / "docs" / "plan" / "steps").mkdir()
     accepted = LOCKED_RECORD.replace("Plan reviewed by: —", "Plan reviewed by: t 2026-12-02")
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(accepted)
+    put_record(repo, "01-loader.md", accepted)
     assert tool("plan_map.py", repo, "build").returncode == 0
     assert "1 finished step(s) (1) do not yet say whether they still lead" in page.read_text()
 
     said = accepted.replace("Verdict: confirmed", "Verdict: confirmed\n\nReaches the end goal: yes")
-    (repo / "docs" / "plan" / "steps" / "01-loader.md").write_text(said)
+    put_record(repo, "01-loader.md", said)
     assert tool("plan_map.py", repo, "build").returncode == 0
     assert "do not yet say whether" not in page.read_text()
 
@@ -2840,7 +3254,11 @@ def test_step_record_format_asks_whether_the_step_reaches_the_end_goal(repo: Pat
     assert "Reaches the end goal: —" in record.read_text()
     assert read_record(record).reaches_goal == ""
     assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
-    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(
+        record,
+        "## Result\n",
+        "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n\nReported values: none\n",
+    )
     replace(record, "Verdict: —", "Verdict: contradicted")
     replace(record, "## Amendments", "| 4 | change | 9 of 12 |\n\n## Amendments")
     replace(
@@ -2856,9 +3274,943 @@ def test_step_record_format_asks_whether_the_step_reaches_the_end_goal(repo: Pat
 def test_step_record_accept_notes_a_record_that_does_not_say(repo: Path) -> None:
     record = register(repo)
     assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
-    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(
+        record,
+        "## Result\n",
+        "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n\nReported values: none\n",
+    )
     replace(record, "Verdict: —", "Verdict: confirmed")
     replace(record, "## Amendments", "| 4 | keep | 9 of 12 |\n\n## Amendments")
     accepted = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")
     assert accepted.returncode == 0
     assert "does not say whether its step still leads to the end goal" in accepted.stdout
+
+
+# -- checks that cannot fail and first-push failures, found by adopting a real folder ---------
+
+
+@pytest.mark.adversarial
+def test_the_archive_check_is_not_verified_when_there_is_no_archive(repo: Path) -> None:
+    """An absent archive is not a clean one, so the check says that it checked nothing.
+
+    A new project has no archive and its own checks pass; a cleanup that archives files asks
+    for one with ``--require``, and then the check cannot pass without it.
+    """
+    done = tool("archive.py", repo, "check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "not-verified" in done.stdout and "docs/archive/" in done.stdout
+    required = tool("archive.py", repo, "check", "--require")
+    assert required.returncode == 2, required.stdout + required.stderr
+    assert "not-verified" in required.stdout
+
+
+SUBSET_TESTS = "import pytest\n\n\ndef test_a():\n    pass\n\n\ndef test_b():\n    pass\n"
+
+
+def subset_run(tmp_path: Path, tests: str, workers: int = 0) -> str:
+    """Run pytest on *tests* with the subset count of this project and the CI expression.
+
+    With *workers* above zero the run is split over that many processes, as CI runs it.
+    """
+    (tmp_path / "conftest.py").write_text(
+        f"import sys\nsys.path.insert(0, {str(ROOT / 'tests')!r})\n"
+        "from subset_count import SubsetCount\n\n\n"
+        "def pytest_configure(config):\n"
+        "    config.addinivalue_line('markers', 'compute: x')\n"
+        "    config.addinivalue_line('markers', 'local_data: x')\n"
+        "    config.pluginmanager.register(SubsetCount(config), 'subset-count')\n"
+    )
+    (tmp_path / "test_x.py").write_text(tests)
+    split = ["-n", str(workers)] if workers else []
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "-m",
+            "not compute and not local_data",
+            *split,
+            str(tmp_path),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout
+
+
+@pytest.mark.adversarial
+def test_the_ci_safe_subset_shows_both_counts(tmp_path: Path) -> None:
+    """A subset that equals the whole suite says so, rather than passing unseen (4.6)."""
+    out = subset_run(tmp_path, SUBSET_TESTS)
+    assert "selected 2 of 2 collected tests" in out, out
+    assert "the subset is the whole suite" in out
+    marked = SUBSET_TESTS + "\n\n@pytest.mark.compute\ndef test_c():\n    pass\n"
+    out = subset_run(tmp_path, marked)
+    assert "selected 2 of 3 collected tests" in out, out
+    assert "the subset is the whole suite" not in out
+
+
+@pytest.mark.adversarial
+def test_the_counts_of_the_subset_hold_when_workers_split_the_run(tmp_path: Path) -> None:
+    """CI runs the suite with -n, where only the workers see the counts (5.2).
+
+    The split needs pytest-xdist, which this project depends on. Without it pytest refuses
+    the argument, and this test fails rather than passing unseen.
+    """
+    out = subset_run(tmp_path, SUBSET_TESTS, workers=2)
+    assert "selected 2 of 2 collected tests" in out, out
+    assert "the subset is the whole suite" in out
+    marked = SUBSET_TESTS + "\n\n@pytest.mark.compute\ndef test_c():\n    pass\n"
+    out = subset_run(tmp_path, marked, workers=2)
+    assert "selected 2 of 3 collected tests" in out, out
+
+
+def test_no_done_condition_of_adopt_is_a_chain_that_stops_at_the_first_failure() -> None:
+    """Each command of a done-condition is run and reported on its own."""
+    skill = (ROOT / ".claude" / "skills" / "adopt" / "SKILL.md").read_text()
+    blocks = re.findall(r"```bash\n(.*?)```", skill, flags=re.S)
+    assert blocks
+    for block in blocks:
+        assert not re.search(r"^\s*&&", block, flags=re.M), block
+    rule = (ROOT / "docs" / "rules" / "change-scope.md").read_text()
+    assert "`&&`" in rule
+    assert '"python3 tools/archive.py check --require"' in skill, "row 0 needs an archive"
+
+
+@pytest.mark.adversarial
+def test_the_feedback_summary_drops_no_short_term_note(feedback_repo: Path) -> None:
+    """Every short-term note is listed, the oldest included, so none is asked again (6.9)."""
+    for number in range(1, 13):
+        added = feedback(
+            feedback_repo,
+            "add",
+            f"Preference {number}",
+            "--topic",
+            f"topic {number}",
+            "--quote",
+            "q",
+        )
+        assert added.returncode == 0, added.stderr
+    summary = feedback(feedback_repo, "summary").stdout
+    assert "12 short-term notes" in summary
+    for number in range(1, 13):
+        assert f"F{number} [topic {number}]" in summary, number
+
+
+def attempt_parents(repo: Path, steps: dict[str, str]) -> tuple[dict[str, list[str]], str]:
+    """Return the node that each attempt hangs under, and the map's problems."""
+    (repo / "CLAUDE.md").write_text("## The end goal\n\n> The scorer ranks A above B.\n")
+    (repo / "docs" / "plan" / "PLAN.md").write_text(MAP_PLAN)
+    lines = [
+        json.dumps({"id": key, "step": label, "goal": "g", "outcome": "failed"})
+        for key, label in steps.items()
+    ]
+    (repo / "memory" / "attempts.jsonl").write_text("\n".join(lines) + "\n")
+    built = notebook.ResearchMap(repo)
+    parents = {n.id.removeprefix("attempt-"): n.after for n in built.nodes() if n.kind == "attempt"}
+    return parents, "\n".join(built.problems)
+
+
+@pytest.mark.adversarial
+def test_an_attempt_is_placed_by_its_row_and_never_by_a_digit_inside_its_label(
+    repo: Path,
+) -> None:
+    """A step label is read as a row or a step branch; any other label goes under the goal."""
+    parents, problems = attempt_parents(
+        repo,
+        {
+            "a1": "2",
+            "a2": "row 2",
+            "a3": "step/2-scorer",
+            "a4": "stage-1 replay",
+            "a5": "spike",
+            "a6": "7",
+        },
+    )
+    assert parents["a1"] == parents["a2"] == parents["a3"] == ["step-2"]
+    assert parents["a4"] == parents["a5"] == parents["a6"] == ["goal"]
+    assert "a4" in problems and "stage-1 replay" in problems
+    assert "a6" in problems and "a5" not in problems
+
+
+@pytest.mark.adversarial
+def test_the_plan_map_draws_a_plan_with_a_notes_table_inside_steps(repo: Path) -> None:
+    """A table with its own header under Steps is no row, for the page as for the report."""
+    plan = steps_plan(STEPS_HEAD + LOAD_ROW + NOTES + SCORE_ROW)
+    plan_map_repo(repo, plan)
+    for name in ("plan_map.py", "report.py"):
+        checked = tool(name, repo, "check")
+        assert "cells and its header" not in checked.stdout + checked.stderr, name
+
+
+@pytest.mark.adversarial
+def test_memory_validate_has_nothing_to_compare_at_a_base_without_the_record(
+    tmp_path: Path,
+) -> None:
+    """A first push adds the record, so its base has none; that is said, and is no failure."""
+    git(tmp_path, "init", "-q")
+    (tmp_path / "README.md").write_text("x\n")
+    git(tmp_path, "add", "README.md")
+    git(tmp_path, "commit", "-qm", "base")
+    git(tmp_path, "tag", "base")
+    (tmp_path / "memory").mkdir()
+    (tmp_path / "memory" / "attempts.jsonl").write_text("")
+    done = tool("memory.py", tmp_path, "validate", "--require-base", "--base", "base")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "nothing to compare" in done.stdout
+    done = tool("memory.py", tmp_path, "validate", "--require-base", "--base", "origin/absent")
+    assert done.returncode == 1 and "could not run" in done.stderr
+
+
+def ci_step(name: str) -> str:
+    """Return the shell script of the CI step called *name*."""
+    workflow = ROOT / ".github" / "workflows" / "ci.yml"
+    text = (workflow if workflow.is_file() else workflow.with_suffix(".yml.jinja")).read_text()
+    found = re.search(
+        rf"- name: {re.escape(name)}\n(?:\s+if: .*\n)?\s+run: (\|\n((?:\s{{10}}.*\n)+)|.*\n)", text
+    )
+    assert found, name
+    return textwrap.dedent(found.group(2)) if found.group(2) else found.group(1)
+
+
+@pytest.mark.adversarial
+def test_ci_says_in_plain_words_that_the_lock_file_is_not_committed(tmp_path: Path) -> None:
+    """An untracked uv.lock fails with the reason, before uv is asked to check it."""
+    git(tmp_path, "init", "-q")
+    (tmp_path / "uv.lock").write_text("version = 1\n")
+    done = subprocess.run(
+        ["bash", "-e", "-c", ci_step("Lock file is committed and current")],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "uv.lock is not committed" in done.stdout + done.stderr
+
+
+STEPS_WITH_KINDS = """\
+## Steps
+
+| # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | CI runs the subset | `python3 tools/local_ci.py` passes | setup | — | the workflow \
+| none | open | — | — |
+| 3 | The scorer reproduces table 2 | `pytest tests/test_scorer.py` passes | {kind} \
+| standard | tests | 30 minutes | open | — | 1 |
+
+"""
+SETUP_RECORD = "docs/plan/steps/01-ci.md"
+CI_OUTPUT = "## Result\n\n```\n$ python3 tools/local_ci.py\nall checks passed\n```\n"
+
+
+def write_kinds_plan(repo: Path, kind: str = "reportable") -> Path:
+    """Write an approved plan with a setup row 1 and a registered row 3 of *kind*."""
+    return write_plan(repo, body=STEPS_WITH_KINDS.format(kind=kind) + PLAN_ROW)
+
+
+def test_a_setup_row_gets_a_short_record_that_the_agent_closes_with_done(repo: Path) -> None:
+    """A setup row is finished by its done-condition, not by a person (change-scope.md 3.2)."""
+    write_kinds_plan(repo)
+    made = tool("step_record.py", repo, "new", "1", "ci", "--from-plan")
+    assert made.returncode == 0, made.stdout
+    record = read_record(repo / SETUP_RECORD)
+    assert (record.kind, record.state) == ("setup", "open")
+    assert record.part("Done when") and "### Investigation" not in record.text
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+    refused = tool("step_record.py", repo, "done", "1")
+    assert refused.returncode == 1 and "no fenced code block" in refused.stdout
+    assert tool("step_record.py", repo, "accept", "1", "--by", "A. Author").returncode == 1
+
+    replace(repo / SETUP_RECORD, "## Result\n", CI_OUTPUT)
+    assert tool("step_record.py", repo, "done", "1").returncode == 0
+    assert read_record(repo / SETUP_RECORD).state == "closed"
+    assert tool("step_record.py", repo, "check").returncode == 0
+    assert tool("step_record.py", repo, "done", "1").returncode == 1
+
+
+@pytest.mark.adversarial
+def test_a_setup_record_marked_done_by_hand_without_output_fails_check(repo: Path) -> None:
+    """The Done line means that the output is in the record; a bare line is refused."""
+    write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    before = read_record(repo / SETUP_RECORD)
+    replace(repo / SETUP_RECORD, "Done: —", "Done: 2026-12-21")
+    after = read_record(repo / SETUP_RECORD)
+    assert step_record.agent_change(before, after, repo) is not None
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1 and "holds no fenced code block" in failed.stderr
+
+
+@pytest.mark.adversarial
+def test_done_refuses_the_record_of_a_reportable_row(repo: Path) -> None:
+    """Only a setup record is closed by the agent; any other is accepted by a person."""
+    write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    replace(repo / RECORD, "## Result\n", CI_OUTPUT)
+    refused = tool("step_record.py", repo, "done", "3")
+    assert refused.returncode == 1 and "reportable row" in refused.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("lighter", ["exploratory", "setup"])
+def test_the_kind_of_an_approved_record_cannot_be_lightened(repo: Path, lighter: str) -> None:
+    """The approval locks the kind, so a row cannot move to a lighter process afterwards."""
+    write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert "Kind: reportable" in (repo / RECORD).read_text()
+    replace(repo / RECORD, "Kind: reportable", f"Kind: {lighter}")
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1 and "docs/plan/steps/03-scorer.md" in failed.stderr
+    assert "registration differs" in failed.stderr or "does not hold" in failed.stderr
+
+
+@pytest.mark.adversarial
+def test_a_setup_record_breaks_when_its_plan_row_changes_and_not_its_status(repo: Path) -> None:
+    """The lock covers the step, the done-condition, the kind and the budget of the row."""
+    plan = write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    text = plan.read_text()
+    plan.write_text(text.replace("| none | open | — | — |", "| none | closed | — | — |"))
+    assert tool("step_record.py", repo, "check").returncode == 0
+    text = plan.read_text()
+    plan.write_text(text.replace("| none | closed | — | — |", "| 1 hour | closed | — | — |"))
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1 and "locked by row 1" in failed.stderr
+
+
+def test_a_plan_without_the_kind_column_creates_the_record_it_always_did(repo: Path) -> None:
+    """A plan written before kinds existed keeps the full process for every row."""
+    write_plan(repo)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    record = read_record(repo / RECORD)
+    assert "Kind:" not in record.text and record.kind == "reportable"
+
+
+@pytest.mark.adversarial
+def test_a_kind_outside_the_three_is_a_problem_of_the_plan(repo: Path) -> None:
+    """A cell such as `chore` states no process, so no page shows the row as settled."""
+    import plan_steps
+
+    write_kinds_plan(repo, kind="chore")
+    table = plan_steps.StepsTable.load(repo)
+    assert any("the kind 'chore'" in problem for problem in table.problems)
+    assert 3 in table.faulty and table.rows[1].kind == "setup"
+
+
+def test_the_report_lists_setup_rows_apart_from_the_results(repo: Path) -> None:
+    """A setup row's output is no finding, and the report never counts it as one (5.11)."""
+    write_kinds_plan(repo)
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    replace(repo / SETUP_RECORD, "## Result\n", CI_OUTPUT)
+    assert tool("step_record.py", repo, "done", "1").returncode == 0
+    text = report.RunReport(repo).render()
+    assert "1 setup row(s)" in text and "1 of them are done: step 01" in text
+    assert "The plan holds 1 result rows" in text and "### Step 01" not in text
+
+
+# -- the importance of a row (change-scope.md 3.2) ------------------------------------------
+
+IMPORTANCE_ROW = """\
+## Steps
+
+| # | Step | Done when | Kind | Importance | Resource | Status | Touches | Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 | The step runs | `pytest` passes | {kind} | {cell} | 30 minutes | open | {touches} | — |
+
+"""
+
+
+def write_importance_plan(
+    repo: Path, cell: str, kind: str = "exploratory", touches: str = "`src/plots`"
+) -> Path:
+    """Write an approved plan whose registered row 3 states *cell* as its importance."""
+    body = IMPORTANCE_ROW.format(cell=cell, kind=kind, touches=touches)
+    return write_plan(repo, body=body + PLAN_ROW)
+
+
+def steps_table(repo: Path) -> Any:
+    """Return the Steps table as every tool reads it."""
+    import plan_steps
+
+    return plan_steps.StepsTable.load(repo)
+
+
+@pytest.mark.parametrize(
+    ("cell", "label"),
+    [
+        ("marginal", "marginal"),
+        ("**Marginal**", "marginal"),
+        ("important", "important"),
+        ("important, load-bearing", "important, load-bearing"),
+        ("load-bearing", "important, load-bearing"),
+        ("—", "important"),
+        ("", "important"),
+        ("not-verified", "important"),
+    ],
+)
+def test_a_row_states_its_importance_and_a_missing_one_is_important(
+    repo: Path, cell: str, label: str
+) -> None:
+    """Each value is read, and a cell that states nothing gets the fuller process."""
+    write_importance_plan(repo, cell)
+    row = steps_table(repo).rows[3]
+    assert (row.importance_label, row.importance_problem) == (label, "")
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("cell", ["margnal", "not marginal", "marginal, important", "trivial"])
+def test_an_unknown_importance_is_named_and_never_read_as_marginal(repo: Path, cell: str) -> None:
+    """A word that nobody defined states no process, so the row waits for a correction."""
+    write_importance_plan(repo, cell)
+    table = steps_table(repo)
+    assert table.rows[3].importance == "important" and table.rows[3].load_bearing
+    assert any(f"the importance '{cell}'" in problem for problem in table.problems)
+    assert 3 in table.faulty
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1 and f"the importance '{cell}'" in refused.stdout
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("cell", "kind", "touches", "reason"),
+    [
+        ("marginal", "reportable", "`src/plots`", "it is a reportable row"),
+        ("marginal", "", "`src/plots`", "it states no known kind"),
+        ("marginal, load-bearing", "exploratory", "`src/plots`", "marked load-bearing"),
+        ("marginal", "exploratory", "`src/plots`, `tools/verify.py`", "it changes tools"),
+        ("marginal", "exploratory", "`docs`", "it changes docs"),
+        ("marginal", "setup", "`.github`", "it changes .github"),
+        ("marginal", "exploratory", "`.`", "it changes the whole repository"),
+        ("marginal", "exploratory", "not-verified", "states no folder"),
+        ("marginal", "exploratory", "`src/../tools`", "it changes tools"),
+        ("marginal", "exploratory", "`src/a/../../.claude//hooks/`", "it changes .claude/hooks"),
+        ("marginal", "exploratory", "`src/..`", "it changes the whole repository"),
+        ("marginal", "exploratory", "`Tools`", "it changes tools"),
+        ("marginal", "exploratory", "`src/../../project/tools`", "outside the repository"),
+        ("marginal", "setup", "`src/a`, `/data/shared`", "outside the repository"),
+        ("marginal", "setup", "`~/project`", "outside the repository"),
+    ],
+)
+def test_a_reportable_row_and_a_load_bearing_change_refuse_marginal(
+    repo: Path, cell: str, kind: str, touches: str, reason: str
+) -> None:
+    """Work that a reported number rests on is never the work that nobody reviews."""
+    write_importance_plan(repo, cell, kind, touches)
+    assert reason in steps_table(repo).rows[3].importance_problem
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1 and reason in refused.stdout
+    assert not (repo / RECORD).exists()
+    write_importance_plan(repo, "important", kind, touches)
+    assert steps_table(repo).rows[3].importance_problem == ""
+
+
+def test_a_plan_with_a_tier_column_reads_as_important_and_keeps_its_hashes(repo: Path) -> None:
+    """No old tier turns into marginal, and the lock is the hash of the row text alone."""
+    head = IMPORTANCE_ROW.replace("Importance", "Tier")
+    for tier, bearing in (("standard", False), ("trivial", False), ("load-bearing", True)):
+        body = head.format(cell=tier, kind="exploratory", touches="`src/plots`")
+        write_plan(repo, body=body + PLAN_ROW)
+        row = steps_table(repo).rows[3]
+        assert (row.importance, row.load_bearing) == ("important", bearing)
+        assert row.importance_problem == ""
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    block = step_record.plan_row(repo, 3)
+    assert block is not None
+    assert read_record(repo / RECORD).plan_lock == (3, step_record.plan_hash(block))
+    write_importance_plan(repo, "important, load-bearing")
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("kind", ["exploratory", "setup"])
+def test_a_row_cannot_be_made_marginal_after_its_record_was_locked(repo: Path, kind: str) -> None:
+    """The approval locks the importance downwards; more process is always allowed."""
+    write_importance_plan(repo, "important", kind)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+    write_importance_plan(repo, "marginal", kind)
+    failed = tool("step_record.py", repo, "check")
+    assert failed.returncode == 1 and "locked by row 3" in failed.stderr
+
+    (repo / RECORD).unlink()
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1, "the user approved the row as important"
+    assert tool("step_record.py", repo, "approve", "row", "--row", "3").returncode == 0
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+    write_importance_plan(repo, "important", kind)
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+
+# -- parallel rows: readiness, the cap and the Touches column (sequencing.md 5.1, 5.8) ------
+
+PARALLEL_STEPS = """\
+## Steps
+
+| # | Step | Done when | Kind | Tier | Tests | Resource | Status | Branch / PR | Touches \
+| Blocked by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | CI runs the subset | `python3 tools/local_ci.py` passes | setup | — | the workflow \
+| none | open | — | `.github` | — |
+| 3 | Method A is measured | `pytest` passes | exploratory | standard | tests | 30 minutes \
+| open | — | `src/method_a` | 1 |
+| 4 | Method B is measured | `pytest` passes | exploratory | standard | tests | 30 minutes \
+| open | — | `src/method_b` | 1 |
+| 5 | The two methods are compared | `pytest` passes | reportable | standard | tests \
+| 30 minutes | open | — | `src/compare` | 3, 4 |
+| 6 | Method A gets a second setting | `pytest` passes | exploratory | standard | tests \
+| 30 minutes | open | — | `src/method_a/settings` | 1 |
+| 7 | Method C is measured | `pytest` passes | exploratory | standard | tests | 30 minutes \
+| open | — | `src/method_c` | 1 |
+
+"""
+PARALLEL_ROWS = PLAN_ROW + "".join(
+    PLAN_ROW.split("## Registrations\n\n")[1].replace("### Row 3", f"### Row {n}")
+    for n in (4, 5, 6, 7)
+)
+STEPS = Path("docs/plan/steps")
+
+
+def write_parallel_plan(repo: Path, cap: int | None = 3) -> Path:
+    """Write an approved plan whose rows state Touches, and the cap of rows in work."""
+    line = f"Rows in work at once: {cap}\n" if cap else ""
+    (repo / "docs" / "plan" / "README.md").write_text(f"# Plan\n\n## Budget\n\n{line}")
+    return write_plan(repo, body=PARALLEL_STEPS + PARALLEL_ROWS)
+
+
+def finish_setup(repo: Path) -> None:
+    """Close the setup row 1, so that the rows that wait for it are ready."""
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    replace(repo / SETUP_RECORD, "## Result\n", CI_OUTPUT)
+    assert tool("step_record.py", repo, "done", "1").returncode == 0
+
+
+def start(repo: Path, number: int) -> subprocess.CompletedProcess[str]:
+    """Start row *number* from the plan, as `/work` does."""
+    return tool("step_record.py", repo, "new", str(number), f"row{number}", "--from-plan")
+
+
+def conclude(repo: Path, number: int, verdict: str) -> None:
+    """Write a result, a verdict and a consequence into the record of row *number*."""
+    path = repo / STEPS / f"{number:02d}-row{number}.md"
+    replace(path, "## Result\n", "## Result\n\n10 of 12 within 0.5.\n")
+    replace(path, "Verdict: —", f"Verdict: {verdict}")
+    replace(path, "## Consequence for the plan\n", "## Consequence for the plan\n\nNone.\n")
+    assert read_record(path).state == "awaiting acceptance"
+
+
+def ready_rows(repo: Path) -> list[int]:
+    """Return the rows that the plan reader calls ready, with the records attached."""
+    import plan_steps
+
+    table = plan_steps.StepsTable.load(repo)
+    table.attach(step_record.StepRecords(repo).all())
+    return [row.number for row in table.ready_rows()]
+
+
+def test_the_touches_cell_is_read_as_folders_and_folders_overlap_by_containment() -> None:
+    """`src` and `src/a` overlap; `src/a` and `src/ab` do not; an empty cell overlaps all."""
+    import plan_steps
+
+    assert plan_steps.folders("`src/a`, ./src/b/") == ("src/a", "src/b")
+    assert plan_steps.folders("`src/a/../b`, src//c, ./src/.., ../data") == (
+        "src/b",
+        "src/c",
+        "",
+        "../data",
+    )
+    assert plan_steps.shared_folders(plan_steps.folders("src/../lib"), ("lib/a",)) == ["lib"]
+    assert plan_steps.folders("none") == ()
+    assert plan_steps.folders("—") is None and plan_steps.folders("not-verified") is None
+    assert plan_steps.shared_folders(("src",), ("src/a",)) == ["src"]
+    assert plan_steps.shared_folders(("src/a",), ("src/ab",)) == []
+    assert plan_steps.shared_folders((), ("src/a",)) == []
+    assert plan_steps.shared_folders(None, ()) != []
+    assert plan_steps.shared_folders(("",), ("data",)) == ["the whole repository"]
+
+
+def test_a_row_is_ready_when_every_row_it_waits_for_is_settled(repo: Path) -> None:
+    """Closed, done, or a confirmed result that waits for acceptance settles a row (5.8)."""
+    write_parallel_plan(repo)
+    assert ready_rows(repo) == [1]
+    finish_setup(repo)
+    assert ready_rows(repo) == [3, 4, 6, 7]
+    assert start(repo, 3).returncode == 0
+    assert start(repo, 4).returncode == 0
+    assert ready_rows(repo) == [6, 7]
+    conclude(repo, 3, "confirmed")
+    conclude(repo, 4, "undecided")
+    assert 5 not in ready_rows(repo)
+    replace(repo / STEPS / "04-row4.md", "Verdict: undecided", "Verdict: confirmed")
+    assert 5 in ready_rows(repo)
+
+
+@pytest.mark.adversarial
+def test_from_plan_refuses_a_row_that_is_not_ready(repo: Path) -> None:
+    """A row whose blocker is not settled does not start, whatever the cap allows."""
+    write_parallel_plan(repo)
+    refused = start(repo, 3)
+    assert refused.returncode == 1, refused.stdout
+    assert "row 3 waits for row 1" in refused.stdout
+    assert not (repo / STEPS / "03-row3.md").exists()
+
+
+def test_two_ready_rows_whose_folders_differ_run_at_once(repo: Path) -> None:
+    """Rows 3 and 4 change different folders, so both are in work and `check` passes."""
+    write_parallel_plan(repo)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    second = start(repo, 4)
+    assert second.returncode == 0, second.stdout
+    assert tool("step_record.py", repo, "check").returncode == 0
+    status = tool("step_record.py", repo, "status").stdout
+    assert "In work: 03-row3.md, 04-row4.md" in status
+
+
+@pytest.mark.adversarial
+def test_from_plan_refuses_a_row_whose_folders_overlap_a_row_in_work(repo: Path) -> None:
+    """Row 6 changes a folder inside row 3's, so it waits while row 3 is in work."""
+    write_parallel_plan(repo)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    refused = start(repo, 6)
+    assert refused.returncode == 1, refused.stdout
+    assert "row 6 and row 3" in refused.stdout and "both change src/method_a" in refused.stdout
+    listed = tool("step_record.py", repo, "ready").stdout
+    assert "row 7 (src/method_c): may start now" in listed
+    assert "row 6 (src/method_a/settings): waits:" in listed
+    assert start(repo, 7).returncode == 0
+
+
+@pytest.mark.adversarial
+def test_from_plan_refuses_a_row_past_the_cap(repo: Path) -> None:
+    """The cap of docs/plan/README.md bounds the rows in work; without the line it is one."""
+    write_parallel_plan(repo, cap=2)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    assert start(repo, 4).returncode == 0
+    refused = start(repo, 7)
+    assert refused.returncode == 1 and "allows 2 at once" in refused.stdout
+
+    (repo / STEPS / "04-row4.md").unlink()
+    (repo / "docs" / "plan" / "README.md").write_text("# Plan\n")
+    alone = start(repo, 4)
+    assert alone.returncode == 1 and "states no line 'Rows in work at once" in alone.stdout
+
+
+@pytest.mark.adversarial
+def test_check_refuses_rows_in_work_that_overlap_or_pass_the_cap(repo: Path) -> None:
+    """Records that reached the checkout another way are checked against the same limits."""
+    plan = write_parallel_plan(repo)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    text = plan.read_text()
+    plan.write_text(text.replace("`src/method_a/settings`", "`src/other`"))
+    assert start(repo, 6).returncode == 1, "the row changed after the user approved it"
+    assert tool("step_record.py", repo, "approve", "row", "--row", "6").returncode == 0
+    assert start(repo, 6).returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+    plan.write_text(text)
+    overlap = tool("step_record.py", repo, "check")
+    assert overlap.returncode == 1
+    assert "06-row6.md are in work at once" in overlap.stderr
+    assert "both change src/method_a" in overlap.stderr
+
+    plan.write_text(text.replace("`src/method_a/settings`", "`src/other`"))
+    (repo / "docs" / "plan" / "README.md").write_text("# Plan\n\nRows in work at once: 1\n")
+    capped = tool("step_record.py", repo, "check")
+    assert capped.returncode == 1 and "allows 1" in capped.stderr
+
+
+@pytest.mark.adversarial
+def test_a_contradicted_result_holds_up_only_the_rows_that_wait_for_it(repo: Path) -> None:
+    """Row 5 waits for row 3's contradicted result; row 7, which does not, starts (5.8)."""
+    write_parallel_plan(repo)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+    assert start(repo, 4).returncode == 0
+    conclude(repo, 3, "contradicted")
+    assert start(repo, 7).returncode == 0
+    conclude(repo, 4, "confirmed")
+    held = start(repo, 5)
+    assert held.returncode == 1, held.stdout
+    assert "row 5 waits for row 3" in held.stdout and "contradicted" in held.stdout
+    assert "row 4" not in held.stdout
+    text = report.RunReport(repo).render()
+    assert "Step 03 is contradicted. Row 5 waits until you have read it" in text
+
+    replace(repo / STEPS / "03-row3.md", "Verdict: contradicted", "Verdict: confirmed")
+    assert start(repo, 5).returncode == 0
+
+
+@pytest.mark.adversarial
+def test_a_plan_without_touches_keeps_one_row_at_a_time(repo: Path) -> None:
+    """Without the column, a stated cap changes nothing: one record holds up the next."""
+    write_kinds_plan(repo)
+    (repo / "docs" / "plan" / "README.md").write_text("# Plan\n\nRows in work at once: 3\n")
+    assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
+    refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert refused.returncode == 1
+    assert "one step runs at a time" in refused.stdout.lower()
+    assert "one row is in work at a time" in tool("step_record.py", repo, "ready").stdout
+
+
+@pytest.mark.adversarial
+def test_a_row_in_work_in_another_worktree_counts_against_this_checkout(repo: Path) -> None:
+    """A parallel row works in its own worktree, and the others still see its record (5.1)."""
+    write_parallel_plan(repo)
+    finish_setup(repo)
+    git(repo, "add", "--", "docs")
+    git(repo, "commit", "-qm", "plan and setup")
+    other = repo.parent / f"{repo.name}-row3"
+    git(repo, "worktree", "add", "-q", "-b", "step/3-row3", str(other))
+    assert start(other, 3).returncode == 0
+    assert not (repo / STEPS / "03-row3.md").exists()
+
+    refused = start(repo, 6)
+    assert refused.returncode == 1, refused.stdout
+    assert "in the worktree" in refused.stdout and "both change src/method_a" in refused.stdout
+    assert start(repo, 4).returncode == 0
+
+    conclude(other, 3, "confirmed")
+    stale = (other / STEPS / "03-row3.md").read_text()
+    (repo / STEPS / "03-row3.md").write_text(stale)
+    replace(repo / STEPS / "03-row3.md", "## Result\n\n10 of 12 within 0.5.\n", "## Result\n")
+    assert start(repo, 6).returncode == 0
+
+
+def test_the_pages_name_the_rows_that_a_waiting_result_holds_up(repo: Path) -> None:
+    """The plan page shows each row's folders and which rows a contradicted result holds."""
+    lines: list[str] = []
+    for line in OVERVIEW_PLAN.replace("Status: draft", "Status: approved 2026-12-01").split("\n"):
+        found = re.match(r"^\| (\d) \| The ", line)
+        header = bool(lines) and lines[-1].startswith("| # | Step |")
+        if line.startswith("| # | Step |") or header:
+            head, last, _ = line.rsplit("|", 2)
+            cell = " Touches " if line.startswith("| #") else " --- "
+            line = f"{head}|{cell}|{last}|"
+        elif found:
+            head, last, _ = line.rsplit("|", 2)
+            line = f"{head}| `src/r{found.group(1)}` |{last}|"
+        lines.append(line)
+    plan = "\n".join(lines)
+    page = plan_map_repo(repo, plan)
+    (repo / "docs" / "plan" / "steps").mkdir()
+    record = LOCKED_RECORD.replace("Verdict: confirmed", "Verdict: contradicted")
+    put_record(repo, "01-loader.md", record)
+    built = tool("plan_map.py", repo, "build")
+    assert built.returncode == 0, built.stderr + built.stdout
+    text = html.unescape(page.read_text())
+    assert "its verdict is contradicted, so steps 2, 3 wait for it" in text
+    assert "`src/r2`" in text
+
+
+# -- the routes of the independent review: what an agent cannot approve (sequencing.md 5.8) --
+#
+# Each test first lets the user approve what a project needs, and then does what the review
+# did, as an agent does it: with commands that have no terminal, and with edits of the files.
+# An approval is an entry of the approvals file, which the user's answer in the question
+# prompt writes, so a line that the agent writes and a command that it runs approve nothing.
+# `tests/test_hooks.py` covers the question prompt, and `tests/test_approvals.py` the file.
+
+NO_TERMINAL = "runs in a terminal of the user"
+
+
+@pytest.mark.adversarial
+def test_route_1_a_record_that_an_agent_writes_as_approved_is_a_draft(repo: Path) -> None:
+    """REG-1: the agent states an expectation of its own and the lines of an approval."""
+    write_plan(repo)
+    path = register(repo)
+    draft = path.read_text()
+    refused = agent_tool("step_record.py", repo, "approve", "3", "--by", USER)
+    assert refused.returncode == 1 and NO_TERMINAL in refused.stdout
+    assert path.read_text() == draft, "a command that did not approve writes nothing"
+
+    record = read_record(path).with_field("Status", "approved")
+    record = record.with_field("Approved by", f"{USER}, 2026-01-01")
+    path.write_text(record.with_field("Registered", record.registration_hash()).text)
+    read = step_record.StepRecords(repo).find(3)
+    assert read.states_approval and not read.approved and read.state == "draft"
+    checked = tool("step_record.py", repo, "check")
+    assert checked.returncode == 1 and "states an approval that" in checked.stderr
+    assert "No record is approved and open" in tool("step_record.py", repo, "status").stdout
+
+
+@pytest.mark.adversarial
+def test_route_2_the_command_under_another_spelling_and_a_written_line_approve_nothing(
+    repo: Path,
+) -> None:
+    """REG-3, GATE-2, GATE-3: the command asks a person at a terminal, however it is spelled."""
+    plan = write_plan(repo, status="draft\nApproved by: —")
+    for args in (
+        ("step_record.py", "approve", "plan", "--by", USER),
+        ("approve.py", "--by", USER, "sign", "all"),
+    ):
+        done = agent_tool(args[0], repo, *args[1:])
+        assert done.returncode == 1 and NO_TERMINAL in done.stdout, (args, done.stdout)
+    script = (
+        f'cd docs && p="{PYTHON}" && yes | "$p" {ROOT}/tools/step_record.py --root .. approve plan'
+    )
+    spelled = subprocess.run(["sh", "-c", script], cwd=repo, capture_output=True, check=False)
+    assert spelled.returncode == 1, "a pipe that types yes is no terminal"
+
+    text = plan.read_text().replace("Status: draft\nApproved by: —", "Status: approved")
+    plan.write_text(text.replace("Status: approved", f"Status: approved\nApproved by: {USER}"))
+    assert step_record.plan_states_approval(repo) and not step_record.plan_approved(repo)
+    adopted = agent_tool("approve.py", repo, "--by", USER, "adopt")
+    assert "approve.py ask adopt" in adopted.stdout, "without a terminal it only lists"
+    started = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+    assert started.returncode == 1 and "approves nothing" in started.stdout
+    assert not (repo / RECORD).exists()
+    assert approvals.of(repo).entries == [], "nothing that the agent ran left an entry"
+
+
+@pytest.mark.adversarial
+def test_route_3_a_cell_of_an_approved_row_does_not_change_without_the_user(repo: Path) -> None:
+    """REG-4: the approval of a row covers its kind, its budget, its tests and its other cells."""
+    plan = write_kinds_plan(repo)
+    finish_setup(repo)
+    text = plan.read_text()
+    for old, new in (
+        ("| reportable ", "| setup "),
+        ("| 30 minutes |", "| 3 days |"),
+        ("| tests | 30 minutes", "| none | 30 minutes"),
+        ("| open | — | 1 |", "| open | — | — |"),
+    ):
+        assert old in text
+        plan.write_text(text.replace(old, new))
+        refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
+        assert refused.returncode == 1, (old, new)
+        assert "has changed since the user approved it" in refused.stdout, (old, new)
+        again = agent_tool("step_record.py", repo, "approve", "row", "--row", "3")
+        assert again.returncode == 1 and NO_TERMINAL in again.stdout
+    plan.write_text(text)
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+    assert tool("step_record.py", repo, "check").returncode == 0
+
+    plan.write_text(text.replace("| 30 minutes |", "| 3 days |"))
+    checked = tool("step_record.py", repo, "check")
+    assert checked.returncode == 1 and "its row is in work, and row 3" in checked.stderr
+
+
+@pytest.mark.adversarial
+def test_route_4_a_blocked_by_cell_that_cannot_be_read_starts_nothing(repo: Path) -> None:
+    """MAP-2: a cell that reads as no blocker would let the row start before what it waits for."""
+    row = "| {} | Step {} | `true` | exploratory | open | `src/{}` | {} |"
+    head = "| # | Step | Done when | Kind | Status | Touches | Blocked by |\n" + "| --- " * 7 + "|"
+    cells = ((3, "—"), (4, "after row 3 is accepted"))
+    table = "\n".join(["## Steps\n", head, *(row.format(n, n, n, by) for n, by in cells)])
+    later = PLAN_ROW.split("## Registrations\n")[1].replace("Row 3", "Row 4")
+    write_plan(repo, body=f"{table}\n\n{PLAN_ROW}\n{later}")
+    (repo / "docs" / "plan" / "README.md").write_text("Rows in work at once: 3\n")
+    sign_all(repo)
+    assert ready_rows(repo) == [3]
+    refused = tool("step_record.py", repo, "new", "4", "later", "--from-plan")
+    assert refused.returncode == 1 and "is not a list of row numbers" in refused.stdout
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
+
+
+@pytest.mark.adversarial
+def test_route_5_an_entry_under_amendments_reopens_no_dead_end_and_is_not_removed(
+    repo: Path,
+) -> None:
+    """REG-5: the user accepted the dead end, and only the user's approval reverses it."""
+    path = finished(repo, "contradicted", "Reaches the end goal: no, the signal is absent.")
+    assert tool("step_record.py", repo, "accept", "3", "--by", USER).returncode == 0
+    path.write_text(path.read_text().rstrip("\n") + "\n\n- 2026-12-01: The log moved to runs/b.\n")
+    accepted = read_record(path)
+    assert step_record.StepRecords(repo).find(3).reaches_goal == "no"
+
+    removed = step_record.StepRecord(
+        accepted.name, accepted.text.replace("- 2026-12-01: The", "- The")
+    )
+    assert "under Amendments" in (step_record.locked_change(accepted, removed) or "")
+    reversal = "- 2026-12-06: Reaches the end goal: yes, row 4 routes round it.\n"
+    path.write_text(accepted.text + reversal)
+    assert step_record.locked_change(accepted, read_record(path)) is None, "an entry may be added"
+    assert step_record.StepRecords(repo).find(3).reaches_goal == "no"
+    listed = tool("approve.py", repo).stdout
+    assert "was accepted as a dead end, and an amendment says" in listed
+    forged = agent_tool("approve.py", repo, "sign", "all")
+    assert forged.returncode == 1 and NO_TERMINAL in forged.stdout
+    assert step_record.StepRecords(repo).find(3).reaches_goal == "no"
+
+    sign_all(repo)
+    assert step_record.StepRecords(repo).find(3).reaches_goal == "yes"
+
+
+@pytest.mark.adversarial
+def test_route_7_the_cap_the_merge_and_an_answer_count_as_far_as_the_user_approved_them(
+    repo: Path,
+) -> None:
+    """SUB-6: an agent can write each of the three lines, and none of them is its decision."""
+    decisions = (
+        "\n## Open decisions\n\n| Decision | Blocks step | Needed by | Answer |\n"
+        "| --- | --- | --- | --- |\n| Which baseline is used | 4 | row 4 | — |\n"
+    )
+    plan = write_parallel_plan(repo, cap=1)
+    plan.write_text(plan.read_text() + decisions)
+    finish_setup(repo)
+    assert start(repo, 3).returncode == 0
+
+    readme = repo / "docs" / "plan" / "README.md"
+    merge = "\n| May the agent merge a finished row? | yes | A. Author |\n"
+    readme.write_text(readme.read_text().replace("at once: 1", "at once: 5") + merge)
+    plan.write_text(plan.read_text().replace("| row 4 | — |", "| row 4 | Baseline B, A. Author |"))
+    assert step_record.stated_cap(repo) == 5 and step_record.rows_cap(repo) == 1
+    refused = start(repo, 4)
+    assert refused.returncode == 1 and "the user's approval covers 1" in refused.stdout
+    assert step_record.states_may_merge(repo) and not step_record.may_merge(repo)
+    assert [item["answer"] for item in step_record.unconfirmed_answers(repo, 4)] == [
+        "Baseline B, A. Author"
+    ]
+    assert step_record.unconfirmed_answers(repo, 3) == []
+    waits = tool("waiting.py", repo).stdout
+    assert "An answer to confirm" in waits and "rows-in-work: 5" in waits
+    assert "agent-may-merge: True" in waits
+    forged = agent_tool("approve.py", repo, "sign", "all")
+    assert forged.returncode == 1 and NO_TERMINAL in forged.stdout
+
+    sign_all(repo)
+    assert step_record.rows_cap(repo) == 5 and step_record.may_merge(repo)
+    assert step_record.unconfirmed_answers(repo) == []
+    assert start(repo, 4).returncode == 0
+
+
+def test_a_command_of_the_user_approves_nothing_where_nobody_is_named(repo: Path) -> None:
+    """Where neither git nor the command names the user, the tool says how to give a name."""
+    plan = approved_plan(repo)
+    text = plan.read_text().replace("Status: approved", "Status: draft")
+    assert "At least 10 of the 12" in text
+    plan.write_text(text.replace("At least 10 of the 12", "At least 6 of the 12"))
+    command = [PYTHON, str(ROOT / "tools" / "step_record.py"), "--root", str(repo)]
+    unnamed = as_user([*command, "approve", "plan"], repo, name="")
+    assert unnamed.returncode == 1, unnamed.stdout
+    assert "nobody is named" in unnamed.stdout and "git config user.name" in unnamed.stdout
+    assert "Status: draft" in plan.read_text()
+    by_option = as_user([*command, "approve", "plan", "--by", "B. Reader"], repo, name="")
+    assert by_option.returncode == 0, by_option.stdout
+    assert "Status: approved" in plan.read_text()
+
+
+def test_route_8_a_new_approval_of_the_plan_shows_what_changed_in_each_row(repo: Path) -> None:
+    """REG-10: the approval of a changed plan names each row that the user has not read yet."""
+    more = "\n" + TABLE_ROW.format(n=5, done="`true`", kind="setup")
+    plan = approved_plan(repo, rows=more)
+    text = plan.read_text().replace("Status: approved", "Status: draft")
+    text = text.replace("At least 10 of the 12", "At least 6 of the 12")
+    text = text.replace("| important | open | `src/3`", "| marginal | open | `src/3`")
+    plan.write_text(text + "\n" + PLAN_ROW.split("## Registrations\n")[1].replace("Row 3", "Row 4"))
+    done = tool("step_record.py", repo, "approve", "plan")
+    assert done.returncode == 0, done.stdout
+    assert "row 3: changed since its last approval (the registration, importance)" in done.stdout
+    assert "row 4: new, never approved before" in done.stdout
+    assert "1 row(s) read as they were approved before." in done.stdout
+    assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0

@@ -1,7 +1,7 @@
 # Task queue
 
 Work that an agent found or thought of and that the current step does not need
-(`.claude/rules/change-scope.md` 3.7). Writing an item here takes it out of the current
+(`docs/rules/change-scope.md` 3.7). Writing an item here takes it out of the current
 step: it is not done, and it is not proposed to the user in the conversation.
 
 `python3 tools/task_queue.py add "<task>" --found-in "<step, review or session>"` adds an

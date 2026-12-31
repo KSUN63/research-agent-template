@@ -1,0 +1,27 @@
+8 shared repositories were built, and 0 of them changed
+ok     nothing is broken: every test passes
+ok     the list of worktrees outlives one reading of the plan: 2 test(s) fail, such as
+         test_a_new_reading_of_the_plan_sees_a_row_that_has_started_since
+         test_next_does_not_ask_git_for_the_worktrees_once_more_for_each_row
+ok     a linked worktree is taken for the main checkout: 1 test(s) fail, such as
+         test_a_command_in_a_worktree_reads_the_plan_of_the_lead
+ok     the records in other worktrees are not seen: 4 test(s) fail, such as
+         test_a_new_reading_of_the_plan_sees_a_row_that_has_started_since
+         test_next_does_not_ask_git_for_the_worktrees_once_more_for_each_row
+         test_the_cap_counts_tickets
+         test_tickets_that_share_a_folder_take_turns
+ok     a row starts although its folder is in use: 8 test(s) fail, such as
+         test_a_follow_up_goes_to_the_agent_that_ended_the_row
+         test_a_new_reading_of_the_plan_sees_a_row_that_has_started_since
+         test_a_ticket_waits_until_the_one_before_it_has_joined
+         test_marginal_is_refused_for_a_ticket_as_for_a_row
+ok     important work ends without a review: 10 test(s) fail, such as
+         test_a_change_after_the_review_is_noticed
+         test_a_follow_up_is_reviewed_when_it_changes_the_work
+         test_a_load_bearing_row_needs_two_reviewers
+         test_a_marginal_ticket_that_nobody_approved_needs_what_important_work_needs
+ok     a ticket ends although the verify command fails: 18 test(s) fail, such as
+         test_a_check_that_cannot_run_is_not_a_pass
+         test_a_failing_full_form_keeps_the_run_open
+         test_a_full_form_that_is_cut_off_leaves_no_earlier_pass
+         test_a_marginal_ticket_ends_on_the_fast_form

@@ -1,4 +1,4 @@
-# CI-safe subset only, per .claude/rules/sequencing.md 5.2.
+# CI-safe subset only, per docs/rules/sequencing.md 5.2.
 #
 # The jobs here need no accelerator, no model weights, no private dependency, no shared
 # filesystem and no data file. Tests that need one of those carry the marker `compute` or
@@ -28,15 +28,20 @@ jobs:
           enable-cache: true
 
       - name: Lock file is committed and current
-        run: uv lock --check
+        run: |
+          git ls-files --error-unmatch uv.lock > /dev/null 2>&1 || {
+            echo "uv.lock is not committed. Run uv lock and commit uv.lock (memory-and-data.md 6.7)."
+            exit 1
+          }
+          uv lock --check
 
       - name: Sync
         run: uv sync --all-extras
 
-      # Lint, format and types are compared with .baseline.json, which an adopted folder
-      # records once (/adopt, row 0). Without that file every finding fails, as the plain
-      # ruff and mypy commands do.
-      - name: Lint, format and types, against the committed baseline
+      # Lint, format, the repeated rules and types are compared with .baseline.json, which an
+      # adopted folder records once (/adopt, row 0). Without that file every finding fails, as
+      # the plain ruff and mypy commands do.
+      - name: Lint, format, rules and types, against the committed baseline
         run: uv run python tools/baseline.py check
 
       - name: Import boundaries
@@ -78,9 +83,25 @@ jobs:
         if: github.event_name != 'pull_request'
         run: python3 tools/runs.py check
 
+      - name: The receipts of the reviews are valid and none was changed or removed
+        if: github.event_name == 'pull_request'
+        run: python3 tools/review.py check --base "origin/${{ github.base_ref }}"
+
+      - name: The receipts of the reviews are valid
+        if: github.event_name != 'pull_request'
+        run: python3 tools/review.py check
+
       - name: Frozen value changes carry a decision-log entry
         if: github.event_name == 'pull_request'
         run: python3 tools/check_frozen.py --base "origin/${{ github.base_ref }}"
+
+      - name: No committed check changed without an agreement
+        if: github.event_name == 'pull_request'
+        run: python3 tools/check_locks.py --base "origin/${{ github.base_ref }}"
+
+      - name: The baseline of findings only falls
+        if: github.event_name == 'pull_request'
+        run: python3 tools/baseline.py ratchet --base "origin/${{ github.base_ref }}"
 
       - name: Step records keep their locked registration
         if: github.event_name == 'pull_request'
@@ -96,8 +117,15 @@ jobs:
       - name: The task queue keeps its format
         run: python3 tools/task_queue.py check
 {% endraw %}
-      - name: Tests, CI-safe subset
-        run: uv run pytest -m "not compute and not local_data" -q
+      - name: The real unit and the fast checks
+        run: python3 tools/verify.py --fast
 
-      - name: Adversarial battery
-        run: uv run pytest -m "adversarial and not compute and not local_data" -q
+      # One worker process per core, and at most eight, because tools/verify.py runs these
+      # steps on a machine that other people may share. Two tests that use the same file, port
+      # or device can fail when they run at once; sequencing.md 5.2 says what to do then.
+      - name: Tests, CI-safe subset
+        run: uv run pytest -m "not compute and not local_data" -q -n auto --maxprocesses 8
+
+      # The step above ran these tests. This one counts them, and fails when there are none.
+      - name: The suite holds adversarial tests
+        run: uv run pytest -m "adversarial and not compute and not local_data" -qq --collect-only

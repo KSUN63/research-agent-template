@@ -1,0 +1,108 @@
+## Run 1
+
+--- the session starts a turn
+  tickets.py next
+  tickets.py start 1 2 4
+  START row-worker background=True: Row 1: densities table
+  START row-worker background=True: Row 2: batch job table
+  START row-worker background=True: Row 4: dataset label
+  tickets.py agent 1 aeb2caf96f973d80d 
+  tickets.py agent 2 a6aecb8a0f337f888 
+  tickets.py agent 4 a5e1bad3fe64e1a4a 
+  tickets.py check
+  -> RUN CONTINUES (turn 1 of 25)
+--- background work ended: Row 2: batch job table
+--- the session starts a turn
+  tickets.py next
+--- background work ended: Row 4: dataset label
+  tickets.py watch
+  tickets.py check
+  -> RUN CONTINUES (turn 2 of 25)
+--- background work ended: Row 1: densities table
+--- the session starts a turn
+  tickets.py next
+  tickets.py next 
+  tickets.py check
+  merge: git merge --no-edit step/1-the-densities-of-water-ethanol && python3 tools_trial/rows.py tests/fixtures/a.csv 3 && pytho
+  -> RUN CONTINUES (turn 3 of 25)
+RESULT success turns=8 minutes=0.3
+RESULT success turns=4 minutes=0.1
+RESULT success turns=4 minutes=0.1
+--- background work ended: the watch
+--- the session starts a turn
+  tickets.py next
+  tickets.py wake 2
+  WAKE a6aecb8a0f337f888: Row 2. The wait is over: `test -s <project>/.claude/worktrees/2-the-batch-job-nohup-python3/tests/fixtures/b.c
+  tickets.py check
+  -> RUN CONTINUES (turn 4 of 25)
+--- background work ended: Row 2: batch job table
+--- the session starts a turn
+  tickets.py next
+  tickets.py next
+  merge: git merge --no-ff -m "Merge row 2: batch job table
+  tickets.py next
+  tickets.py start 3
+  START row-worker background=True: Row 3: join tables
+  tickets.py agent 3 a7fb51ec2a3f001ed 
+  tickets.py check
+  -> RUN CONTINUES (turn 5 of 25)
+--- background work ended: Row 3: join tables
+--- the session starts a turn
+  tickets.py next
+  tickets.py next 
+  tickets.py check
+  merge: git merge --no-edit step/3-the-two-tables-are-joined && python3 tools_trial/rows.py tests/fixtures/joined.csv 6 && git s
+  -> RUN WAITS (turn 6 of 25)
+RESULT success turns=6 minutes=0.1
+RESULT success turns=10 minutes=0.4
+RESULT success turns=3 minutes=0.2
+{'starts of a turn': 6, 'subagents started': 4, 'events of subagents': 128, 'verdicts': 6, 'background work that ended': 6, 'results': 6, 'agents woken': 1}
+
+## Run 2
+
+--- the session starts a turn
+  tickets.py next
+  tickets.py answer 4 "densities-298K"
+  tickets.py next
+  tickets.py reopen -h
+  tickets.py reopen 1 --reason "User follow-up: check that all three densities in tests/fixtures/a.csv are above zero, and
+  WAKE a5e1bad3fe64e1a4a: Row 4. You asked: What text should tests/fixtures/label.txt hold as the label of the data set? Recommendation:
+  WAKE aeb2caf96f973d80d: Row 1. The ticket is reopened: User follow-up: check that all three densities in tests/fixtures/a.csv are abov
+  tickets.py check
+  -> RUN CONTINUES (turn 7 of 25)
+--- background work ended: Row 1: densities table
+--- the session starts a turn
+  tickets.py next
+  tickets.py check
+  merge: git merge --no-edit step/1-the-densities-of-water-ethanol && git status --short && python3 tools/tickets.py check
+  -> RUN CONTINUES (turn 8 of 25)
+--- background work ended: Row 4: dataset label
+--- the session starts a turn
+  merge: git merge -m "Merge row 4: data set label
+  tickets.py next
+  tickets.py check
+  -> RUN DONE (turn 9 of 25)
+  tickets.py check
+  -> RUN DONE (turn 10 of 25)
+RESULT success turns=6 minutes=0.2
+RESULT success turns=3 minutes=0.1
+RESULT success turns=8 minutes=0.3
+{'starts of a turn': 3, 'agents woken': 2, 'events of subagents': 52, 'verdicts': 4, 'background work that ended': 2, 'results': 3}
+
+## Run 3
+
+--- the session starts a turn
+  tickets.py check
+  -> RUN CONTINUES (turn 1 of 4)
+--- /goal: not met, so the next turn starts
+  tickets.py check
+  -> RUN CONTINUES (turn 2 of 4)
+--- /goal: not met, so the next turn starts
+  tickets.py check
+  -> RUN CONTINUES (turn 3 of 4)
+--- /goal: not met, so the next turn starts
+  tickets.py check
+  -> RUN SPENT (turn 4 of 4)
+RESULT success turns=8 minutes=0.4
+{'starts of a turn': 1, 'verdicts': 4, 'turns started by /goal': 3, 'results': 1}
+

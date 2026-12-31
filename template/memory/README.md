@@ -5,7 +5,7 @@ holds only what is true on every machine; notes on one machine are in `.local/no
 (Rule 6.8).
 
 `attempts.jsonl` records what was attempted in this project, what was observed, and what was
-learned. It includes the attempts that failed. `.claude/rules/memory-and-data.md` (Rule 6)
+learned. It includes the attempts that failed. `docs/rules/memory-and-data.md` (Rule 6)
 states when an entry is required and what an honest entry contains.
 
 ```bash
