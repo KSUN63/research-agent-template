@@ -128,14 +128,18 @@ the runs that show the holes and the runs that show them closed, is `diagnostics
 pull request (#51).** 4.1 removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
 folders that are newer than the tag stay.
 
-**4.3 is built and waits for the merge of its pull request (#53).** The owner asked for it on
-2026-12-30 and chose to keep Python 3.9 as the oldest `python3`.
+**4.3 is done and merged into `dev` (#53).** The owner asked for it on 2026-12-30 and chose to
+keep Python 3.9 as the oldest `python3`.
+
+**4.4 is built and waits for the merge of its pull request.** The owner asked for it on
+2026-12-30, after the fix of the hooks under Python 3.9.
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
 | 4.1 | Remove the logs and outputs of the released rounds in `diagnostics/`: the `.txt`, `.log` and `.out` files of the folders that the tag `v0.0.2` holds. Keep each README, the scripts, and `diagnostics/generality/log.jsonl`, which the hook reads | None of those files is left, and no README points to a file that is gone. Where one did, it names the tag that holds the file | — |
 | 4.2 | Shorten the CI of this repository. Its jobs spend their time in the test suite of a generated project, so that suite runs on several cores, with at most eight workers | A generated project passes every check of `tools/verify.py` with the workers. The count of the selected tests and the list of the known failing tests are right with them, and `diagnostics/ci-time/` holds the times with and without it, on one machine and in CI. **Built, waits for the merge** | — |
-| 4.3 | Make the hooks and tools of a generated project run under Python 3.9 again. Every hook stopped at import there, because one shared module and two tools used features of Python 3.10, and Claude Code lets a tool call go on when a hook stops in that way. This is finding 1 of `diagnostics/independent-review/` | The suite of a generated project passes with its hooks and tools started under a Python 3.9, the same suite fails on the code from before the fix, and CI runs one generated project in that way. `diagnostics/python39/` holds both runs. **Built, waits for the merge** | — |
+| 4.3 | Make the hooks and tools of a generated project run under Python 3.9 again. Every hook stopped at import there, because one shared module and two tools used features of Python 3.10, and Claude Code lets a tool call go on when a hook stops in that way. This is finding 1 of `diagnostics/independent-review/` | The suite of a generated project passes with its hooks and tools started under a Python 3.9, the same suite fails on the code from before the fix, and CI runs one generated project in that way. `diagnostics/python39/` holds both runs. **Done, merged (#53)** | — |
+| 4.4 | Make a guard of a generated project block the tool call when it cannot run. Claude Code lets a call go ahead after a hook that cannot start, stops with an error at import, or reaches its timeout, and the guards caught an error only once their own code ran | The three guards that protect a result carry `"onFailure": "block"` in the settings, a test applies the rule of Claude Code to guards that cannot load, in the project and in the folder around it, and `diagnostics/guards-block-on-failure/` holds the check and what no script could show. **Built, waits for the merge** | — |
 
 ## Release v0.1.0
 
@@ -172,6 +176,12 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
   ended before the update and is not merged yet is asked for it too, and is reopened for it.
 - A plan that was approved before the update holds no line `Breakdown approved`. Its marginal work
   counts as important until the user runs `step_record.py approve breakdown --row <n>`.
+- The three guards that protect a result block the tool call when they cannot start, stop with
+  an error or reach their timeout. This needs Claude Code 2.1.295 or later, and an older version
+  lets the call go ahead as before. A project whose session opens in the folder around it runs
+  `python3 tools/outer_folder.py install` again, which carries the setting there. When a guard
+  is broken, the agent can change no file and run no command, and the user repairs the guard
+  in a terminal.
 
 **Known limits**
 
@@ -192,6 +202,10 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
   records in work, the hook shows all of them.
 - A session that hands off in the middle of a step may be blocked once by the Stop gate.
 - Nothing checks that an agent read a rule before the work that it governs.
+- A gate at `Stop` that cannot start does not block, because Claude Code ignores the setting
+  there. The gate of the phase and the hook that records an approval allow the call when they
+  fail, by their own design. No live session has shown the block; the rule comes from the
+  documentation of Claude Code.
 
 ## Later
 
@@ -237,7 +251,7 @@ that were already built are left out.
 | L35 | `.claude/hooks/generality.py` of this repository reads a command by its plain text, as `guard_checks.py` did. It refuses commands that only read guarded files, for example one with a `;` directly after the path. Its check of a commit reads what is staged before the command runs, so `git add <file> && git commit` in one command passes without an entry | L20 |
 | L36 | `tools/waiting.py` sorts by age alone. An item that blocks an open row and one that blocks nothing are the same to it, beyond the sentence that each line states | Task 5.2 |
 | L37 | A record that is accepted with an undecided verdict frees the next row, so an agent that writes "the run did not finish" and has it accepted carries on. Whether that is right is question 7 | Task 5.1 |
-| L38 | **The Python 3.9 part is built in #53 (task 4.3 there), which also fixes a third line, in `tools/memory.py`. What remains is that a hook which stops with an error does not block the call.** Under Python 3.9 every hook stops at import and Claude Code lets the call go on, and the plan tools stop once a plan holds a ticket. `.claude/hooks/_shell.py` imports `pairwise` and `tools/plan_steps.py` calls `zip(..., strict=True)`, which both need Python 3.10, while the guides name 3.9 as the minimum. The hook tests run under the interpreter of the test run and not under `python3`. Section 1 of `diagnostics/independent-review/README.md` | Independent review: MEM-1, REG-2, MAP-1, GATE-1, SUB-8 |
+| L38 | **The Python 3.9 part is built in #53 (task 4.3 there), which also fixes a third line, in `tools/memory.py`. Task 4.4 makes the three guards of a result block the call when they cannot run; a gate at `Stop` that cannot start still does not block.** Under Python 3.9 every hook stops at import and Claude Code lets the call go on, and the plan tools stop once a plan holds a ticket. `.claude/hooks/_shell.py` imports `pairwise` and `tools/plan_steps.py` calls `zip(..., strict=True)`, which both need Python 3.10, while the guides name 3.9 as the minimum. The hook tests run under the interpreter of the test run and not under `python3`. Section 1 of `diagnostics/independent-review/README.md` | Independent review: MEM-1, REG-2, MAP-1, GATE-1, SUB-8 |
 | L39 | **Proposed before v0.1.0 (question 9).** An agent can produce the user's approval. It can write an approved record with its own expectation, run `approve` and `accept` as `python3 -m step_record`, write `Status: approved` with `sed`, change the table cells of an approved row, reverse an accepted dead end with one Amendments line, and clear the frozen and lock checks with a decision-log row. One mechanism is proposed: an approval counts only when the approval hook recorded it, and `check` verifies that at each commit. Section 2 | Independent review: REG-1, REG-3, REG-4, REG-5, REG-6, REG-10, SUB-1, SUB-6, GATE-2, GATE-3 |
 | L40 | The proof of success comes from the agent that did the work. The author writes the lines that show a review took place, no agent recomputes a reported number from the raw output, the dispatcher trusts files under `.local/` that every agent can write, and a row with the status `closed` counts as finished without a record. This widens question 6 and joins L1, L3 and L30. Section 3 | Independent review: SUB-2, SUB-3, SUB-4, SUB-10, REG-9, MAP-4 |
 | L41 | The plan reader takes a `Blocked by` cell that it cannot read as "no blocker", so the row is dispatched early, and it never names a circle of row dependencies. Sections 2 and 5 | Independent review: MAP-2, MAP-8 |
@@ -272,4 +286,4 @@ it with its date.
 | 2 | May an agent merge a marginal ticket without a person? | Yes in a generated project, once the user has approved the breakdown that marks the ticket as marginal. Never in this repository, where the rule of `CLAUDE.md` stays | 2026-12-27 | 3.4 |
 | 3 | May the logs and outputs of released rounds in `diagnostics/` be removed? | Yes. Each README stays, and git keeps the rest | 2026-12-27 | 4.1 |
 | 4 | Is it enough that a marginal ticket inside a row goes straight to the branch of its row, and reaches the default branch with the row? | Yes. It joins the branch of its row without a review. A marginal row that is a single ticket still goes straight to the default branch | 2026-12-28 | 3.4 |
-| 8 | Which Python is the minimum for the hooks and tools of a generated project? | Python 3.9 stays the minimum, because it is the `python3` of macOS. The newer features are removed, and the hooks and tools are tested under 3.9. Whether a hook that cannot start should block the call is not decided | 2026-12-30 | L38, #53 |
+| 8 | Which Python is the minimum for the hooks and tools of a generated project? | Python 3.9 stays the minimum, because it is the `python3` of macOS. The newer features are removed, and the hooks and tools are tested under 3.9. The owner also asked that a hook which cannot start blocks the call, which task 4.4 builds for the three guards of a result | 2026-12-30 | L38, #53, 4.4 |

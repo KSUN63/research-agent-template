@@ -1597,7 +1597,7 @@ def write_is_blocked(project: Path) -> bool:
             continue
         for hook in group["hooks"]:
             done = subprocess.run(
-                [sys.executable, str(project / ".claude" / "hooks" / Path(hook["args"][0]).name)],
+                [PYTHON, str(project / ".claude" / "hooks" / Path(hook["args"][0]).name)],
                 input=json.dumps(event),
                 cwd=project,
                 env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
