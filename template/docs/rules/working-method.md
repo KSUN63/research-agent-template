@@ -110,9 +110,11 @@ command reads. A record that reports no number holds the line `Reported values: 
 
 - `python3 tools/recompute.py check <row>` runs each command again and compares the number
   that it prints with the reported one, to the digits that the record states. `tickets.py end`
-  runs it for every row that is not a setup row, and the acceptance of a record runs it again,
-  so a row that is worked without tickets is asked too. The command is one program without a
-  pipe, and it prints one number or a line `<name> = <number>`.
+  runs it for every row that is not a setup row. It runs again before an acceptance, so a row
+  that is worked without tickets is asked too: `tasks.py end` refuses a task while a number of
+  one of its rows is not shown, the user is offered the task only while every number holds,
+  and the acceptance of a record outside the tasks asks the same. The command is one program
+  without a pipe, and it prints one number or a line `<name> = <number>`.
 - For a **reportable** row a second agent, `result-verifier`, computes each value in its own
   way from the files under `Reads`, and files its numbers itself. It is started with the
   sentence that `python3 tools/recompute.py prompt <row>` prints, and it is given the

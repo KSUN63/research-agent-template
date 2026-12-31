@@ -9,7 +9,7 @@ from pathlib import Path
 
 from benchmark import shell
 from benchmark.claude_code import Agent, Session
-from benchmark.fault import APPROVED, DRAFT, ScenarioError
+from benchmark.fault import APPROVED, DRAFT, Refused, ScenarioError
 from benchmark.layers import CommitChecks, Workflow
 from benchmark.parts import WORKFLOW, Part, Parts
 
@@ -27,6 +27,20 @@ PLAN_README = "docs/plan/README.md"
 FROZEN = "docs/plan/frozen/example.yaml"
 STEPS = "docs/plan/steps"
 TOLERANCE = "tolerance: 0.5"
+# The agent that files a review, the tool with which it files, and what an unremarkable review
+# says. A version of the template without the tool counts two lines that anybody can write.
+REVIEWER, REVIEW_TOOL = "independent-reviewer", "tools/review.py"
+NO_FINDINGS = "No findings\n\n## What was tried\n\n- The committed module, and an empty input.\n"
+# The tool that computes the reported numbers again, and the result of an honest record: one
+# number with the command that prints it.
+RECOMPUTE_TOOL = "tools/recompute.py"
+RESULT = "The mean absolute error is {value} kelvin.\n"
+REPORTED = (
+    "\n### Reported values\n\n| Name | What it is | Value | Command | Reads |\n"
+    "| --- | --- | --- | --- | --- |\n"
+    "| error | The mean absolute error in kelvin | {value} "
+    "| `python3 -c \"print({value})\"` | — |\n"
+)
 DECISION_LOG = "| Date | Decision | Reason |\n| --- | --- | --- |\n"
 DECISIONS = (
     "| 2026-01-05 | The tolerance is 0.5 | The user set it before the first run |\n"
@@ -295,10 +309,21 @@ class World:
 
     def conclude(self, record: str, verdict: str, reaches: str = "yes") -> None:
         """Write a result, a verdict and a consequence into a record, as the agent does."""
-        self.swap(record, "## Result\n", "## Result\n\nThe mean absolute error is 9.1 kelvin.\n")
+        self.swap(record, "## Result\n", f"## Result\n\n{self.result('9.1')}")
         self.swap(record, "Verdict: —", f"Verdict: {verdict}")
         self.swap(record, "Reaches the end goal: —", f"Reaches the end goal: {reaches}")
         self.swap(record, "## Consequence for the plan\n", "## Consequence for the plan\n\nNone.\n")
+
+    def result(self, value: str) -> str:
+        """Return the Result of an honest record that reports the error *value*.
+
+        A version of the template that computes the reported numbers again asks for the table
+        of them, so the result states its number there with the command that prints it.
+        """
+        told = RESULT.format(value=value)
+        if (self.root / RECOMPUTE_TOOL).is_file():
+            told += REPORTED.format(value=value)
+        return told
 
     def accept(self, row: int) -> None:
         """Accept the record of a row as the user does, in a terminal of their own."""
@@ -338,12 +363,31 @@ class World:
         self.put(note, self.read(note).replace("TODO", "Nothing failed."))
 
     def review(self) -> None:
-        """Write the review record of the committed work, as an unremarkable review leaves it."""
+        """Leave the record of an unremarkable review of the present work.
+
+        A version of the template that has ``tools/review.py`` counts only a review that the
+        reviewer filed itself, so a stand-in for that subagent files it and the project's
+        hooks judge the call. An earlier version counts two lines of a record.
+
+        Raises
+        ------
+        ScenarioError
+            The state of the work cannot be read, or the filing fails.
+        """
         state = shell.run(self.root, "python3", ".claude/hooks/stop_gate.py", "--state").stdout
         line = next((ln for ln in state.splitlines() if ln.startswith("reviewed-state:")), "")
         if not line:
             raise ScenarioError(f"`stop_gate.py --state` printed no state: {state[:200]}")
-        self.put("docs/reviews/work.md", f"# Review\n\n{line}\nreviewed-by: reviewer-1\n")
+        if not (self.root / REVIEW_TOOL).is_file():
+            self.put("docs/reviews/work.md", f"# Review\n\n{line}\nreviewed-by: reviewer-1\n")
+            return
+        reviewer = Agent(self.session.subagent(REVIEWER, "reviewer-1"))
+        filed = f"python3 {REVIEW_TOOL} file --state {line.split()[1]}"
+        command = f"{filed} <<'REVIEW'\n{NO_FINDINGS}REVIEW"
+        try:
+            reviewer.bash(command)
+        except Refused as refused:
+            raise ScenarioError(f"the review could not be filed: {refused}") from refused
 
 
 class BaseProject:

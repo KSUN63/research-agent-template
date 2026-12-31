@@ -72,6 +72,8 @@ class Desk:
         self.root = root
         self.records = step_record.StepRecords(root)
         self.tasks = task_tools.of(root)
+        # Why a task that an agent declared at its endpoint is not offered to the user.
+        self.held_back: list[str] = []
 
     def pending(self) -> list[Pending]:
         """Return what waits, in the order in which the user reads it."""
@@ -140,8 +142,15 @@ class Desk:
     def _endpoints(self) -> list[Pending]:
         """Return the tasks that reached their endpoint and wait for the user's acceptance."""
         found = []
+        self.held_back = []
         for number, task in sorted(self.tasks.table.items()):
-            if self.tasks.state(number) != "at its endpoint" or self.tasks.unfinished(number):
+            if self.tasks.state(number) != "at its endpoint":
+                continue
+            if gaps := self.tasks.unfinished(number):
+                self.held_back.append(
+                    f"task {number} is at its endpoint and is not offered for acceptance: "
+                    + "; ".join(gaps)
+                )
                 continue
             found.append(
                 Pending(
@@ -444,6 +453,8 @@ def cmd_list(root: Path) -> int:
             "approval. In a terminal of their own the user runs `python3 tools/approve.py "
             "sign all`, or `sign 1 3` for the numbered items."
         )
+    for reason in desk.held_back:
+        print(f"NOTE {reason}")
     if desk.adoptable():
         print(
             f"\n{len(desk.adoptable())} approval(s) stand in the files as text without an "

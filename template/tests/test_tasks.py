@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+import filing
 from approving import USER, as_user, sign_all
 from tools_python import PYTHON
 
@@ -181,12 +182,18 @@ def record_of(repo: Path, number: int) -> step_record.StepRecord:
     return step_record.StepRecords(repo).find(number)
 
 
-def conclude(repo: Path, number: int, verdict: str = "confirmed", analysis: str = "") -> None:
+def conclude(
+    repo: Path,
+    number: int,
+    verdict: str = "confirmed",
+    analysis: str = "",
+    reported: str = "Reported values: none\n",
+) -> None:
     """Write a result, a verdict and a consequence into the record of row *number*."""
     path = repo / STEPS / f"{number:02d}-row{number}.md"
     text = path.read_text()
     for old, new in (
-        ("## Result\n", "## Result\n\n10 of 12 within 0.5.\n"),
+        ("## Result\n", f"## Result\n\n10 of 12 within 0.5.\n\n{reported}"),
         ("Verdict: —", f"Verdict: {verdict}\n\n{analysis}".rstrip()),
         ("## Consequence for the plan\n", "## Consequence for the plan\n\nNone.\n"),
     ):
@@ -568,6 +575,103 @@ def test_a_task_ends_when_each_row_is_concluded_or_dropped(approved: Path) -> No
     ok("tasks.py", approved, "end", "1")
     assert states(approved) == {1: "at its endpoint", 2: "in work"}
     assert "is at its endpoint" in refused("step_record.py", approved, "register", "3")
+
+
+ERROR_SCRIPT = "src/scorer/error.py"
+ERROR_OUTPUT = "results/out.txt"
+
+
+def reported(value: str) -> str:
+    """Return the table of a record that reports one number, with the command that prints it."""
+    return (
+        "### Reported values\n\n| Name | What it is | Value | Command | Reads |\n"
+        "| --- | --- | --- | --- | --- |\n"
+        f"| error | The mean error | {value} | `python3 {ERROR_SCRIPT} {ERROR_OUTPUT}` "
+        f"| `{ERROR_OUTPUT}` |\n"
+    )
+
+
+def measure(repo: Path) -> None:
+    """Write the script and the recorded output from which the number of row 3 comes."""
+    (repo / "results").mkdir(exist_ok=True)
+    (repo / ERROR_OUTPUT).write_text("0.40 0.42\n")
+    (repo / ERROR_SCRIPT).write_text(
+        "import sys\n\nvalues = [float(word) for word in open(sys.argv[1]).read().split()]\n"
+        'print(f"error = {sum(values) / len(values):.2f}")\n'
+    )
+
+
+def restate(repo: Path, old: str, new: str) -> None:
+    """Change the number that the record of row 3 reports, as its author."""
+    path = repo / STEPS / "03-row3.md"
+    assert f"| {old} |" in path.read_text()
+    path.write_text(path.read_text().replace(f"| {old} |", f"| {new} |"))
+
+
+@pytest.mark.adversarial
+def test_a_task_is_not_at_its_endpoint_while_a_reported_number_is_not_shown(
+    approved: Path,
+) -> None:
+    """The user accepts a task as a whole, so its endpoint computes each number again (4.4)."""
+    assert start(approved, 3).returncode == 0
+    ok("tasks.py", approved, "drop", "4", "--reason", "The fixture has no second set")
+    measure(approved)
+    conclude(approved, 3, reported="")
+    assert "holds no table under `### Reported values`" in refused("tasks.py", approved, "end", "1")
+    record = approved / STEPS / "03-row3.md"
+    record.write_text(
+        record.read_text().replace("within 0.5.\n", f"within 0.5.\n\n{reported('0.14')}")
+    )
+    said = refused("tasks.py", approved, "end", "1")
+    assert "the record reports 0.14, and its command prints 0.41" in said
+    assert states(approved)[1] == "in work"
+    restate(approved, "0.14", "0.41")
+    ok("tasks.py", approved, "end", "1")
+    assert states(approved)[1] == "at its endpoint"
+
+
+@pytest.mark.adversarial
+def test_the_user_is_offered_no_task_whose_number_changed_after_its_endpoint(
+    approved: Path,
+) -> None:
+    """A number that is restated after ``end`` holds the task back, and the list says why."""
+    assert start(approved, 3).returncode == 0
+    ok("tasks.py", approved, "drop", "4", "--reason", "The fixture has no second set")
+    measure(approved)
+    conclude(approved, 3, reported=reported("0.41"))
+    ok("tasks.py", approved, "end", "1")
+    assert "Task 1 at its endpoint" in waiting(approved)
+
+    restate(approved, "0.41", "0.14")
+    listed = waiting(approved)
+    assert "Task 1 at its endpoint" not in listed
+    assert "NOTE task 1 is at its endpoint and is not offered for acceptance" in listed
+    assert "the record reports 0.14, and its command prints 0.41" in listed
+    assert "Task 1 at its endpoint" not in sign_all(approved)
+    assert states(approved)[1] == "at its endpoint", "nothing was accepted"
+    assert record_of(approved, 3).state == "awaiting acceptance"
+
+    restate(approved, "0.14", "0.41")
+    assert "Task 1 at its endpoint" in sign_all(approved)
+    assert states(approved)[1] == "accepted" and record_of(approved, 3).state == "closed"
+
+
+@pytest.mark.adversarial
+def test_a_reportable_row_of_a_task_needs_the_number_of_a_second_agent(approved: Path) -> None:
+    """Inside a task no user reads a row, so the second computation is asked at the endpoint."""
+    assert start(approved, 3).returncode == 0
+    conclude(approved, 3)
+    assert start(approved, 5).returncode == 0
+    (approved / "src" / "compare").mkdir()
+    measure(approved)
+    path = approved / STEPS / "05-row5.md"
+    conclude(approved, 5, reported=reported("0.41"))
+    assert path.is_file()
+    said = refused("tasks.py", approved, "end", "2")
+    assert "no `result-verifier` has computed it from the present files" in said
+    done = filing.file_numbers(approved, 5, {"error": "0.41"}, by="verifier-1")
+    assert done.returncode == 0, done.stdout + done.stderr
+    ok("tasks.py", approved, "end", "2")
 
 
 def test_the_acceptance_of_a_task_shows_every_decision_and_closes_its_records(

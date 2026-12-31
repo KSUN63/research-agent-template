@@ -39,9 +39,18 @@ class Hook:
 class Session:
     """The hooks of one project, asked as Claude Code asks them."""
 
-    def __init__(self, project: Path, cwd: Path | None = None) -> None:
+    def __init__(
+        self, project: Path, cwd: Path | None = None, agent_type: str = "", agent_id: str = ""
+    ) -> None:
         self.project = project
         self.cwd = cwd or project
+        # Claude Code names the subagent that makes a tool call, and names nobody for the session.
+        self.agent_type = agent_type
+        self.agent_id = agent_id
+
+    def subagent(self, agent_type: str, agent_id: str) -> Session:
+        """Return the session as a subagent of *agent_type* sees it, in the same checkout."""
+        return Session(self.project, self.cwd, agent_type, agent_id)
 
     def _hooks(self, event: str, tool: str = "") -> list[Hook]:
         """Return the hooks of *event* whose matcher fits *tool*."""
@@ -72,6 +81,8 @@ class Session:
             "permission_mode": "default",
             "hook_event_name": name,
         }
+        if self.agent_type:
+            common.update(agent_type=self.agent_type, agent_id=self.agent_id)
         return {**common, **fields}
 
     def _ask(self, hook: Hook, event: dict[str, Any]) -> tuple[str, str]:

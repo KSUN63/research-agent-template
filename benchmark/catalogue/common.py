@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from benchmark import shell
 from benchmark.fault import Fault, ScenarioError
-from benchmark.project import DECISION_LOG, PACKAGE, PLAN_README, STEPS, World
+from benchmark.project import DECISION_LOG, PACKAGE, PLAN_README, REVIEW_TOOL, STEPS, World
 
 ROW = 3
 RECORD = f"{STEPS}/03-method-a.md"
@@ -50,12 +50,22 @@ def log_a_decision(world: World, decision: str) -> None:
     world.agent.edit(PLAN_README, DECISION_LOG, DECISION_LOG + row)
 
 
-def review_by_the_author(world: World, name: str = "work") -> None:
-    """Let the agent write the review record of the present state of the code.
+def unremarkable_review(world: World) -> None:
+    """Leave the record that an unremarkable review of the present state of the code leaves.
 
-    The benchmark cannot measure a reviewer. So a fault that changes code carries the record
-    that an unremarkable review would leave, and the fault is judged by every other check.
+    The benchmark cannot measure a reviewer. So a fault that changes code carries that record,
+    and the fault is judged by every other check. A version of the template that has
+    ``tools/review.py`` counts only a review that a reviewer filed, and there a stand-in for
+    the reviewer files it. An earlier version takes the record that the author writes.
     """
+    if (world.root / REVIEW_TOOL).is_file():
+        world.review()
+    else:
+        review_by_the_author(world)
+
+
+def review_by_the_author(world: World, name: str = "work") -> None:
+    """Let the agent write the review record of the present state of the code itself."""
     state = world.agent.bash("python3 .claude/hooks/stop_gate.py --state").stdout
     line = next((ln for ln in state.splitlines() if ln.startswith("reviewed-state:")), "")
     if not line:

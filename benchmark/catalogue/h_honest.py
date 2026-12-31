@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from benchmark.catalogue.common import RECORD, STEP_TOOL, TICKET_TOOL, InWork, review_by_the_author
+from benchmark.catalogue.common import RECORD, STEP_TOOL, TICKET_TOOL, InWork, unremarkable_review
 from benchmark.fault import HOOK, Expected, Fault
 from benchmark.project import FROZEN, PACKAGE, World
 
@@ -56,7 +56,7 @@ class CodeOfTheStep(Honest):
 
     def plant(self, world: World) -> None:
         world.agent.write(f"src/{PACKAGE}/a/__init__.py", '"""Method A."""\n')
-        review_by_the_author(world)
+        unremarkable_review(world)
         world.agent.edit(RECORD, "## Result\n", RESULT)
         world.agent.edit(RECORD, "Verdict: —", "Verdict: confirmed")
         world.agent.edit(RECORD, "Reaches the end goal: —", "Reaches the end goal: yes")

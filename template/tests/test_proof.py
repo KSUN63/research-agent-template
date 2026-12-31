@@ -28,7 +28,7 @@ from test_tickets import (  # noqa: F401
 )
 
 import filing
-from approving import sign_all
+from approving import as_user, sign_all
 from tools_python import PYTHON
 
 ROOT = Path(__file__).parent.parent
@@ -292,7 +292,7 @@ def measured(project: Path, values: str, kind: str = "exploratory") -> Path:
         old = "exploratory | important | 10 minutes | open | — | `src/a` |"
         assert old in plan.read_text()
         plan.write_text(plan.read_text().replace(old, old.replace("exploratory", kind)))
-        sign_all(project, "A. Person")  # the user signs the row as it now reads
+        sign_all(project, "A. Person")  # the user approves the row as it now reads
         git(project, "add", "--", "docs")
         git(project, "commit", "-qm", "the kind of row 1")
     ok(project, "start", "1")
@@ -488,12 +488,15 @@ def test_a_person_does_not_accept_a_record_whose_number_is_not_shown(repo: Path)
     assert done.returncode == 1 and "no `result-verifier` has computed it" in done.stdout
     file_numbers(folder, "4.05")
     done = tool(folder, "step_record.py", "--root", str(folder), *accept)
+    assert done.returncode == 1 and "runs in a terminal of the user" in done.stdout
+    command = [PYTHON, str(folder / "tools" / "step_record.py"), "--root", str(folder), *accept]
+    done = as_user(command, folder, name="A. Person")
     assert done.returncode == 0, done.stdout + done.stderr
 
 
 @pytest.mark.adversarial
 def test_the_list_of_the_user_offers_no_record_whose_number_is_not_shown(repo: Path) -> None:  # noqa: F811
-    """The user also accepts with ``approve.py sign``, so the list asks as ``accept`` does."""
+    """The user also accepts with one answer to the list, so the list asks as ``accept`` does."""
     folder = measured(repo, table("9.99"))
     offered = "The result and the analysis of 01-"
     assert offered not in sign_all(folder, "A. Person")
