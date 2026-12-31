@@ -5,11 +5,12 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+
+from tools_python import PYTHON
 
 HOOKS = Path(__file__).parent.parent / ".claude" / "hooks"
 
@@ -22,7 +23,7 @@ def run_hook(
     if unfreeze:
         env["UNFREEZE"] = "1"
     return subprocess.run(
-        [sys.executable, str(HOOKS / name), *args],
+        [PYTHON, str(HOOKS / name), *args],
         input=stdin,
         cwd=project,
         env=env,
@@ -386,7 +387,7 @@ FILLED = {
 
 def step_tool(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(TOOLS / "step_record.py"), "--root", str(project), *args],
+        [PYTHON, str(TOOLS / "step_record.py"), "--root", str(project), *args],
         capture_output=True,
         text=True,
         check=False,
@@ -407,7 +408,7 @@ def test_phase_gate_keeps_setup_until_the_machine_record_passes_its_check(
     assert "setup phase" in phase_gate(project, "src/pkg/a.py")
 
     filled = subprocess.run(
-        [sys.executable, str(tool), "template"], capture_output=True, text=True, check=True
+        [PYTHON, str(tool), "template"], capture_output=True, text=True, check=True
     )
     record.write_text(filled.stdout)
     assert "planning phase" in phase_gate(project, "src/pkg/a.py")
@@ -871,7 +872,7 @@ def map_plan(title: str) -> str:
 
 
 def build_map(project: Path) -> None:
-    command = [sys.executable, str(project / "tools" / "notebook.py"), "build"]
+    command = [PYTHON, str(project / "tools" / "notebook.py"), "build"]
     subprocess.run(command, check=True, capture_output=True)
 
 
@@ -1140,7 +1141,7 @@ def run_in(session: Path, hook: Path, event: Mapping[str, object]) -> str:
     env = {k: v for k, v in os.environ.items() if k not in ("UNFREEZE", "CLAUDE_CONFIG_DIR")}
     env.update(CLAUDE_PROJECT_DIR=str(session), HOME=str(session.parent / "home"))
     done = subprocess.run(
-        [sys.executable, str(hook)],
+        [PYTHON, str(hook)],
         input=json.dumps({**event, "cwd": str(session)}),
         cwd=session,
         env=env,
@@ -1200,7 +1201,7 @@ def test_session_start_counts_the_hooks_of_the_project_that_the_session_loads(
     assert "tools/outer_folder.py install" in out
 
     installed = subprocess.run(
-        [sys.executable, str(project / "tools" / "outer_folder.py"), "install"],
+        [PYTHON, str(project / "tools" / "outer_folder.py"), "install"],
         cwd=outer,
         capture_output=True,
         text=True,
@@ -1344,7 +1345,7 @@ def test_stop_gate_asks_a_review_of_a_row_worked_by_hand_in_a_worktree(project: 
 
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
     said = subprocess.run(
-        [sys.executable, str(HOOKS / "stop_gate.py"), "--state"],
+        [PYTHON, str(HOOKS / "stop_gate.py"), "--state"],
         cwd=folder,
         env=env,
         capture_output=True,

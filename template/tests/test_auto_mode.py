@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tools_python import PYTHON
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
@@ -81,7 +83,7 @@ def test_a_file_that_it_cannot_understand_is_left_alone(
 @pytest.mark.adversarial
 def test_an_agent_without_a_terminal_changes_nothing(tmp_path: Path) -> None:
     done = subprocess.run(
-        [sys.executable, str(ROOT / "tools" / "auto_mode.py")],
+        [PYTHON, str(ROOT / "tools" / "auto_mode.py")],
         env={**os.environ, "CLAUDE_CONFIG_DIR": str(tmp_path)},
         input="y\n",
         capture_output=True,

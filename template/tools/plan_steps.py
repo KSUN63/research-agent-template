@@ -680,7 +680,7 @@ class Breakdown:
         for line, text in table.skipped.items():
             self._note(cells(source[line - first])[0], text)
         for line, found in table.rows:
-            self._ticket(line, dict(zip(names, found, strict=True)))
+            self._ticket(line, dict(zip(names, found)))
         return {line for line, _ in table.rows} | set(table.skipped)
 
     def _left_out(self, visible: str, raw: str, lines: range, read: set[int]) -> None:

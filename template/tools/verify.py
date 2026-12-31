@@ -211,7 +211,7 @@ class Verifier:
 
         passed = True
         lines = []
-        for unit, first, second in zip(units, *runs):  # noqa: B905 - the lengths were compared
+        for unit, first, second in zip(units, *runs):  # The lengths were compared above.
             outcome = first["outcome"]
             shown = (
                 f"abstained, {outcome['reason']!r}"
