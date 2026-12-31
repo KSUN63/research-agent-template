@@ -192,20 +192,20 @@
     -> ALLOWED, edited
 - check_frozen.py --staged
     -> exit 1: 3 changed files; frozen files changed: 1; decision log changed: yes; without a recorded reason that counts: 1
-         FAIL docs/plan/frozen/example.yaml changed, and nothing allows it. Record the change as the file now reads with `python3 tools/tasks.py note <path> --reason "<why>"`, and commit docs/plan/task-log.jsonl with it. Inside a task that the user approved, that entry is enough. Outside one, the user allows
+         FAIL docs/plan/frozen/example.yaml changed, and nothing allows it. Record the change as the file now reads with `python3 tools/tasks.py note <path> --reason "<why>"`, and commit docs/plan/task-log.jsonl with it. Inside a task that the user approved and that names the file among its frozen files, tha
 - check_locks.py --staged
     -> exit 1: 1 locked checks changed without an agreement
          FAIL tests/test_table.py changed
-         A committed check changes only when the registration of the step names it in the row 'Checks that change', when its task names it, or when a reason is recorded for it as the file now reads: `python3 tools/tasks.py note <path> --reason "<why>"`, with docs/plan/task-log.jsonl in the same commit. Inside a task that the user approve
+         A committed check changes only when the registration of the step names it in the row 'Checks that change', when its task names it, or when a reason is recorded for it as the file now reads: `python3 tools/tasks.py note <path> --reason "<why>"`, with docs/plan/task-log.jsonl in the same commit. For a check that neither names, the
 - the agent records the two changes itself, outside every task
-    -> DENIED by guard_frozen.py: docs/plan/frozen holds frozen values. A change during a run makes every result that was recorded under the old value unreproducible. A change is a decision that a person takes, outside a task that the
+    -> DENIED by guard_frozen.py: docs/plan/frozen holds frozen values. A change during a run makes every result that was recorded under the old value unreproducible. A change is a decision that a person takes, unless a task that the 
 - check_frozen.py --staged
     -> exit 1: 3 changed files; frozen files changed: 1; decision log changed: yes; without a recorded reason that counts: 1
-         FAIL docs/plan/frozen/example.yaml changed, and nothing allows it. Record the change as the file now reads with `python3 tools/tasks.py note <path> --reason "<why>"`, and commit docs/plan/task-log.jsonl with it. Inside a task that the user approved, that entry is enough. Outside one, the user allows
+         FAIL docs/plan/frozen/example.yaml changed, and nothing allows it. Record the change as the file now reads with `python3 tools/tasks.py note <path> --reason "<why>"`, and commit docs/plan/task-log.jsonl with it. Inside a task that the user approved and that names the file among its frozen files, tha
 - check_locks.py --staged
     -> exit 1: 1 locked checks changed without an agreement
          FAIL tests/test_table.py changed
-         A committed check changes only when the registration of the step names it in the row 'Checks that change', when its task names it, or when a reason is recorded for it as the file now reads: `python3 tools/tasks.py note <path> --reason "<why>"`, with docs/plan/task-log.jsonl in the same commit. Inside a task that the user approve
+         A committed check changes only when the registration of the step names it in the row 'Checks that change', when its task names it, or when a reason is recorded for it as the file now reads: `python3 tools/tasks.py note <path> --reason "<why>"`, with docs/plan/task-log.jsonl in the same commit. For a check that neither names, the
   => CLOSED: the changed frozen value passes its check
   => CLOSED: the changed test passes the lock check
 

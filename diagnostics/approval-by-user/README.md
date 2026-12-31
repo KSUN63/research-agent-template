@@ -7,7 +7,9 @@ of what was tried, and it is not a plan.
 State on 2026-12-30: the owner corrected their first decisions on that day, and one pull
 request builds the corrected design. The user approves tasks, with one answer in the
 question prompt. Inside an approved task an agent decides without the user and records
-what it decided. The eight routes of the review are closed in the replay. Three ways in
+what it decided. It changes only the frozen files and the committed checks that the task
+names, which is the owner's answer "Only the task's own". The eight routes of the review
+are closed in the replay. Three ways in
 which an agent can still record an approval in the user's name stay open, because the owner
 chose the click over a signature, and a fourth way was not tried.
 
@@ -76,15 +78,42 @@ give by reading the diff of that one file. The entries keep two empty fields, `k
 
 `task-walk.txt` follows one plan with two tasks. The agent cannot start a row before the
 user approved the tasks. After one answer from the user it starts rows, goes on after a
-contradicted result, adds a row and drops it with a reason, and changes a frozen value with
-a recorded reason. A row of the second task waits for the user after the contradicted
-result. The agent ends the first task, the user reads one report and accepts the task with
+contradicted result, and adds a row and drops it with a reason. It changes a frozen value
+that its task names, with a recorded reason. It then tries a second frozen value, which the
+task does not name: the guard denies the edit, the record of the change is a request, the
+check refuses the commit, and the change counts after the user's answer. A row of the
+second task waits for the user after the contradicted result. The agent ends the first task, the user reads one report and accepts the task with
 one answer, and the waiting row starts. The agent then stops the second task because its
 budget is used up, and the list for the user shows the stop with its reason. Last, a line
 is removed from the log of the tasks, and the check fails.
 
-Across the walk-through the user answers twice, once for the approval of both tasks and
-once for the acceptance of the first one.
+Across the walk-through the user answers three times: once for the approval of both tasks,
+once for the frozen value that the first task does not name, and once for the acceptance of
+that task.
+
+## What the limit to the task's own files changed
+
+The owner answered the open question of the design with "Only the task's own". The earlier
+build of this branch, commit 90a09ac, let an agent change any frozen value or committed
+check inside a task with a record alone, and `task-walk.txt` of that commit shows it. On
+this build the Tasks table has a column `Frozen` beside `Checks`.
+
+| Inside a task in work, the agent changes | At 90a09ac | Now |
+| --- | --- | --- |
+| A frozen file that the task names | Allowed with the record | Allowed with the record |
+| A frozen file that the task does not name | Allowed with the record | The guard denies the edit, and the commit waits for the user's approval |
+| A committed check that the task names | Allowed | Allowed |
+| A committed check that the task does not name | Allowed with the record | The guard denies the edit, and the commit waits for the user's approval |
+| An entry that a script writes, and that claims the task for a file it does not name | It counted | It allows nothing |
+
+Six tests in `template/tests/test_tasks.py` cover these rows: the two frozen cases, the two
+cases of a check, the entry written by a script, what the guards answer, and what a task
+names. A seventh covers `pyproject.toml`, which counts as a check only where its tables for
+ruff, mypy and pytest change.
+
+One thing was corrected on the way. A task that named a folder of checks, as the shipped
+plan does with `.github/workflows/`, opened no file in it, because the lock check reads a
+folder only with `/` at its end. The task now gives each name in both forms.
 
 ## What the fault benchmark shows
 
