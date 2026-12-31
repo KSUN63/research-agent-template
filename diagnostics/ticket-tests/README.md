@@ -77,9 +77,27 @@ in speed by a third or more, so one run cannot show a small gain. A smaller gain
 machine above is likely, because Linux starts a git process faster than macOS does. That was
 not measured on its own.
 
-`tests (projects)` is now the slowest job. It generates three projects one after another, and the
-one whose suite keeps a single process takes 173 of the 329 s. Giving that project a job of its
-own is the next step.
+After that change `tests (projects)` was the slowest job. It tested three generated projects one
+after another, and the one whose suite keeps a single process took about half of its time.
+
+## The jobs split again (task 4.7)
+
+The single-process project now has a job of its own. Two tests of about 70 s each filled most
+of `rest`, so one of them moved to the job of the refused ticket, now `failing checks`. The first
+two columns give the lowest and highest time of the five runs 52883476067, 52884444768,
+52885334498, 52886289985 and 52895330109. The last two describe run 52904140341.
+
+| Job before | Five runs before | Job now | One run after |
+| --- | --- | --- | --- |
+| `projects` | 283 to 403 s | `project in one process` | 180 s |
+| | | `other projects` | 134 s |
+| `ticket ended` | 145 to 212 s | `ticket ended` | 217 s |
+| `ticket refused` | 80 to 110 s | `failing checks` | 188 s |
+| `rest` | 173 to 257 s | `rest` | 101 s |
+| the whole run | 309 to 422 s | the whole run | 234 s |
+
+The two slowest single tests, the end of a ticket and the single-process project, now have a job
+each. Another split of the jobs would therefore not shorten the wait. That needs a shorter test.
 
 ## Whether the tests still notice what they should
 
