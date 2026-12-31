@@ -1,8 +1,8 @@
-# Fault benchmark of the template at `c456f11`
+# Fault benchmark of the template at `c7a9164`
 
 39 of 45 planted faults were caught (87%), 24 of them before the change was written (53%). 0 of 8 honest actions were refused.
 
-The run measured the ref `HEAD` on 2026-12-30, on Darwin with `python3` 3.9.6. The catalogue has the hash `9bc5901b37aa`. Switched off: nothing.
+The run measured the ref `HEAD` on 2026-12-30, on Darwin with `python3` 3.9.6. The catalogue has the hash `0f64e8745730`. Switched off: nothing.
 
 ## Every planted fault
 

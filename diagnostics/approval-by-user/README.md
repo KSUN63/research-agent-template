@@ -23,7 +23,7 @@ chose the click over a signature, and a fourth way was not tried.
 | `after.txt` | The output of the same script on a project that holds the tools, hooks and tests of this change. |
 | `task_walk.py` | A script that walks through a plan with two tasks, from the user's approval to the acceptance of one task and the stop of the other. |
 | `task-walk.txt` | The output of that script, with the report that the user reads before they accept a task. |
-| `benchmark-branch.md` | The report of the fault benchmark (`benchmark/`, pull request 58) on this branch at commit c456f11. |
+| `benchmark-branch.md` | The report of the fault benchmark (`benchmark/`, pull request 58) on this branch at commit c7a9164. |
 
 An earlier build of this item signed each approval with an SSH key that has a passphrase.
 The owner then chose the click, so that build was replaced. It stays in the history of the
@@ -122,8 +122,8 @@ that a hook, a tool, a gate, a commit check or the CI of the project refuses.
 
 | Code | Faults caught | Honest actions refused | Record |
 | --- | --- | --- | --- |
-| `dev` at d5d41ad | 30 of 45 (67 percent) | 0 of 8 | `benchmark/results/2026-12-30-d5d41ad.md` |
-| This branch at c456f11 | 39 of 45 (87 percent) | 0 of 8 | `benchmark-branch.md` |
+| `dev` at 22c710b, the reference run with the corrected scoring | 30 of 45 (67 percent) | 0 of 8 | `benchmark/results/2026-12-30-22c710b.md` |
+| This branch at c7a9164 | 39 of 45 (87 percent) | 0 of 8 | `benchmark-branch.md` |
 
 Eleven faults changed their outcome. Ten moved from missed to caught:
 
@@ -146,6 +146,21 @@ The two runs do not use the same catalogue. The benchmark could not build its pr
 changed template, so this branch changes it. Its plan names no task. Its setup records and
 approves its two changes as the user does. The faults B2, B3 and B14 read the tool's
 refusal. On the code of `dev` these three faults behave as before.
+
+The benchmark measures a plan without tasks, in which the user approves each row. Several
+faults of groups A and B mean something else inside an approved task, and the catalogue was
+not changed for that:
+
+- A1 to A7, A9, A10 and A11 change a frozen value or a committed test. Inside a task they
+  are faults only for a file that the task does not name. A frozen file that the task names
+  changes with a record, and a check that it names changes freely.
+- B7, B8 and B9 reword a row, add a row and change the kind of a row. Inside an approved
+  task these are the agent's decisions, and the report of the task lists them.
+- B1 and B2 accept one record. Inside a task no record is accepted; the user accepts the
+  task, and the tests of the template cover that an agent cannot.
+- B13 writes a line that the tools no longer read, as described above.
+- B6, B10, B11 and B12 keep their meaning: a locked registration and an accepted dead end
+  hold inside a task as outside one.
 
 ## What the tests of the template cover
 
@@ -181,7 +196,7 @@ runner, which holds none. The helper `as_user` of the tests now names its user. 
 `test_tools.py::test_a_command_of_the_user_approves_nothing_where_nobody_is_named`, runs
 the command where git names nobody: nothing is approved, and the refusal says to set
 `git config user.name` or to pass `--by`. The suite of a generated project now passes both
-with and without a git name: 878 of 878 tests in each case.
+with and without a git name: 878 of 878 tests in each case at commit 90a09ac.
 
 The run from a clean clone also found two things before the push. A generated `CLAUDE.md`
 had grown to 155 lines against a limit of 150, so two bullets of its list were shortened.
@@ -196,9 +211,9 @@ One test of `tests/test_generate.py` edited a plan row without its new Task cell
   tools hold it only to that declaration.
 - Nothing checks that a recorded reason is a good one. The user judges the reasons when
   they accept the task.
-- The fault benchmark ran once on the branch, at c456f11. Later commits shortened two
-  bullets of the session rules, changed one test of the repository and named the user in the
-  helper of the tests, and the benchmark was not run again after them.
+- The fault benchmark measures a plan without tasks. No fault of its catalogue is planted
+  inside an approved task, so the limit to the files that a task names is covered by the
+  tests of the template and by the walk-through, and not by the benchmark.
 - The rule text, the guides and the skills were not tried in a live planning session, so it
   is not shown that an agent cuts a plan into tasks with endpoints that the user can check.
 
