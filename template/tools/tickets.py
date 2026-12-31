@@ -140,7 +140,13 @@ def git(folder: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def main_checkout(root: Path) -> Path:
-    """Return the main checkout of the repository, which git lists first, or *root*."""
+    """Return the main checkout of the repository, which git lists first, or *root*.
+
+    Only a linked worktree asks git, because its ``.git`` is a file. The main checkout holds
+    a folder of that name.
+    """
+    if (root / ".git").is_dir():
+        return root.resolve()
     done = git(root, "worktree", "list", "--porcelain")
     first = done.stdout.split("\n", 1)[0] if done.returncode == 0 else ""
     return Path(first.removeprefix("worktree ")).resolve() if first else root

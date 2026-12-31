@@ -157,6 +157,7 @@ def approved_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     git(root, "config", "maintenance.auto", "false")
     git(root, "add", "--", ".gitignore", "docs", "tools", "tests", ".claude")
     git(root, "commit", "-qm", "init")
+    git(root, "gc", "-q")  # one packed file is copied faster than a folder for each object
     return root
 
 
@@ -271,11 +272,11 @@ def test_start_refuses_a_row_that_would_collide(repo: Path, row: str, reason: st
 def test_next_does_not_ask_git_for_the_worktrees_once_more_for_each_row(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """It needs them for the main checkout, and once for each of its two readings of the plan."""
+    """``next`` reads the plan twice, and each reading needs the list once."""
     trace = tmp_path / "trace.txt"
     monkeypatch.setenv("GIT_TRACE", str(trace))
     ok(repo, "next")
-    assert trace.read_text().count("git worktree list") == 3
+    assert trace.read_text().count("git worktree list") == 2
 
 
 def test_a_new_reading_of_the_plan_sees_a_row_that_has_started_since(repo: Path) -> None:
