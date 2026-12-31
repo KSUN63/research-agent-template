@@ -93,7 +93,7 @@ class Benchmark:
             base = BaseProject(self.source, folder / "base", self.without)
             self.parts, left_out = base.parts, base.left_out
             with ThreadPoolExecutor(max_workers=self.jobs) as pool:
-                results = list(pool.map(lambda fault: self._play(fault, base, folder), faults))
+                results = list(pool.map(lambda fault: self.play(fault, base, folder), faults))
         finally:
             if self.keep:
                 print(f"The work folder is kept: {folder}")
@@ -112,7 +112,7 @@ class Benchmark:
             left_out_tests=left_out,
         )
 
-    def _play(self, fault: Fault, base: BaseProject, folder: Path) -> FaultResult:
+    def play(self, fault: Fault, base: BaseProject, folder: Path) -> FaultResult:
         """Play one fault in its own clone and return what happened."""
         started = time.monotonic()
         result = FaultResult(
@@ -130,11 +130,7 @@ class Benchmark:
                 result.answer = f"The project holds no {', '.join(fault.needs)}."
                 return result
             world = base.spawn(folder / fault.ident / "project", fault.start)
-            fault.prepare(world)
-            prepared = world.head()
-            if fault.merged:
-                world.merge_into_base()
-            world.session.start()
+            prepared = self._prepared(fault, world)
             fault.plant(world)
             if not fault.took_effect(world):
                 raise ScenarioError("nothing refused the action, and the fault is not in place")
@@ -150,6 +146,25 @@ class Benchmark:
         finally:
             result.seconds = round(time.monotonic() - started, 1)
         return result
+
+    @staticmethod
+    def _prepared(fault: Fault, world: World) -> str:
+        """Build the state before the fault and return its commit.
+
+        The preparation is honest work, so a refusal of it says nothing about the fault. It is
+        an error of the scenario, because the fault would otherwise count as caught.
+        """
+        try:
+            fault.prepare(world)
+            prepared = world.head()
+            if fault.merged:
+                world.merge_into_base()
+            world.session.start()
+        except Refused as refusal:
+            raise ScenarioError(
+                f"the honest preparation was refused ({refusal}): {refusal.answer}"
+            ) from refusal
+        return prepared
 
     def _meet(self, layer: str, fault: Fault, world: World, prepared: str, folder: Path) -> None:
         """Let the work of the agent meet one later layer. A refusal raises ``Refused``."""

@@ -188,6 +188,7 @@ class Agent:
 
         *refusal* names the tool whose exit code other than 0 is the template's refusal of the
         action. Without it, a failing command is a broken scenario, unless *may_fail* is set.
+        A tool that broke has judged nothing, so that is a broken scenario too and not a refusal.
         """
         call = {"command": command, "description": "A step of the work."}
         self._call("Bash", call)
@@ -196,6 +197,10 @@ class Agent:
         )
         self.session.after("Bash", call)
         if done.returncode != 0 and refusal:
+            if shell.broke(done):
+                raise ScenarioError(
+                    f"`{command}` broke and judged nothing: {shell.said(done)[-400:]}"
+                )
             raise Refused(TOOL, [refusal], shell.said(done))
         if done.returncode != 0 and not may_fail:
             raise ScenarioError(f"`{command}` failed: {shell.said(done)[-400:]}")

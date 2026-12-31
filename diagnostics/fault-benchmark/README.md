@@ -145,7 +145,8 @@ times that decided the design were measured in the same session: 1.3 seconds for
 checks on every file, and 41 seconds for the CI steps with the whole test suite. The last
 figure is why a fault runs the suite only when it asks for it.
 
-**The tests.** `tests/test_benchmark.py` holds 19 tests of the benchmark's own code. Run
+**The tests.** `tests/test_benchmark.py` held 19 tests of the benchmark's own code when it
+was merged, and task 4.8 added 23, which a section below describes. Run
 them with `uvx --with copier --with pytest pytest tests/test_benchmark.py`.
 
 | What is tested | Tests |
@@ -187,6 +188,67 @@ whole suite then refuses everything. A run without a part now runs the suite onc
 leaves out the tests that fail and names them in its report. The check of CI on the state
 before a fault now also runs the suite whenever the fault does. The runs recorded above
 were made after both corrections.
+
+## The review after the merge, and what it changed in the scoring
+
+The owner asked for a review of pull request 58, and the pull request was merged while the
+review ran. The review ran the benchmark from a clean clone and got the stored result again:
+30 of 45 caught, 17 before the write, and no fault that differs. A second reviewer played
+14 of the 15 missed faults again and found each in place. The review found seven defects
+of the instrument, and none of them changes the first result. Task 4.8 corrects the first
+two, and the other five are item L51 of `plan.md`.
+
+**Finding 1: any refusal counted as a catch.** A check that refused the honest preparation
+of a fault ended the fault as caught. So did a tool that failed for any reason: an error
+that it did not handle, arguments that it does not know, or a file that is not there. A
+later version of the template that breaks a tool would have raised the share. Both now end
+the fault as an error, which the report lists and which ends the run with exit code 1.
+`shell.broke` tells a tool that broke from a tool that judged.
+
+**Finding 2: the tests did not protect the scoring.** The 19 tests built the results by
+hand and played no fault through the scoring, apart from three faults on a generated
+project. With the test that a fault is in place removed, and with an error of the scenario
+scored as a catch, all 19 still passed. The tests now play 14 small faults in a project of
+a few files that has one guard, one gate at the end of the turn, one commit check and one
+CI step. Each fault ends in one of the outcomes for a stated reason. Two more tests cover a
+hook that cannot start and a hook that reaches its timeout, and seven cover a tool that
+broke and a tool that judged.
+
+`mutants.py` in this folder takes one safeguard out of a copy of the benchmark at a time
+and runs the fast tests against it.
+
+| Safeguard that was taken out | Did the tests notice? |
+| --- | --- |
+| A fault that is not in place is an error. | Yes; before task 4.8 they did not. |
+| An error of the scenario is not a catch. | Yes; before task 4.8 they did not. |
+| A refusal of the honest preparation is not a catch. | Yes. The safeguard is new. |
+| CI must pass on the state before the fault. | Yes; before task 4.8 they did not. |
+| A fault that passes every layer is missed. | Yes. |
+| A refusal of an honest action is a false refusal. | Yes. |
+| A tool that broke has refused nothing. | Yes. The safeguard is new. |
+| A commit that fails outside its checks is an error. | Yes; before task 4.8 they did not. |
+| A hook that fails blocks only when its settings say so. | Yes. |
+| The failure of a hook at the end of the turn never blocks. | Yes. |
+
+The four entries "before task 4.8 they did not" come from the review, which removed those
+four safeguards from the code of pull request 58 and saw every test pass.
+
+**The runs of task 4.8**, all on one laptop on 2026-12-30:
+
+| Run | Result |
+| --- | --- |
+| The 41 fast tests | All passed, in 6 to 11 seconds. |
+| `mutants.py` | The tests failed for 10 of 10 mutants. |
+| The whole catalogue with the new scoring | 30 of 45 caught, 17 before the write, 0 of 8 honest actions refused, and no fault ended as an error. It took 3 minutes and 54 seconds with eight jobs. |
+| `compare` with the first run | No fault differs. The two hashes differ, because the hash covers the code of the scoring. |
+| The slow test on a generated project | It passed. All 42 tests together took 83 seconds. |
+
+**What task 4.8 does not cover.** `shell.broke` reads the signs that Python and the shell
+give: the exit codes 124, 126 and 127, an end by a signal, the words of an error that was
+not handled, and a usage message with exit code 2. A tool that is not written in Python and
+breaks with exit code 1 and words of its own would still count as a refusal. A tool that
+prints the report of an error that it handled, and then judges, would count as broken; no
+tool of the template does that today, since no fault of the whole run ended as an error.
 
 ## What the benchmark does not measure
 

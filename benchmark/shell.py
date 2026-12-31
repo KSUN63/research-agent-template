@@ -7,6 +7,13 @@ import subprocess
 from pathlib import Path
 
 GIT = ("git", "-c", "user.name=A. Person", "-c", "user.email=person@example.org")
+# The exit codes of a command that did not end in time, could not be run, or was not found.
+NOT_RUN = (124, 126, 127)
+# The exit code with which a program refuses arguments that it does not know.
+USAGE = 2
+# What Python prints when a program stops with an error that it did not handle, or cannot
+# open the file that it was asked to run.
+UNHANDLED = ("Traceback (most recent call last):", "can't open file")
 # Variables that would change what a project's checks answer. The first four are the overrides
 # of a person, and the others belong to the session or the git command that started the run.
 REMOVED = (
@@ -58,3 +65,17 @@ def run(
 def said(done: subprocess.CompletedProcess[str]) -> str:
     """Return everything that a command printed."""
     return (done.stdout + done.stderr).strip()
+
+
+def broke(done: subprocess.CompletedProcess[str]) -> bool:
+    """Return whether a failed command broke, which is no judgment of what it was asked.
+
+    A command broke when it could not start, did not end in time, was ended by a signal,
+    stopped with an error that it did not handle, or was called with arguments that it does
+    not know. A tool that judges an action ends with an exit code and words of its own.
+    """
+    if done.returncode in NOT_RUN or done.returncode < 0:
+        return True
+    if done.returncode == USAGE and done.stderr.lstrip().startswith("usage:"):
+        return True
+    return any(sign in done.stderr for sign in UNHANDLED)
