@@ -1,0 +1,8 @@
+41 hook and tool files are those of 6b66af4
+hooks and tools under: Python 3.9.6
+  105 failed in tests/test_hooks.py
+   44 failed in tests/test_locks.py
+  107 failed in tests/test_tickets.py
+   16 failed in tests/test_tools.py
+    1 failed in tests/test_verify.py
+273 of 829 tests failed, and pytest ended with exit code 1

@@ -128,10 +128,14 @@ the runs that show the holes and the runs that show them closed, is `diagnostics
 pull request (#51).** 4.1 removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
 folders that are newer than the tag stay.
 
+**4.3 is built and waits for the merge of its pull request.** The owner asked for it on
+2026-12-30 and chose to keep Python 3.9 as the oldest `python3`.
+
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
 | 4.1 | Remove the logs and outputs of the released rounds in `diagnostics/`: the `.txt`, `.log` and `.out` files of the folders that the tag `v0.0.2` holds. Keep each README, the scripts, and `diagnostics/generality/log.jsonl`, which the hook reads | None of those files is left, and no README points to a file that is gone. Where one did, it names the tag that holds the file | — |
 | 4.2 | Shorten the CI of this repository. Its jobs spend their time in the test suite of a generated project, so that suite runs on several cores, with at most eight workers | A generated project passes every check of `tools/verify.py` with the workers. The count of the selected tests and the list of the known failing tests are right with them, and `diagnostics/ci-time/` holds the times with and without it, on one machine and in CI. **Built, waits for the merge** | — |
+| 4.3 | Make the hooks and tools of a generated project run under Python 3.9 again. Every hook stopped at import there, because one shared module and two tools used features of Python 3.10, and Claude Code lets a tool call go on when a hook stops in that way. This is finding 1 of `diagnostics/independent-review/` | The suite of a generated project passes with its hooks and tools started under a Python 3.9, the same suite fails on the code from before the fix, and CI runs one generated project in that way. `diagnostics/python39/` holds both runs. **Built, waits for the merge** | — |
 
 ## Release v0.1.0
 
