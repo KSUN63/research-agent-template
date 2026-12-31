@@ -72,7 +72,20 @@ that the settings wire.
 - One test installs the hooks in the folder around the project, breaks a shared module, and
   asserts the same there.
 
-RESULTS_PLACEHOLDER
+The runs were local, on 2026-12-30, in projects generated from a clean clone.
+
+| Run | Result |
+| --- | --- |
+| The five new tests, with the new settings | All passed. |
+| The same tests, with the settings from before the change | All five failed. |
+| The whole suite of one generated project | 795 tests ran and none failed. |
+| The three generated projects of `tests/test_generate.py`, first run | All three failed. A sentence that this change had added to the rule file broke an existing test, which reads the first table row that names each guard. The sentence now has a row of its own after those rows. |
+| The same three projects, after that correction | All three passed, in 5 minutes 47 seconds. |
+| The same three projects and the test of the guides, after the merge of `dev` with the Python 3.9 fix | All four passed, in 5 minutes 6 seconds. One of the projects starts its hooks under Python 3.9.6. |
+
+The settings file was also checked against the published schema of Claude Code settings
+(<https://json.schemastore.org/claude-code-settings.json>) with `check-jsonschema`. The file
+passed, and a copy with the value `"stop"` in place of `"block"` was refused.
 
 ## What this does not cover
 
