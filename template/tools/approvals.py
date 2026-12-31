@@ -47,6 +47,13 @@ TOOL = "the tools"
 Item = dict[str, Any]
 
 
+# What a command of the user answers when neither the command nor git names the user.
+NOBODY = (
+    "nobody is named as the one who decided. Set your name with "
+    '`git config user.name "<your name>"`, or pass `--by "<your name>"` in a terminal'
+)
+
+
 class ApprovalError(Exception):
     """An entry could not be written or read; the message says what to do next."""
 
@@ -243,7 +250,7 @@ class Entries:
         if not items:
             raise ApprovalError("there is nothing to record")
         if not name:
-            raise ApprovalError("nobody is named as the one who decided")
+            raise ApprovalError(NOBODY)
         if self.damage:
             raise ApprovalError("; ".join(self.damage))
         at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

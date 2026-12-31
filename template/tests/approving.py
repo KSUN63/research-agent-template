@@ -80,19 +80,42 @@ def typing_yes() -> Iterator[None]:
         step_record.typed_yes = asks
 
 
+def named(env: dict[str, str] | None, name: str) -> dict[str, str]:
+    """Return *env* in which git knows the user as *name*, or knows no user for ``""``.
+
+    The tools take the name of the one who approves from git when no ``--by`` names them. A
+    test must not depend on the name that the machine holds, and a CI runner holds none.
+    """
+    base = dict(os.environ if env is None else env)
+    if name:
+        return {
+            **base,
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "user.name",
+            "GIT_CONFIG_VALUE_0": name,
+        }
+    return {**base, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
 def as_user(
-    command: list[str], cwd: Path, env: dict[str, str] | None = None
+    command: list[str], cwd: Path, env: dict[str, str] | None = None, name: str = USER
 ) -> subprocess.CompletedProcess[str]:
     """Run *command* on a terminal of its own and type ``yes``, as the user does.
 
     The commands that approve in the user's name refuse to run without a terminal, so a test
-    of what the user does gives them one.
+    of what the user does gives them one. Git knows the user as *name* there.
     """
     master, slave = pty.openpty()
     try:
         os.write(master, b"yes\n")
         done = subprocess.run(
-            command, cwd=cwd, stdin=slave, capture_output=True, text=True, check=False, env=env
+            command,
+            cwd=cwd,
+            stdin=slave,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=named(env, name),
         )
     finally:
         os.close(master)

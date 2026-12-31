@@ -4168,6 +4168,22 @@ def test_route_7_the_cap_the_merge_and_an_answer_count_as_far_as_the_user_approv
     assert start(repo, 4).returncode == 0
 
 
+def test_a_command_of_the_user_approves_nothing_where_nobody_is_named(repo: Path) -> None:
+    """Where neither git nor the command names the user, the tool says how to give a name."""
+    plan = approved_plan(repo)
+    text = plan.read_text().replace("Status: approved", "Status: draft")
+    assert "At least 10 of the 12" in text
+    plan.write_text(text.replace("At least 10 of the 12", "At least 6 of the 12"))
+    command = [PYTHON, str(ROOT / "tools" / "step_record.py"), "--root", str(repo)]
+    unnamed = as_user([*command, "approve", "plan"], repo, name="")
+    assert unnamed.returncode == 1, unnamed.stdout
+    assert "nobody is named" in unnamed.stdout and "git config user.name" in unnamed.stdout
+    assert "Status: draft" in plan.read_text()
+    by_option = as_user([*command, "approve", "plan", "--by", "B. Reader"], repo, name="")
+    assert by_option.returncode == 0, by_option.stdout
+    assert "Status: approved" in plan.read_text()
+
+
 def test_route_8_a_new_approval_of_the_plan_shows_what_changed_in_each_row(repo: Path) -> None:
     """REG-10: the approval of a changed plan names each row that the user has not read yet."""
     more = "\n" + TABLE_ROW.format(n=5, done="`true`", kind="setup")
