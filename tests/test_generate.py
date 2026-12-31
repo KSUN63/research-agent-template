@@ -8,6 +8,7 @@ Requires ``copier``, ``uv`` and ``git`` on PATH, and network access for ``uv syn
 
 import ast
 import re
+import shlex
 import shutil
 import subprocess
 import tomllib
@@ -148,7 +149,7 @@ def test_a_project_without_a_remote_sees_its_checks_pass_and_then_fail(tmp_path:
 
     done = run(project, "python3", "tools/local_ci.py")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "== Adversarial battery" in done.stdout and ": passed" in done.stdout
+    assert "== The suite holds adversarial tests" in done.stdout and ": passed" in done.stdout
 
     registry = project / "contracts" / "capabilities.json"
     registry.write_text(registry.read_text() + "\n")
@@ -156,6 +157,20 @@ def test_a_project_without_a_remote_sees_its_checks_pass_and_then_fail(tmp_path:
     done = run(project, "python3", "tools/local_ci.py")
     assert done.returncode == 1
     assert "FAILED at 'Contract registry is current'" in done.stdout
+
+
+def test_the_workflow_runs_each_test_once() -> None:
+    """A second run of some tests costs minutes and finds nothing that the first did not.
+
+    The first step runs every test that CI can run. The second only counts the adversarial
+    ones, and pytest exits with 5 when it finds none, so a suite without them still fails.
+    """
+    workflow = (ROOT / "template" / ".github" / "workflows" / "ci.yml.jinja").read_text()
+    commands = [shlex.split(c) for c in re.findall(r"run: (uv run pytest .+)", workflow)]
+    runs = [c for c in commands if "--collect-only" not in c]
+    assert [sorted(c) for c in runs] == [sorted([*SUITE, *WORKERS])]
+    counts = [c for c in commands if "--collect-only" in c]
+    assert len(counts) == 1 and "adversarial and" in counts[0][counts[0].index("-m") + 1]
 
 
 def test_quotes_and_backslashes_in_free_text_answers_reach_the_project_intact(
