@@ -11,16 +11,20 @@ does not depend on the model resisting it. It denies:
   reviewed by``, unless the new record states the registration of a plan row that the user
   approved (``sequencing.md`` 5.8);
 - an edit that writes ``Status: approved`` into ``docs/plan/PLAN.md``;
-- an edit of ``docs/plan/approvals.jsonl``, or a shell command that may write it;
-- a shell command that runs ``step_record.py approve`` or ``accept``, or a signing command of
-  ``approve.py``, that names the signing key, or that may write under ``docs/plan/steps/``
-  where the guard cannot see the result.
+- an edit of ``docs/plan/approvals.jsonl`` or of ``docs/plan/task-log.jsonl``, or a shell
+  command that may write one of them;
+- a shell command that runs ``step_record.py approve`` or ``accept``, or ``approve.py sign``
+  or ``adopt``, which are the user's terminal commands, that starts the hook
+  ``record_approval.py``, or that may write under ``docs/plan/steps/`` where the guard cannot
+  see the result.
 
-None of these denials is what keeps an approval the user's. An approval is an entry that the
-user signed with a key that asks for a passphrase (``tools/approvals.py``), so a line or a
-command that passes this guard still approves nothing, and ``tools/step_record.py check``
-says so in pre-commit and in CI. The guard tells the agent early, before it has written a
-line that will not count.
+An approval is an entry of ``docs/plan/approvals.jsonl`` (``tools/approvals.py``), so a line
+of text that passes this guard still approves nothing, and ``tools/step_record.py check``
+says so in pre-commit and in CI. The guard reads commands by their text. An agent that sets
+out to write an entry can still do it, for example with a script, and the entry is then a
+dated line in the diff that the user reads. The guard tells an agent that does not set out
+to do it where the user's approval comes from, before it has written a line that will not
+count.
 
 This guard fails closed, as ``guard_frozen.py`` does.
 """
@@ -47,24 +51,27 @@ from _shell import ShellError, parts
 GUARDED = Path("docs") / "plan" / "steps"
 PLAN = Path("docs") / "plan" / "PLAN.md"
 APPROVALS = Path("docs") / "plan" / "approvals.jsonl"
+TASK_LOG = Path("docs") / "plan" / "task-log.jsonl"
 PLAN_APPROVED = re.compile(r"^Status:[ \t]*approved\b", re.MULTILINE)
 PERSON_COMMAND = re.compile(
     r"(step_record\.py\b[^\n;&|]*\s(approve|accept)|"
-    r"approve\.py\b[^\n;&|]*\s(sign|adopt|setup|exception|reaches))(\s|$)"
+    r"approve\.py\b[^\n;&|]*\s(sign|adopt))(\s|$)"
 )
-PERSON_WORDS = {
-    "step_record.py": {"approve", "accept"},
-    "approve.py": {"sign", "adopt", "setup", "exception", "reaches"},
-}
-# The variables that name the signing key, and the file that points to it (tools/approvals.py).
-KEY_SETTING = re.compile(r"\bAPPROVAL_(UNPROTECTED_)?KEY\b")
-KEY_POINTER = Path(".local") / "approval-key"
+PERSON_WORDS = {"step_record.py": {"approve", "accept"}, "approve.py": {"sign", "adopt"}}
+# The hook that records the user's answer. Only the question prompt starts it.
+APPROVAL_HOOK = re.compile(r"\bpython[0-9.]*\b[^\n;&|]*\brecord_approval\.py\b")
 GIT_ALLOWED = READ_ONLY_GIT | {"add", "commit"}
 SIGNED = (
-    "An approval is an entry of docs/plan/approvals.jsonl that the user signs with a key of "
-    "their own, which asks for a passphrase. An agent cannot sign, and a line that it writes "
-    "approves nothing. Tell the user what waits, give them `python3 tools/approve.py` to run "
-    "in a terminal of their own, and end the turn."
+    "An approval is an entry of docs/plan/approvals.jsonl, which is written when the user "
+    "chooses `Approve` in the question prompt, or approves in a terminal of their own. A line "
+    "that an agent writes approves nothing. Show the user what `python3 tools/approve.py` "
+    "lists, and ask them with the question that `python3 tools/approve.py ask` prints."
+)
+LOGGED = (
+    "It is the record of what an agent decided inside an approved task, and the acceptance of "
+    "the task shows it to the user. The tools write it: `python3 tools/tasks.py drop`, `note`, "
+    "`stop` and `end`, and `python3 tools/step_record.py register`. The file only grows, so a "
+    "correction is a new entry."
 )
 
 
@@ -86,7 +93,7 @@ def deny(reason: str) -> None:
 
 
 def runs_person_command(command: str) -> bool:
-    """Return whether the command may run a command that signs in the name of the user."""
+    """Return whether the command may run a command that approves in the name of the user."""
     try:
         found = parts(command)
     except ShellError:
@@ -104,11 +111,13 @@ def runs_person_command(command: str) -> bool:
 def shell_reason(command: str) -> str | None:
     """Return why a shell command is denied, or ``None``."""
     if runs_person_command(command):
-        return f"This command signs a decision of the user, so the user runs it. {SIGNED}"
-    if KEY_SETTING.search(command) or shell_may_write(command, KEY_POINTER, GIT_ALLOWED):
-        return f"This command names the key that signs the user's approvals. {SIGNED}"
+        return f"This command approves in the name of the user, so the user runs it. {SIGNED}"
+    if APPROVAL_HOOK.search(command):
+        return f"This command starts the hook that records the user's answer. {SIGNED}"
     if shell_may_write(command, APPROVALS, GIT_ALLOWED):
         return f"This command may write {APPROVALS}. {SIGNED}"
+    if shell_may_write(command, TASK_LOG, GIT_ALLOWED):
+        return f"This command may write {TASK_LOG}. {LOGGED}"
     if shell_may_write(command, GUARDED, GIT_ALLOWED):
         return (
             f"This command may write under {GUARDED}, where this guard cannot compare the "
@@ -165,7 +174,10 @@ def main() -> None:
     except ValueError:
         return  # outside the project
     if rel == APPROVALS:
-        deny(f"{rel} holds the approvals that the user signed. {SIGNED}")
+        deny(f"{rel} holds what the user approved. {SIGNED}")
+        return
+    if rel == TASK_LOG:
+        deny(f"{rel} is written by the tools. {LOGGED}")
         return
     if rel == PLAN:
         after_plan = text_after(event.get("tool_name"), tool_input, target)
@@ -177,7 +189,7 @@ def main() -> None:
         if PLAN_APPROVED.search(head) and not PLAN_APPROVED.search(before_head):
             deny(
                 f"{rel}: the line `Status: approved` shows the user's approval of the plan, and "
-                "the user's command writes it together with the signed entry. A typed "
+                "the tools write it together with the entry of the approval. A typed "
                 "instruction to write it approves nothing, also when it comes from the user. "
                 f"{SIGNED}"
             )

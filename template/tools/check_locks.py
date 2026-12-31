@@ -13,9 +13,14 @@ Two things allow a change:
   its Discretion part, which a person read before the work (``sequencing.md`` 5.8). A setup
   row has no such part, and names the files after ``Checks that change:`` in its
   done-condition, which the approval of the plan locks;
-- the user signs an exception that names the file or its folder, for example after an update
-  of the template: ``python3 tools/approve.py exception <path> --reason "<why>"``. A row of
-  the decision log allows nothing by itself, because every author can write one.
+- the task of the row names the file under its checks, which the user approved with the
+  task;
+- ``docs/plan/task-log.jsonl`` holds the change with its reason, written by ``python3
+  tools/tasks.py note <path> --reason "<why>"``. Inside a task that the user approved, that
+  entry is enough, and the acceptance of the task shows it to the user. Without such a task,
+  for example after an update of the template, the entry is a request, and the change counts
+  once the user has allowed it (``tools/approve.py``). A row of the decision log allows
+  nothing by itself, because every author can write one.
 
 A path that ends with ``/`` allows everything in that folder. Patterns are not read.
 
@@ -44,6 +49,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import approvals
 import step_record
+import tasks
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 LOCKED = (
@@ -174,8 +180,12 @@ class Locks:
 
     def open_declarations(self) -> set[str]:
         """Return what the records of work that is not closed allow to change."""
-        records = step_record.StepRecords(self.root).all()
-        return {d for r in records if r.state != "closed" for d in declared_by(r)}
+        records = [r for r in step_record.StepRecords(self.root).all() if r.state != "closed"]
+        held = tasks.of(self.root)
+        named = {
+            check for r in records if r.task in held.table for check in held.table[r.task].checks
+        }
+        return {d for r in records for d in declared_by(r)} | named
 
     def in_force(self) -> bool:
         """Return whether a step is approved and not closed, so that checks judge its work."""
@@ -183,12 +193,15 @@ class Locks:
         return any(r.approved and r.state != "closed" for r in records)
 
     def _declarations(self, before: str, after: str | None, ends: list[str]) -> set[str]:
-        """Return what the records and the signed exceptions of this change allow.
+        """Return what the records, the tasks and the recorded reasons of this change allow.
 
         A closed record counts only when the change itself holds it, so that an agreement for
-        a finished step does not allow a later edit. An exception counts when the user signed
-        it and the earlier state does not hold it. *ends* are the git arguments of the diff.
+        a finished step does not allow a later edit. Its task adds the checks that the task
+        names. A recorded reason counts when the earlier state does not hold it, and when it
+        belongs to a task that the user approved or the user allowed it. *ends* are the git
+        arguments of the diff.
         """
+        held = tasks.of(self.root)
         history = step_record.History(self.root)
         backing = step_record.Backing(self.root)
         records = (
@@ -202,8 +215,10 @@ class Locks:
             changed = earlier is None or earlier.text != record.text
             if record.state != "closed" or changed:
                 allowed |= declared_by(record)
+                task = held.table.get(record.task)
+                allowed |= task.checks if task is not None else set()
         within = "" if ends[0] == "--cached" else after
-        return allowed | approvals.exceptions_since(self.root, before, within)
+        return allowed | tasks.allowed_since(self.root, before, within)
 
     def _text(self, ref: str | None, path: str) -> str:
         """Return *path* at *ref*, on disk when *ref* is ``None``; an absent file is empty."""
@@ -268,11 +283,13 @@ def main() -> int:
         print(f"  FAIL {path} changed", file=sys.stderr)
     if found:
         print(
-            "  A committed check changes only when the approved registration of the step names it "
-            f"in the row 'Checks that change', or a new exception in {approvals.FILE} that the "
-            "user signed names it (`python3 tools/approve.py exception <path> --reason "
-            '"<why>"`). A row of the decision log allows nothing by itself. Otherwise restore '
-            "it, and report what the check shows.",
+            "  A committed check changes only when the registration of the step names it in the "
+            "row 'Checks that change', when its task names it, or when a reason is recorded for "
+            'it as the file now reads: `python3 tools/tasks.py note <path> --reason "<why>"`, '
+            f"with {approvals.LOG} in the same commit. Inside a task that the user approved, "
+            "that entry is enough. Outside one, the user allows the change first: `python3 "
+            "tools/approve.py` lists it. A row of the decision log allows nothing by itself. "
+            "Otherwise restore it, and report what the check shows.",
             file=sys.stderr,
         )
     return 1 if found else 0

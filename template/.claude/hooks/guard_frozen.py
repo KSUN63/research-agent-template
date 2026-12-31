@@ -42,6 +42,22 @@ def block(reason: str) -> None:
     raise SystemExit(2)
 
 
+NOTE = '`python3 tools/tasks.py note <path> --reason "<why>"`'
+
+
+def task_in_work(root: Path) -> int:
+    """Return a task that the user approved and that has a row in work here, or 0."""
+    tools = root / "tools"
+    if not (tools / "tasks.py").is_file():
+        return 0
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import tasks
+
+    found = tasks.of(root).in_work()
+    return found[0] if found else 0
+
+
 def main() -> None:
     try:
         event = read_event()
@@ -79,8 +95,21 @@ def main() -> None:
             {
                 "systemMessage": f"UNFREEZE=1 is set. A change under {rel} is allowed. "
                 "The decision log in docs/plan/README.md needs an entry, and the check in "
-                "pre-commit and in CI passes when the user signs an exception that names the "
-                'file: `python3 tools/approve.py exception <path> --reason "<why>"`.'
+                "pre-commit and in CI passes once the reason is recorded for the file as it "
+                f"then reads ({NOTE}) and the user has allowed that change."
+            }
+        )
+        return
+
+    task = task_in_work(root)
+    if task:
+        emit(
+            {
+                "systemMessage": f"{rel} holds frozen values, and task {task}, which the user "
+                "approved, is in work. Inside it the change is the agent's decision, and the "
+                "user reads it when they accept the task. The decision log in "
+                "docs/plan/README.md needs an entry, and the check in pre-commit and in CI "
+                f"passes once the reason is recorded for the file as it then reads: {NOTE}."
             }
         )
         return
@@ -93,9 +122,10 @@ def main() -> None:
                 "permissionDecisionReason": (
                     f"{rel} holds frozen values. A change during a run makes every result that "
                     "was recorded under the old value unreproducible. A change is a decision "
-                    "that a person takes: the session starts with UNFREEZE=1, and the decision "
-                    "log in docs/plan/README.md records the reason. Without that, report the "
-                    "problem and leave the value as it is."
+                    "that a person takes, outside a task that the user approved: the session "
+                    "starts with UNFREEZE=1, and the decision log in docs/plan/README.md "
+                    "records the reason. Without that, report the problem and leave the value "
+                    "as it is."
                 ),
             }
         }

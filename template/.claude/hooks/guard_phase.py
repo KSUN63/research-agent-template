@@ -62,8 +62,9 @@ def step_gate(root: Path, rel: Path) -> None:
                     f"{rel} is implementation, and no step record in docs/plan/steps/ is "
                     f"approved and open: {states}. /register-step writes the investigation, "
                     "the assumptions, the expected outcome and what each outcome will mean. "
-                    "The user reads the record and approves it with "
-                    "`python3 tools/step_record.py approve <number> --by <name>`. "
+                    "Inside a task that the user approved, `python3 tools/step_record.py "
+                    "register <number>` locks the record. Otherwise the user reads it and "
+                    "approves it; `python3 tools/approve.py` lists it for them. "
                     "Exploratory code goes in .scratchpad/."
                 ),
             }

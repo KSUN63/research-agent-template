@@ -456,14 +456,13 @@ class PlanOverview:
             name = f"Step {number} ({plain.title()})" if plain else f"Row {number}"
             if record.state == "draft":
                 items.append(
-                    f"{name}: approve what it expects before the work starts, in {path}, with "
-                    f"`python3 tools/step_record.py approve {number}`."
+                    f"{name}: approve what it expects before the work starts, in {path}. "
+                    "The agent asks you once you have read it."
                 )
             elif record.state == "awaiting acceptance" and record.verdict == "confirmed":
                 items.append(
-                    f"{name}: its result confirmed the expectation. Read {path}, then "
-                    f"accept it with `python3 tools/step_record.py accept {number}`."
-                    + _goal_note(record.reaches_goal)
+                    f"{name}: its result confirmed the expectation. Read {path}; the agent "
+                    "then asks you to accept it." + _goal_note(record.reaches_goal)
                 )
             elif record.state == "awaiting acceptance":
                 items.append(
@@ -1013,9 +1012,9 @@ class MindMapPage:
         elif not plan.approved:
             items.insert(
                 0,
-                "<li>Approve the plan: run <code>python3 tools/approve.py</code> in a terminal "
-                "of your own and sign what it lists. A comment here does not approve it, and "
-                "neither does an answer in the session.</li>",
+                "<li>Approve the plan: the agent shows you what <code>python3 "
+                "tools/approve.py</code> lists and asks you one question, and your answer "
+                "<b>Approve</b> records it. A comment here does not approve it.</li>",
             )
         if not items:
             return '<p class="muted">Nothing in the plan is waiting on you.</p>'

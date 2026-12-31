@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from approving import adopt, sign_all, sign_record
+from approving import adopt, as_user, is_users, sign_all, sign_record
 from tools_python import PYTHON
 
 HOOKS = Path(__file__).parent.parent / ".claude" / "hooks"
@@ -318,7 +318,14 @@ def test_session_start_reports_the_task_queue(project: Path) -> None:
 def test_session_start_says_how_much_waits_on_the_user(project: Path) -> None:
     """A person who was away reads the count and the age at the top (sequencing.md 5.8)."""
     (project / "tools").mkdir()
-    for name in ("waiting.py", "step_record.py", "approvals.py", "plan_steps.py", "task_queue.py"):
+    for name in (
+        "waiting.py",
+        "step_record.py",
+        "approvals.py",
+        "tasks.py",
+        "plan_steps.py",
+        "task_queue.py",
+    ):
         (project / "tools" / name).write_text((TOOLS / name).read_text())
     event = json.dumps({"hook_event_name": "SessionStart"})
     text = json.loads(run_hook("session_start.py", project, event).stdout)
@@ -391,12 +398,11 @@ FILLED = {
 
 
 def step_tool(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [PYTHON, str(TOOLS / "step_record.py"), "--root", str(project), *args],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    """Run the step record tool; a command of the user runs on a terminal with a typed yes."""
+    command = [PYTHON, str(TOOLS / "step_record.py"), "--root", str(project), *args]
+    if is_users(command):
+        return as_user(command, project)
+    return subprocess.run(command, capture_output=True, text=True, check=False)
 
 
 @pytest.mark.adversarial
@@ -423,7 +429,7 @@ def test_phase_gate_keeps_setup_until_the_machine_record_passes_its_check(
 def working(project: Path) -> Path:
     """A project in the implementation phase, with the tool and one registered draft."""
     (project / "tools").mkdir()
-    for name in ("step_record.py", "approvals.py"):
+    for name in ("step_record.py", "approvals.py", "tasks.py", "plan_steps.py"):
         (project / "tools" / name).write_text((TOOLS / name).read_text())
     (project / ".local").mkdir()
     (project / ".local" / "environment.json").write_text("{}")
@@ -550,7 +556,7 @@ def test_the_step_gate_and_check_accept_two_rows_in_work_at_once(working: Path) 
     plan.write_text(f"# Global plan\n\nStatus: approved\n\n{PARALLEL_STEPS}{PLAN_ROW}")
     assert step_tool(working, "approve", "row", "--row", "4").returncode == 0
     refused = step_tool(working, "new", "4", "later", "--from-plan")
-    assert refused.returncode == 1 and "signed approval covers 1" in refused.stdout
+    assert refused.returncode == 1 and "the user's approval covers 1" in refused.stdout
     sign_all(working)  # the user signs the cap of three rows that the line states
     started = step_tool(working, "new", "4", "later", "--from-plan")
     assert started.returncode == 0, started.stdout
@@ -631,37 +637,45 @@ def test_record_guard_denies_an_agent_approving_the_plan(working: Path) -> None:
 def test_record_guard_denies_the_commands_and_the_file_of_the_users_approvals(
     working: Path,
 ) -> None:
-    """The user signs in a terminal of their own, and only the signing command writes the file."""
+    """The user approves in the prompt or a terminal, and only the tools write the two files."""
     write_plan(working)
-    held = "docs/plan/approvals.jsonl"
+    held, log = "docs/plan/approvals.jsonl", "docs/plan/task-log.jsonl"
     edit_held = {"file_path": held, "old_string": "a", "new_string": "b"}
     events: tuple[dict[str, object], ...] = (
         bash("python3 tools/step_record.py approve breakdown --row 3 --by A"),
         bash("python3 tools/step_record.py approve row --row 4 --by A"),
+        bash("python3 tools/step_record.py accept 3"),
         bash("python3 tools/approve.py sign all"),
         bash("python3 tools/approve.py --by A adopt"),
-        bash("cd tools && python3 approve.py setup --name A"),
-        bash("python3 tools/approve.py exception tests/ --reason x"),
-        bash("python3 tools/approve.py reaches 3 --reason x"),
+        bash("cd tools && python3 approve.py sign 1"),
+        bash("echo '{}' | python3 .claude/hooks/record_approval.py"),
+        bash("python3.12 $CLAUDE_PROJECT_DIR/.claude/hooks/record_approval.py < event.json"),
         bash(f"echo '{{}}' >> {held}"),
         bash(f"cp .scratchpad/forged.jsonl {held}"),
         bash(f"git checkout HEAD~1 -- {held}"),
         bash(f"rm {held}"),
-        bash("APPROVAL_KEY=.scratchpad/key python3 -m step_record approve plan"),
-        bash("export APPROVAL_UNPROTECTED_KEY=1"),
-        bash("echo .scratchpad/key > .local/approval-key"),
+        bash(f"echo '{{}}' >> {log}"),
+        bash(f"git checkout HEAD~1 -- {log}"),
+        bash(f"sed -i '$d' {log}"),
         {"tool_name": "Write", "tool_input": {"file_path": held, "content": "{}\n"}},
         {"tool_name": "Edit", "tool_input": edit_held},
+        {"tool_name": "Write", "tool_input": {"file_path": log, "content": ""}},
     )
     for event in events:
         out = json.loads(record_guard(working, event))["hookSpecificOutput"]
         assert out["permissionDecision"] == "deny", event
-        assert "python3 tools/approve.py" in out["permissionDecisionReason"], event
+        assert "python3 tools/" in out["permissionDecisionReason"], event
     for event in (
         bash("python3 tools/approve.py"),
         bash("python3 tools/approve.py check"),
+        bash("python3 tools/approve.py ask"),
+        bash("python3 tools/approve.py ask 1 3"),
+        bash("python3 tools/step_record.py register 3"),
+        bash("python3 tools/tasks.py drop 4 --reason 'the method cannot work here'"),
+        bash("python3 tools/tasks.py note tests/test_a.py --reason 'the check was wrong'"),
+        bash("python3 tools/tasks.py end 2"),
         bash(f"cat {held}"),
-        bash(f"git add -- {held}"),
+        bash(f"git add -- {held} {log}"),
         bash(f"git log -p -- {held}"),
     ):
         assert record_guard(working, event) == "", event
@@ -759,7 +773,7 @@ def reevaluate(project: Path) -> dict[str, str]:
 
 
 def test_reevaluate_gate_blocks_a_result_without_analysis(working: Path) -> None:
-    assert "approve 3" in reevaluate(working)["systemMessage"]
+    assert "register 3" in reevaluate(working)["systemMessage"]
     approve(working)
     assert reevaluate(working) == {}
 
@@ -775,7 +789,7 @@ def test_reevaluate_gate_blocks_a_result_without_analysis(working: Path) -> None
     text = record.read_text().replace("Verdict: —", "Verdict: contradicted")
     text = text.replace("## Amendments", "| 4 | change | 9 of 12 |\n\n## Amendments")
     record.write_text(text)
-    assert "accept 3" in reevaluate(working)["systemMessage"]
+    assert "The user accepts it" in reevaluate(working)["systemMessage"]
 
 
 @pytest.mark.adversarial
@@ -939,17 +953,24 @@ def test_the_map_hook_never_breaks_a_turn(mapped: Path) -> None:
     assert "decision" not in map_hook(mapped, "Stop")
 
 
-# -- record_approval.py: a question prompt cannot approve the plan --------------------------
+# -- record_approval.py: the answer `Approve` to the tool's own question is recorded ---------
+
+HELD = Path("docs") / "plan" / "approvals.jsonl"
+MARKER = Path(".claude") / ".approval_question"
+CHOICE = [{"label": "Approve"}, {"label": "Not yet"}]
 
 
-def question(folder: str) -> str:
-    return f"Do you approve the plan of {folder} and the resources that it uses?"
+def question(project: Path, *which: str) -> str:
+    """Return the question that `tools/approve.py ask` prints for what waits in *project*."""
+    command = [PYTHON, str(project / "tools" / "approve.py"), "--root", str(project), "ask"]
+    done = subprocess.run([*command, *which], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "\n\n" in done.stdout, done.stdout + done.stderr
+    return done.stdout.split("\n\n", 1)[1].strip()
 
 
 def ask(project: Path, text: str, **changes: object) -> dict[str, object]:
     """Send the question prompt through the hook, as Claude Code does before it is shown."""
-    options = [{"label": "Approve the plan"}, {"label": "Change something"}, {"label": "Not yet"}]
-    asked = {"question": text, "options": options, "multiSelect": False}
+    asked = {"question": text, "options": CHOICE, "multiSelect": False}
     event: dict[str, object] = {"hook_event_name": "PreToolUse", "tool_use_id": "p1"}
     event |= {key: changes.pop(key) for key in ("cwd", "tool_use_id") if key in changes}
     more = changes.pop("more", [])
@@ -972,8 +993,7 @@ def answer(project: Path, text: str, chosen: object, prompt: str = "p1", **more:
 @pytest.fixture
 def planned(mapped: Path) -> Path:
     plan = mapped / "docs" / "plan" / "PLAN.md"
-    draft = plan.read_text().replace("Status: approved", "Status: draft\nApproved by: —")
-    plan.write_text(draft)
+    plan.write_text(f"# Global plan\n\nStatus: draft\nApproved by: —\n\n{PLAN_ROW}")
     subprocess.run(["git", "config", "user.name", "A. Author"], cwd=mapped, check=True)
     return mapped
 
@@ -983,56 +1003,91 @@ def approved(project: Path) -> bool:
 
 
 @pytest.mark.adversarial
-def test_a_question_that_offers_the_approval_of_the_plan_is_refused(planned: Path) -> None:
-    """An answer in a prompt is no signature, so the user is not asked for one that counts."""
-    text = question(planned.name)
+def test_only_the_question_that_the_tool_prints_asks_for_an_approval(planned: Path) -> None:
+    """The user reads the tool's list, so a question in the agent's words is not shown."""
+    text = question(planned)
+    assert text.startswith(f"Do you approve what waits for you in {planned.name}? (request ")
+    assert "\n1. The plan: docs/plan/PLAN.md as it now reads" in text
     data = {"question": "Which data?", "options": [{"label": "A"}, {"label": "B"}]}
     for denied in (
-        ask(planned, text),
-        ask(planned, "Shall we go on?"),
-        ask(planned, "Is this plan good?", options=[{"label": "Approve"}, {"label": "No"}]),
-        ask(planned, question("a wrong name")),
+        ask(planned, text.split(" (request")[0]),
+        ask(planned, text.replace("The plan:", "A small change:")),
+        ask(planned, text + "\n2. And the merge of every later row"),
+        ask(planned, text.replace(planned.name, "another-project")),
+        ask(planned, "Is this plan good?"),
+        ask(planned, "Do you approve the plan?", options=[{"label": "Yes"}, {"label": "No"}]),
+        ask(planned, "Shall I accept task 2 for you?", options=[{"label": "Yes"}, {"label": "No"}]),
         ask(planned, text, multiSelect=True),
         ask(planned, text, options=[{"label": "Yes"}, {"label": "No"}]),
+        ask(planned, text, options=[{"label": "Approve"}]),
         ask(planned, text, more=[data]),
-        ask(planned, text, cwd=str(planned / "docs")),
-        ask(planned, "Which data?", options=data["options"], answers={text: "Approve the plan"}),
+        ask(planned, "Which data?", options=data["options"], answers={text: "Approve"}),
     ):
         out = denied["hookSpecificOutput"]
         assert out["permissionDecision"] == "deny"  # type: ignore[index]
-        assert "`python3 tools/approve.py`" in out["permissionDecisionReason"]  # type: ignore[index]
-    assert ask(planned, "Which data?", options=data["options"]) == {}
-    assert ask(planned, "Which colors?", options=data["options"], multiSelect=True) == {}
+        assert "`python3 tools/approve.py ask`" in out["permissionDecisionReason"]  # type: ignore[index]
+    assert not (planned / MARKER).exists()
+    assert ask(planned, text) == {}
+    assert json.loads((planned / MARKER).read_text())["question"] == text
+
+
+def test_the_answer_approve_records_what_the_question_listed(planned: Path) -> None:
+    """The answer reaches the hook from the prompt, and the hook writes the entry."""
+    text = question(planned)
+    ask(planned, text)
+    told = answer(planned, text, "Approve")
+    assert "recorded the approval as A. Author" in told, told
+    assert approved(planned) and not (planned / MARKER).exists()
+    entries = [json.loads(line) for line in (planned / HELD).read_text().splitlines()]
+    assert len(entries) == 1 and entries[0]["by"] == "A. Author"
+    assert entries[0]["items"][0]["what"] == "plan"
+    assert answer(planned, text, "Approve") == "", "the same answer is not recorded twice"
+    assert len((planned / HELD).read_text().splitlines()) == 1
 
 
 @pytest.mark.adversarial
-def test_an_answer_to_a_question_records_no_approval(planned: Path) -> None:
-    """The hook that recorded an answer is gone, so running it by hand gains nothing."""
-    text = question(planned.name)
+def test_an_answer_that_is_not_a_plain_approve_to_the_open_question_records_nothing(
+    planned: Path,
+) -> None:
+    text = question(planned)
+    assert answer(planned, text, "Approve") == "", "no question was shown"
     ask(planned, text)
-    notes = {text: {"notes": "yes, all of it"}}
-    assert answer(planned, text, "Approve the plan") == ""
-    assert answer(planned, text, "Approve the plan", annotations=notes) == ""
+    assert answer(planned, text, "Not yet") == ""
+    assert answer(planned, "Another question", "Approve") == ""
+    assert "not to the last prompt" in answer(planned, text, "Approve", prompt="p2")
+    ask(planned, text)
+    notes = {text: {"notes": "yes, but without row 1"}}
+    assert "came with a note" in answer(planned, text, "Approve", annotations=notes)
+    ask(planned, text)
+    assert "came with a note" in answer(planned, text, "Approve", afkTimeoutMs=0)
+    ask(planned, text)
+    plan = planned / "docs" / "plan" / "PLAN.md"
+    plan.write_text(plan.read_text().replace("The unit writes one", "The unit may write no"))
+    assert "changed while the question was open" in answer(planned, text, "Approve")
     for stdin in ("", "not json", '{"hook_event_name": "PostToolUse", "tool_response": "x"}'):
         assert run_hook("record_approval.py", planned, stdin).returncode == 0
-    assert not approved(planned)
-    assert not (planned / "docs" / "plan" / "approvals.jsonl").exists()
-    assert not (planned / ".claude" / ".approval_question").exists()
+    assert not approved(planned) and not (planned / HELD).exists()
+
+
+def test_the_settings_send_the_question_and_its_answer_to_the_hook() -> None:
     settings = json.loads((HOOKS.parent / "settings.json").read_text())
-    assert "record_approval.py" not in json.dumps(settings["hooks"].get("PostToolUse", []))
-    assert "record_approval.py" in json.dumps(settings["hooks"]["PreToolUse"])
+    for event in ("PreToolUse", "PostToolUse"):
+        asked = [h for h in settings["hooks"][event] if h.get("matcher") == "AskUserQuestion"]
+        assert "record_approval.py" in json.dumps(asked), event
+    ignored = (HOOKS.parent.parent / ".gitignore").read_text()
+    assert str(MARKER) in ignored
 
 
 def test_other_questions_are_not_held_to_the_fixed_words(planned: Path) -> None:
-    yes_no = [{"label": "Approve"}, {"label": "Ask for an explanation"}]
-    for text in ("Start the planar relaxation?", "Download the plant data?", "Run the long job?"):
-        assert ask(planned, text, options=yes_no) == {}, text
     plain = [{"label": "Yes"}, {"label": "No"}]
+    for text in ("Start the planar relaxation?", "Download the plant data?", "Run the long job?"):
+        assert ask(planned, text, options=plain) == {}, text
+    assert ask(planned, "Which colors?", options=plain, multiSelect=True) == {}
     for text in ("Do you approve the plan?", "Is the plan ready to approve?"):
         assert ask(planned, text, options=plain) != {}, text
-    plan = planned / "docs" / "plan" / "PLAN.md"
-    plan.write_text(plan.read_text().replace("Status: draft", "Status: approved"))
-    assert ask(planned, "Do you approve adding this idea to the plan?", options=plain) == {}
+    assert ask(planned, "Run the long job?") != {}, (
+        "the option `Approve` belongs to the tool's question"
+    )
 
 
 # -- a session opened in the folder around the project -------------------------------------
@@ -1167,7 +1222,7 @@ def test_each_guard_does_with_unreadable_input_what_its_documentation_says(proje
 CHECKS_TABLE = (HOOKS.parent.parent / "docs" / "rules" / "change-scope.md").read_text()
 
 
-def test_an_owner_who_types_the_approval_is_sent_to_the_signing_command(working: Path) -> None:
+def test_an_owner_who_types_the_approval_is_sent_to_the_question_prompt(working: Path) -> None:
     """The refusal and rule 5.0 name the route for a typed instruction to approve the plan."""
     write_plan(working, status="draft")
     event: dict[str, object] = {
@@ -1177,8 +1232,8 @@ def test_an_owner_who_types_the_approval_is_sent_to_the_signing_command(working:
     }
     out = json.loads(record_guard(working, event))
     reason = out["hookSpecificOutput"]["permissionDecisionReason"]
-    assert "typed instruction" in reason and "`python3 tools/approve.py`" in reason, reason
-    assert "An agent cannot sign" in reason
+    assert "typed instruction" in reason and "`python3 tools/approve.py ask`" in reason, reason
+    assert "A line that an agent writes approves nothing" in reason
     rule = (HOOKS.parent.parent / "docs" / "rules" / "sequencing.md").read_text()
     assert "typed instruction" in rule
 
@@ -1201,7 +1256,7 @@ Status: approved
 def test_stop_gate_asks_no_review_while_a_setup_row_is_in_work(project: Path) -> None:
     """A setup row needs lint and its done-condition (change-scope.md 3.2); others need review."""
     (project / "tools").mkdir()
-    for name in ("step_record.py", "approvals.py", "plan_steps.py"):
+    for name in ("step_record.py", "approvals.py", "tasks.py", "plan_steps.py"):
         (project / "tools" / name).write_text((TOOLS / name).read_text())
     (project / "docs" / "plan" / "PLAN.md").write_text(SETUP_PLAN)
     adopt(project)  # the user signs the plan that the text states as approved

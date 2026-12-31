@@ -167,6 +167,22 @@ def locked(project: Path, target: Path) -> str | None:
     return None
 
 
+NOTE = '`python3 tools/tasks.py note <path> --reason "<why>"`'
+
+
+def task_in_work(root: Path) -> int:
+    """Return a task that the user approved and that has a row in work here, or 0."""
+    tools = root / "tools"
+    if not (tools / "tasks.py").is_file():
+        return 0
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import tasks
+
+    found = tasks.of(root).in_work()
+    return found[0] if found else 0
+
+
 def main() -> None:
     try:
         event = read_event()
@@ -199,8 +215,20 @@ def main() -> None:
         emit(
             {
                 "systemMessage": f"UNLOCK_CHECKS=1 is set. A change of {hit} is allowed. "
-                "The check in pre-commit and in CI passes when the user signs an exception "
-                'that names it: `python3 tools/approve.py exception <path> --reason "<why>"`.'
+                "The check in pre-commit and in CI passes once the reason is recorded for "
+                f"the file as it then reads ({NOTE}) and the user has allowed that change."
+            }
+        )
+        return
+    task = task_in_work(root)
+    if task:
+        emit(
+            {
+                "systemMessage": f"{hit} is a committed check that neither the step in work nor "
+                f"task {task} names, and the user approved task {task}. Inside it the change is "
+                "the agent's decision, and the user reads it when they accept the task. The "
+                "check in pre-commit and in CI passes once the reason is recorded for the file "
+                f"as it then reads: {NOTE}."
             }
         )
         return

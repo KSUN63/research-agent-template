@@ -1,7 +1,5 @@
 """Tests of the lock on committed checks: the tool and the Claude Code hook that share it."""
 
-import contextlib
-import io
 import json
 import os
 import subprocess
@@ -10,13 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from approving import USER, adopt
+from approving import adopt, allow, sign_all
 from tools_python import PYTHON
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
-import approve  # noqa: E402
 import step_record  # noqa: E402
 
 TEST = "tests/test_a.py"
@@ -61,7 +58,7 @@ def repo(tmp_path: Path) -> Path:
     """A repository with two committed tests, the tools and one approved open record."""
     for folder in ("tests", "tools", "docs/plan/steps", "src"):
         (tmp_path / folder).mkdir(parents=True)
-    for name in ("check_locks.py", "step_record.py", "approvals.py"):
+    for name in ("check_locks.py", "step_record.py", "approvals.py", "tasks.py", "plan_steps.py"):
         (tmp_path / "tools" / name).write_text((ROOT / "tools" / name).read_text())
     for name in (TEST, OTHER, "src/a.py"):
         (tmp_path / name).write_text("x = 1\n")
@@ -158,9 +155,8 @@ def test_a_registration_that_was_altered_or_is_closed_opens_nothing(repo: Path) 
 
 
 def exception(repo: Path, *paths: str) -> None:
-    """Sign an exception for *paths*, as the user does with `tools/approve.py exception`."""
-    with contextlib.redirect_stdout(io.StringIO()):
-        assert approve.cmd_exception(repo, list(paths), "The template was updated", USER) == 0
+    """Ask for a change of *paths* outside every task, and approve it as the user does."""
+    allow(repo, *paths)
 
 
 @pytest.mark.adversarial
@@ -170,7 +166,7 @@ def test_a_row_of_the_decision_log_opens_no_check(repo: Path) -> None:
     log = repo / LOG
     log.write_text(log.read_text() + f"| 2026-01-01 | Template updated: `tests/`, `{TEST}` |\n")
     done = locks(repo, "--worktree")
-    assert done.returncode == 1 and "approve.py exception" in done.stderr
+    assert done.returncode == 1 and "tasks.py note" in done.stderr
 
 
 def test_a_signed_exception_that_names_the_check_or_its_folder_opens_it(repo: Path) -> None:
@@ -198,18 +194,21 @@ def test_an_exception_allows_the_change_that_brings_it_and_no_later_one(repo: Pa
 
 
 @pytest.mark.adversarial
-def test_an_exception_that_no_approver_signed_opens_nothing(
-    repo: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An agent has a key of its own at most, and the file names that key nowhere."""
-    key = tmp_path_factory.mktemp("another") / "key"
-    made = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)]
-    subprocess.run(made, check=True, capture_output=True)
-    monkeypatch.setenv("APPROVAL_KEY", str(key))
+def test_a_request_that_the_user_has_not_approved_opens_nothing(repo: Path) -> None:
+    """Outside a task an agent can ask for the change, and its own request allows nothing."""
     (repo / TEST).write_text("x = 2\n")
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        signed = approve.cmd_exception(repo, [TEST], "I need it", "A. Author")
-    assert signed == 1 and locks(repo, "--worktree").returncode == 1
+    why = ("--reason", "I need it")
+    asked = subprocess.run(
+        [PYTHON, str(ROOT / "tools" / "tasks.py"), "--root", str(repo), "note", TEST, *why],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert asked.returncode == 0 and "once the user has allowed" in asked.stdout, asked.stdout
+    assert locks(repo, "--worktree").returncode == 1
+    sign_all(repo)
+    assert locks(repo, "--worktree").returncode == 0
 
 
 @pytest.mark.adversarial

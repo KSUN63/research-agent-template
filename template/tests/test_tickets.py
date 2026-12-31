@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from approving import adopt
+from approving import adopt, as_user, typing_yes
 from tools_python import PYTHON
 
 ROOT = Path(__file__).parent.parent
@@ -215,9 +215,10 @@ def approve(repo: Path, row: int) -> bool:
     The user signs the row too when its cells changed, because the approval of a row covers
     its importance, its folders and its other cells (sequencing.md 5.8).
     """
-    done = step_record.cmd_approve_breakdown(repo, row, "A. Person") == 0
-    if step_record.row_approval_problem(repo, row, step_record.row_lock_text(repo, row) or ""):
-        step_record.cmd_approve_row(repo, row, "A. Person")
+    with typing_yes():
+        done = step_record.cmd_approve_breakdown(repo, row, "A. Person") == 0
+        if step_record.row_approval_problem(repo, row, step_record.row_lock_text(repo, row) or ""):
+            step_record.cmd_approve_row(repo, row, "A. Person")
     return done
 
 
@@ -232,8 +233,9 @@ def allow_merge(repo: Path) -> None:
     path.write_text(
         path.read_text() + "\n| May the agent merge a finished row? | yes | A. Person |\n"
     )
-    # The answer counts once the user signed it, as the approval of the plan does for the file.
-    assert step_record.sign(repo, step_record.unsigned_settings(repo), "A. Person") is not None
+    # The answer counts once the user approved it, as the approval of the plan does for the file.
+    settings = step_record.unapproved_settings(repo)
+    assert step_record.record_decision(repo, settings, "A. Person") is not None
     git(repo, "commit", "-qam", "answer")
 
 
@@ -323,13 +325,15 @@ def test_a_run_that_waits_names_the_confirmed_records_to_accept(repo: Path) -> N
     ok(repo, "start", "1")
     finish(repo, 1)
     ok(repo, "end", "1")
-    command = '`python3 tools/step_record.py accept 1 --by "<name>"`'
     said = ok(repo, "check")
     assert said.startswith("RUN WAITS") and "which the user merges" in said
-    assert f"accepts it after the merge with {command}" in said
+    assert "accepts it after the merge; `python3 tools/approve.py` lists it" in said
     git(repo, "merge", "-q", "--no-edit", state(repo, 1).branch)
     said = ok(repo, "next")
-    assert "which hold up nothing" in said and f"accepts it with {command}" in said
+    assert (
+        "which hold up nothing" in said
+        and "accepts it; `python3 tools/approve.py` lists it" in said
+    )
     ok(repo, "verify")
     assert verdict(repo) == "RUN DONE", "an acceptance holds up nothing (5.8)"
 
@@ -1780,7 +1784,8 @@ def unreviewed(repo: Path, *lines: str, approved: bool = True) -> module.Ticket:
 
 def withdraw(repo: Path) -> None:
     """Take the user's approval of the breakdown of row 1 back, as the user does."""
-    assert step_record.cmd_approve_breakdown(repo, 1, "A. Person", withdraw=True) == 0
+    with typing_yes():
+        assert step_record.cmd_approve_breakdown(repo, 1, "A. Person", withdraw=True) == 0
     git(repo, "commit", "--allow-empty", "-qam", "no approval")
 
 
@@ -1806,12 +1811,13 @@ def test_a_marginal_ticket_that_nobody_approved_needs_what_important_work_needs(
 ) -> None:
     """The run goes on without a person: the ticket gets the full check and a review."""
     held = unreviewed(repo, TWO[0], approved=False)
-    command = "step_record.py approve breakdown --row 1"
+    command = "`python3 tools/approve.py` lists the mark of row 1"
     assert "Importance: important, because the user has not" in module.Tickets(repo).brief(held)
     text = ok(repo, "next")
     assert "ticket 1.1: counts as important" in text and command in text
     said = refused(repo, "end", "1.1")
-    assert "has not approved the breakdown" in said and command in said
+    assert "has not approved the breakdown" in said
+    assert "approval of row 1, which `python3 tools/approve.py` lists" in said
     review(repo, held)
     ok(repo, "end", "1.1")
     ok(repo, "join", "1.1")
@@ -2038,7 +2044,7 @@ def test_the_user_approves_the_breakdown_of_one_row(repo: Path) -> None:
     tool = [PYTHON, "tools/step_record.py", "approve", "breakdown"]
 
     def said(*args: str) -> tuple[int, str]:
-        done = subprocess.run([*tool, *args], cwd=repo, capture_output=True, text=True, check=False)
+        done = as_user([*tool, *args], repo)
         return done.returncode, done.stdout
 
     for args, reason in (

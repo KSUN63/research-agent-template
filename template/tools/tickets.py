@@ -558,7 +558,7 @@ class Tickets:
     def may_merge(self, row: plan_steps.StepRow | None) -> bool:
         """Return whether the user allowed the lead to merge this row (session zero, 3.2).
 
-        The answer in ``docs/plan/README.md`` counts when the user signed it, which the
+        The answer in ``docs/plan/README.md`` counts when the user approved it, which the
         approval of the plan does for the answer as it reads then.
         """
         return step_record.may_merge(self.root) and row is not None and not row.load_bearing
@@ -686,9 +686,11 @@ class Tickets:
             when = " after the merge"
         if record is None or record.state != "awaiting acceptance" or record.verdict != "confirmed":
             return ""
+        if record.task:
+            return ""  # the user accepts the task of the row at its endpoint
         return (
             f"Row {row.number}: {record.name} is confirmed, and the user reads and accepts it"
-            f'{when} with `python3 tools/step_record.py accept {row.number} --by "<name>"`.'
+            f"{when}; `python3 tools/approve.py` lists it for them."
         )
 
     def _offer(self, plan: step_record.Parallel, ident: str, now: Situation) -> None:
@@ -710,9 +712,8 @@ class Tickets:
             return []
         return [
             f"{', '.join(names)}: counts as important, with the full check, and a review unless "
-            "the row is a setup row. The run goes on. Tell the user once; they may "
-            "approve the mark in this checkout with "
-            f'`python3 tools/step_record.py approve breakdown --row {number} --by "<name>"`.'
+            "the row is a setup row. The run goes on. Tell the user once; `python3 "
+            f"tools/approve.py` lists the mark of row {number} for them."
             for number, row in sorted(plan.table.rows.items())
             if (run is None or number in run.rows)
             and row.status != "dropped"
@@ -1452,9 +1453,9 @@ class Tickets:
         why = "it is important"
         if self._weight(self.plan(), ticket) == plan_steps.MARGINAL:
             why = (
-                "the user has not approved the breakdown that marks it marginal. Without `python3 "
-                f'tools/step_record.py approve breakdown --row {ticket.row} --by "<name>"`, which '
-                "only the user runs, it counts as important"
+                "the user has not approved the breakdown that marks it marginal. Without that "
+                f"approval of row {ticket.row}, which `python3 tools/approve.py` lists for the "
+                "user, it counts as important"
             )
         return [
             f"{reason}. It needs a review, because {why}. /review-component starts a reviewer who "
