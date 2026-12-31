@@ -837,6 +837,15 @@ def test_the_agent_of_a_ticket_runs_the_tool_in_its_worktree(repo: Path) -> None
 # -- the guards in a worktree ----------------------------------------------------------
 
 
+def test_a_command_in_a_worktree_reads_the_plan_of_the_lead(repo: Path) -> None:
+    """The worktree holds the plan as it was when the row started, and the lead has changed it."""
+    ok(repo, "start", "1")
+    readme = repo / "docs" / "plan" / "README.md"
+    readme.write_text(readme.read_text().replace("at once: 3", "at once: 2"))
+    there = ticket(repo, "next", where=state(repo, 1).folder)
+    assert "Rows in work: 1 of at most 2." in there.stdout, there.stdout + there.stderr
+
+
 def decision(repo: Path, hook: str, target: Path, **values: str) -> str:
     """Return the decision of a guard on an edit, in a session of the main checkout."""
     event = {
