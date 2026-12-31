@@ -135,16 +135,10 @@ install` from the project, or ask the user to open the session in the project fo
   adding it to the task queue.
 - Report success for work that was not independently reviewed.
 - Omit a failed attempt from `memory/attempts.jsonl`, or record a success without evidence.
-- Edit the assumptions or the expected outcome of a step after its result is known, or
-  approve a task, or accept one, in place of the user.
-- Record an approval by any route other than the user's own answer to the question that
-  `python3 tools/approve.py ask` prints: no command of the user's terminal, no script, no
-  write to `docs/plan/approvals.jsonl` or `docs/plan/task-log.jsonl` (5.8).
-- Decide inside an approved task without the record: a dropped row, a changed frozen value or
-  committed check, or a file outside the folders of the task goes through `tools/tasks.py`
-  with its reason (5.8).
-- Go on in a task whose budget is used up or whose endpoint cannot be reached. Stop it with
-  `python3 tools/tasks.py stop`, and tell the user.
+- Edit the assumptions or the expected outcome of a step after its result is known, or approve
+  or accept a task by any route but the user's own answer to `python3 tools/approve.py ask` (5.8).
+- Decide inside an approved task without recording it through `tools/tasks.py`, or go on when
+  its budget is used up or its endpoint cannot be reached: run `tools/tasks.py stop` (5.8).
 - Choose a partition, an account or a data path that the user did not select.
 - Write a partition, an account, a host name or an absolute path into `memory/PROJECT.md`.
 - State a citation or a published number that was not read in an opened source.
