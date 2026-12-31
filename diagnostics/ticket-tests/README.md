@@ -11,6 +11,7 @@ time is spread over many of them, so there is no single slow test to repair.
 | `compare.py` | It runs the same tests in two generated projects, in turns. Its output is `compare.txt`. |
 | `time_commands.py` | It times single commands of the ticket tool in two projects, in turns. Its output is `commands.txt`. |
 | `break_the_tool.py` | It breaks the ticket tool on purpose and shows which tests notice. Its output is `broken.txt`. |
+| `parts.py` | It shows which tests each job of this repository's CI runs, and fails when a test runs in no job or in two. |
 
 The old version is `dev` at `6b66af4`, before the Python 3.9 fix (#53) was merged, and the new
 version is that commit with this change. The figures come from a machine with twelve cores that
