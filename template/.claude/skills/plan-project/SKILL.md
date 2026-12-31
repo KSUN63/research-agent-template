@@ -114,8 +114,10 @@ other change of the path goes back to step 2.
 - **Cut the path into tasks first** (5.8). The user approves tasks and not rows, so the
   tasks are what the user reads most closely. Under `## Tasks`, write one row per task:
   what the task is in one sentence, an **Endpoint** that the user can check without reading
-  code, the **Folders** that the task may change, its **Budget**, and the committed
-  **Checks** that it may change. Prefer several small tasks with clear endpoints to one
+  code, the **Folders** that the task may change, its **Budget**, the committed
+  **Checks** that it may change, and the **Frozen** files that it may change. Name these two
+  with care: inside the task an agent changes only the checks and the frozen files that the
+  task names, and every other one needs the user. Prefer several small tasks with clear endpoints to one
   large task with many rows. A good endpoint names what exists at the end, such as a table,
   a figure or a passing command, and a result that would show the task has failed. Give each
   row of **Steps** its task in the column `Task`. The rows are the plan of today for

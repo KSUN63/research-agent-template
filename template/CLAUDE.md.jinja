@@ -137,8 +137,8 @@ install` from the project, or ask the user to open the session in the project fo
 - Omit a failed attempt from `memory/attempts.jsonl`, or record a success without evidence.
 - Edit the assumptions or the expected outcome of a step after its result is known, or approve
   or accept a task by any route but the user's own answer to `python3 tools/approve.py ask` (5.8).
-- Decide inside an approved task without recording it through `tools/tasks.py`, or go on when
-  its budget is used up or its endpoint cannot be reached: run `tools/tasks.py stop` (5.8).
+- Inside an approved task: decide without a record through `tools/tasks.py`, change a frozen
+  value or a check that the task does not name, or go on when its budget or endpoint is lost (5.8).
 - Choose a partition, an account or a data path that the user did not select.
 - Write a partition, an account, a host name or an absolute path into `memory/PROJECT.md`.
 - State a citation or a published number that was not read in an opened source.

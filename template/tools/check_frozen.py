@@ -8,11 +8,12 @@ so it holds for every author.
 Two things are needed for a change of a committed frozen file. The decision log in
 ``docs/plan/README.md`` records the decision in the same change, for the reader. And
 ``docs/plan/task-log.jsonl`` holds the change with its reason, written by ``python3
-tools/tasks.py note <path> --reason "<why>"``. Inside a task that the user approved, that
-entry is enough, and the acceptance of the task shows it to the user. Without such a task
-the entry is a request, and the change counts once the user has allowed it
-(``tools/approve.py``). A row of the decision log allows nothing by itself, because every
-author can write one. A frozen file that is new needs the decision log alone.
+tools/tasks.py note <path> --reason "<why>"``. Inside a task that the user approved and that
+names the file among its frozen files, that entry is enough, and the acceptance of the task
+shows it to the user. For any other frozen file, and without such a task, the entry is a
+request, and the change counts once the user has allowed it (``tools/approve.py``). A row
+of the decision log allows nothing by itself, because every author can write one. A frozen
+file that is new needs the decision log alone.
 
 Usage
 -----
@@ -91,10 +92,11 @@ def main() -> int:
         print(
             f"  FAIL {', '.join(unsigned)} changed, and nothing allows it. Record the change as "
             f"the file now reads with {GUARDED}, and commit "
-            f"{approvals.LOG} with it. Inside a task that the user approved, that entry is "
-            "enough. Outside one, the user allows the change first: `python3 tools/approve.py` "
-            "lists it. A row of the decision log allows nothing, because every author can "
-            "write one. Otherwise restore the file.",
+            f"{approvals.LOG} with it. Inside a task that the user approved and that names "
+            "the file among its frozen files, that entry is enough. For any other frozen file "
+            "the user allows the change first: `python3 tools/approve.py` lists it. A row of "
+            "the decision log allows nothing, because every author can write one. Otherwise "
+            "restore the file.",
             file=sys.stderr,
         )
     return 1 if (frozen and not logged) or unsigned else 0

@@ -16,10 +16,9 @@ Two things allow a change:
 - the task of the row names the file under its checks, which the user approved with the
   task;
 - ``docs/plan/task-log.jsonl`` holds the change with its reason, written by ``python3
-  tools/tasks.py note <path> --reason "<why>"``. Inside a task that the user approved, that
-  entry is enough, and the acceptance of the task shows it to the user. Without such a task,
-  for example after an update of the template, the entry is a request, and the change counts
-  once the user has allowed it (``tools/approve.py``). A row of the decision log allows
+  tools/tasks.py note <path> --reason "<why>"``. The entry is a request, inside a task as
+  outside one, for example after an update of the template, and the change counts once the
+  user has allowed it (``tools/approve.py``). A row of the decision log allows
   nothing by itself, because every author can write one.
 
 A path that ends with ``/`` allows everything in that folder. Patterns are not read.
@@ -286,8 +285,8 @@ def main() -> int:
             "  A committed check changes only when the registration of the step names it in the "
             "row 'Checks that change', when its task names it, or when a reason is recorded for "
             'it as the file now reads: `python3 tools/tasks.py note <path> --reason "<why>"`, '
-            f"with {approvals.LOG} in the same commit. Inside a task that the user approved, "
-            "that entry is enough. Outside one, the user allows the change first: `python3 "
+            f"with {approvals.LOG} in the same commit. For a check that neither names, the "
+            "user allows the change first, inside a task as outside one: `python3 "
             "tools/approve.py` lists it. A row of the decision log allows nothing by itself. "
             "Otherwise restore it, and report what the check shows.",
             file=sys.stderr,

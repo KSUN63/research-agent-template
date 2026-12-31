@@ -228,7 +228,8 @@ the user, as long as it records exactly what it did:
 | It starts a row | `step_record.py new <row> <name> --from-plan`, or `step_record.py register <row>`, locks the registration before the work and logs the lock |
 | It goes on after a result, whatever the verdict | The step record, which holds the result and the analysis. No row of a task waits for a person to accept another row of it |
 | It drops a row | `python3 tools/tasks.py drop <row> --reason "<why>"` |
-| It changes a frozen value, a committed check that its row does not open, or a file outside the folders of the task | `python3 tools/tasks.py note <path> --reason "<why>"` (`working-method.md` 4.10) |
+| It changes a frozen file that the task names, or a file outside the folders of the task | `python3 tools/tasks.py note <path> --reason "<why>"` (`working-method.md` 4.10) |
+| It changes a committed check that the task names | The commit. The task names the check, so no entry is needed |
 | It ends the task | `python3 tools/tasks.py end <task>`, once every row of the task has a result or is dropped |
 
 Each of these commands adds an entry to `docs/plan/task-log.jsonl`. The entry of a changed
@@ -237,7 +238,7 @@ the reason. `step_record.py check` runs before a commit and in CI. It fails for 
 row without a logged reason, for a file outside the folders without an entry, and for a log
 that lost a line.
 
-**Five events stop the agent and need the user.**
+**Six events stop the agent and need the user.**
 
 1. The text of a task changes, which is any cell of its row in the Tasks table. No row of
    the task then starts until the user has approved the task as it now reads.
@@ -247,9 +248,14 @@ that lost a line.
 4. An accepted task is to be opened again. An agent does not reopen it; a planning session
    changes its text, and the user approves it.
 5. A row is to be merged into the default branch, unless the user allowed that (5.12).
+6. A frozen value or a committed check that the task does not name is to change. The task
+   names its own in the columns `Frozen` and `Checks` of the Tasks table, and the user
+   approved it with them. For any other, the agent records the request with
+   `python3 tools/tasks.py note <path> --reason "<why>"`,
+   and the change counts once the user has allowed it (4.10).
 
-Outside every task that is in work, a change of a frozen value or of a committed check also
-needs the user (4.10).
+Outside every task that is in work, a change of a frozen value or of a committed check needs
+the user in the same way.
 
 **The user accepts a task once, at its endpoint.** `python3 tools/tasks.py report <task>`
 prints what they read first:
@@ -257,6 +263,8 @@ prints what they read first:
 - each row with its verdict and its expectation, and each dropped row with its reason;
 - the rows that were added, reworded or removed since their approval;
 - each recorded change of a file with its reason, and each stop;
+- each change of a frozen value or of a committed check that the task does not name, with
+  the user's answer to it;
 - the marginal work, which skipped its review.
 
 `python3 tools/approve.py` lists the task with that report, and the user's approval closes
@@ -273,7 +281,7 @@ Every decision that is the user's is one line of `docs/plan/approvals.jsonl`:
 - for a row outside the tasks: the approval of the row, of its marginal work
   (`change-scope.md` 3.2) and of its step record, and the acceptance of that record;
 - the reversal of a dead end;
-- a change of a frozen value or of a committed check outside every task
+- a change of a frozen value or of a committed check that no task in work names
   (`working-method.md` 4.10);
 - the cap of rows in work, and the permission to merge;
 - the confirmation of an answer that was passed on in the user's name (5.12).
@@ -562,7 +570,8 @@ The three edges above hold for a row outside the tasks. Inside a task that the u
 | Edge | What the agent does inside an approved task |
 | --- | --- |
 | The budget of the row is spent | It ends the row with what it has, or goes on while the budget of the task allows it, and writes the choice into the Result |
-| A frozen value, a committed check or a file outside the folders of the task would change | It makes the change and records it with `python3 tools/tasks.py note <path> --reason "<why>"` |
+| A frozen file or a committed check that the task names, or a file outside its folders, would change | It makes the change. A frozen file and a file outside the folders are recorded with `python3 tools/tasks.py note <path> --reason "<why>"` |
+| A frozen value or a committed check that the task does not name would change | It stops at this edge, as a row outside the tasks does. It records the request with the same command, and the change counts once the user has allowed it |
 | A row of the same task would change | It adds, rewords or drops the row. A dropped row is recorded with `python3 tools/tasks.py drop <row> --reason "<why>"`, and a row whose record is locked is replaced by a new row |
 | An assumption turned out false, in a reportable row | It records the assumption as not held and reports the number with that statement, or it drops the row with the reason |
 

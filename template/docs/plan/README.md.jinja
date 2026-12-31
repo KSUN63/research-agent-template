@@ -57,10 +57,12 @@ item; any other answer, or an answer with a note, records nothing.
 | `python3 tools/tasks.py report <task>` | Anyone | Prints what you read before you accept a task: each result, each dropped row and each recorded change, with its reason |
 
 **What an approval of a task covers.** Inside the task an agent adds, starts, rewords and
-drops rows without asking you, and it changes a frozen value, a committed check or a file
-outside the folders of the task when it records the reason. It comes back to you when the
-text of the task changes, when the budget is used up, when the endpoint cannot be reached,
-when an accepted task is to be opened again, and for the permission to merge. At the endpoint
+drops rows without asking you. It changes the committed checks and the frozen files that
+the task names, and a file outside the folders of the task, and it records the reason. It
+comes back to you when the text of the task changes, when the budget is used up, when the
+endpoint cannot be reached, when an accepted task is to be opened again, for the permission
+to merge, and before it changes a frozen value or a committed check that the task does not
+name. At the endpoint
 you accept the task once, against the report.
 
 **What the file cannot show.** No entry proves that a person gave the answer
@@ -121,7 +123,8 @@ Things that an agent must ask and must not infer, with the result of a wrong gue
 Decisions that would otherwise be discussed again, with the reason and the date. Every
 change under `frozen/` has an entry here in the same commit. It also has a reason that the
 agent recorded with `python3 tools/tasks.py note <path> --reason "<why>"`: inside a task that
-the user approved the record is enough, and outside one the user approves it.
+the user approved and that names the file under `Frozen`, the record is enough, and for any
+other frozen file the user approves it.
 `tools/check_frozen.py` checks both. A row here allows nothing by itself, because every author
 can write one.
 

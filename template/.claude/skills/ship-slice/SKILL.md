@@ -97,5 +97,5 @@ record the compare URL in the global plan, and state so. Never improvise credent
 - [ ] Staged by explicit path; plan updated in the same commit
 - [ ] A parallel row changed only the folders of its Touches cell
 - [ ] Every dropped row and every file outside the folders of the task has its entry in `docs/plan/task-log.jsonl`, and that file is staged
-- [ ] No frozen value changed, or the decision log has the entry, and `tools/tasks.py note` recorded the reason inside an approved task or the user approved the change
+- [ ] No frozen value changed, or the decision log has the entry, and `tools/tasks.py note` recorded the reason inside an approved task that names the file, or the user approved the change
 - [ ] No data file, no run output

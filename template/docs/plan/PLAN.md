@@ -60,23 +60,26 @@ One row per task. A task is a piece of the work with an endpoint that a person c
 **The user approves tasks, and not the rows inside them** (`docs/rules/sequencing.md` 5.8).
 Inside an approved task an agent adds, starts, rewords and drops rows without asking, and it
 records what it decided: `python3 tools/tasks.py drop <row> --reason "<why>"` for a dropped
-row, and `python3 tools/tasks.py note <path> --reason "<why>"` for a frozen value, a
-committed check or a file outside the folders. The agent comes back to the user when a cell
-of this table changes, when the budget is used up
+row, and `python3 tools/tasks.py note <path> --reason "<why>"` for a frozen file that the
+task names or a file outside the folders. The agent comes back to the user when a cell of
+this table changes, before it changes a frozen value or a committed check that the task does
+not name, when the budget is used up
 (`python3 tools/tasks.py stop <task> --because budget --reason "<what was found>"`), and when
 the endpoint cannot be reached (`--because endpoint`). At the endpoint the agent runs
 `python3 tools/tasks.py end <task>`, and the user accepts the task once, against
 `python3 tools/tasks.py report <task>`.
 
-| # | Task | Endpoint | Folders | Budget | Checks |
-| --- | --- | --- | --- | --- | --- |
-| 1 | The checks catch a broken change, and one unit runs from its input to a ledger row | `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it, and `not-verified` | `not-verified` | `not-verified` | `.github/workflows/` |
+| # | Task | Endpoint | Folders | Budget | Checks | Frozen |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | The checks catch a broken change, and one unit runs from its input to a ledger row | `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it, and `not-verified` | `not-verified` | `not-verified` | `.github/workflows/` | — |
 
 The **Endpoint** is what exists when the task is done, stated so that the user can check it.
 **Folders** lists what the task may change; a file outside it needs a recorded reason.
 **Budget** is the compute and the time that the task may spend. **Checks** lists the committed
-checks that the task may change without a record. A cell that reads `not-verified` is filled
-in by the planning session, before the user approves the task.
+checks that the task may change. **Frozen** lists the files under `docs/plan/frozen/` that the
+task may change with a recorded reason. A check or a frozen file that the task does not name
+changes only once the user has allowed it. A cell that reads `not-verified` is filled in by
+the planning session, before the user approves the task.
 
 ## Steps
 

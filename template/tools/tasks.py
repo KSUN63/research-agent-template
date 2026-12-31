@@ -2,7 +2,8 @@
 """Tasks: what the user approves, and the record of what an agent decided inside one.
 
 A plan may hold a table ``## Tasks``. A task states an endpoint that can be checked, the
-folders that its work may change, its budget and the committed checks that it may change.
+folders that its work may change, its budget, and the committed checks and the frozen files
+that it may change.
 Each row of the Steps table names its task in the column ``Task``. The user approves a task
 and accepts it at its endpoint (``tools/approve.py``). Inside an approved task an agent
 decides by itself, and each decision leaves an entry in ``docs/plan/task-log.jsonl`` that
@@ -20,9 +21,10 @@ Usage
 ``python3 tools/tasks.py drop 5 --reason "Row 4 answered the question that this row asked"``
     Drop row 5 of an approved task. The tool sets the status of the row and logs the reason.
 ``python3 tools/tasks.py note tests/test_scorer.py --reason "The tolerance was 1e-3 too tight"``
-    Record that a file changes although it is a frozen value, a committed check that the
-    task does not name, or a file outside the folders of the task. ``--task`` and ``--row``
-    name the task and the row when more than one is in work.
+    Record that a file changes although it is a frozen file, a committed check, or a file
+    outside the folders of the task. For a frozen file or a check that the task does not
+    name, the entry asks the user, who allows the change. ``--task`` and ``--row`` name the
+    task and the row when more than one is in work.
 ``python3 tools/tasks.py stop 2 --because budget --reason "40 of 40 GPU hours are used"``
     Stop task 2, because its budget is used up or its endpoint cannot be reached
     (``--because endpoint``). No further row of it starts until the user has decided.
@@ -58,6 +60,7 @@ BECAUSE = {
 # The folders in which an agent keeps the plan, its records and its notes. A file there
 # belongs to every task, so a change of it needs no entry.
 SHARED = ("docs", "memory")
+FROZEN = "docs/plan/frozen/"
 ABSENT = "absent"
 CONCLUDED = ("awaiting acceptance", "closed")
 
@@ -118,8 +121,27 @@ class Task:
 
     @property
     def checks(self) -> set[str]:
-        """Return the committed checks that the task may change."""
-        return set(plan_steps.folders(self._cell("checks")) or ())
+        """Return the committed checks that the task may change.
+
+        Each name is given as a file and, with ``/`` at its end, as a folder, because the
+        lock check reads a folder only in that form.
+        """
+        named = plan_steps.folders(self._cell("checks")) or ()
+        return {form for one in named if one for form in (one, f"{one}/")}
+
+    @property
+    def frozen(self) -> set[str]:
+        """Return the frozen files that the task may change with a recorded reason."""
+        return set(plan_steps.folders(self._cell("frozen")) or ())
+
+    def names(self, path: str) -> bool:
+        """Return whether the task names *path*, or a folder that holds it, as its own.
+
+        The cells for the checks and for the frozen files count. A cell that names the whole
+        repository names nothing, because the user then approved no file in particular.
+        """
+        own = tuple(one.rstrip("/") for one in (*self.checks, *self.frozen))
+        return _inside(path, tuple(one for one in own if one not in ("", ".")))
 
     def _cell(self, start: str) -> str:
         return next((text for name, text in self.cells.items() if name.startswith(start)), "")
@@ -397,8 +419,10 @@ class Tasks:
     ) -> tuple[approvals.Entry, int]:
         """Log that *paths* change as they now read on disk; return the entry and its task.
 
-        Inside a task in work the entry is the record that the checks ask for. Without such a
-        task the entry is a request, and the change counts once the user has approved it.
+        Inside a task in work the entry is the record that the checks ask for, for a file
+        that no check guards and for a frozen file or a committed check that the task names.
+        For any other frozen file or committed check, and without a task in work, the entry
+        is a request, and the change counts once the user has approved it.
 
         Raises
         ------
@@ -416,20 +440,25 @@ class Tasks:
                 "to which one the change belongs"
             )
         number = task if task is not None else running[0] if running else 0
-        text_hash = self._open(number).hash if number else ""
-        items = [
-            {
+        held = self._open(number) if number else None
+        items = []
+        for path in paths:
+            own = held is not None and (
+                held.names(path) or not guarded(self.root, path, "HEAD", None)
+            )
+            item: approvals.Item = {
                 "what": CHANGE,
-                "task": number,
-                "hash": text_hash,
+                "task": number if own else 0,
+                "hash": held.hash if held is not None and own else "",
                 "row": row or 0,
                 "path": path,
                 "before": content_hash(content_at(self.root, "HEAD", path)),
                 "after": content_hash(content_at(self.root, None, path)),
                 "reason": " ".join(reason.split()),
             }
-            for path in paths
-        ]
+            if number and not own:
+                item["asked_in"] = number
+            items.append(item)
         return self.log.append(items, approvals.TOOL), number
 
     def stop(self, number: int, because: str, reason: str) -> approvals.Entry:
@@ -514,6 +543,20 @@ class Tasks:
         """Return the changes of files that agents logged for task *number*, oldest first."""
         return [item for _, item in self.logged(CHANGE, number)]
 
+    def asked(self, number: int) -> list[tuple[approvals.Item, bool]]:
+        """Return the changes that task *number* does not name, each with the user's answer.
+
+        An agent asked for them while the task was in work. The answer is ``True`` once the
+        user has allowed the change.
+        """
+        found = []
+        for entry in self.log.entries:
+            allowed = self.held.latest(approvals.EXCEPTION, request=entry.id) is not None
+            for item in entry.items:
+                if item.get("what") == CHANGE and item.get("asked_in") == number:
+                    found.append((item, allowed))
+        return found
+
     def summary(self, number: int) -> str:
         """Return one sentence that tells the user what the acceptance of task *number* covers."""
         rows = self.rows(number)
@@ -560,6 +603,14 @@ class Tasks:
                 f"    {item.get('path')} ({item.get('before')} -> {item.get('after')}, {where}): "
                 f"{item.get('reason')}"
             )
+        asked = self.asked(number)
+        lines.append(
+            "  Changes of a frozen value or a committed check that the task does not name: "
+            + ("" if asked else "none")
+        )
+        for item, allowed in asked:
+            answer = "you allowed it" if allowed else "it waits for you"
+            lines.append(f"    {item.get('path')} ({answer}): {item.get('reason')}")
         for _, item in self.logged(STOP, number):
             lines.append(f"  It was stopped once: {item.get('reason')}")
         marginal = step_record._marginal_rows(self.root)
@@ -715,12 +766,31 @@ class Tasks:
         ]
 
 
+def guarded(root: Path, path: str, before: str, within: str | None) -> bool:
+    """Return whether a change of *path* is one of a frozen value or of a committed check.
+
+    ``pyproject.toml`` counts when its tables that set how strict the checks are differ
+    between *before* and *within*, as the lock check reads it.
+    """
+    import check_locks  # it imports this module
+
+    if path.startswith(FROZEN) or check_locks.is_check(path):
+        return True
+    if path != check_locks.PYPROJECT:
+        return False
+    was, now = (
+        (content_at(root, ref, path) or b"").decode("utf-8", "replace") for ref in (before, within)
+    )
+    return check_locks.strictness(was) != check_locks.strictness(now)
+
+
 def changes_since(root: Path, before: str, within: str | None) -> set[str]:
     """Return the paths whose change an agent recorded inside an approved task.
 
     An entry counts for the change that brings it: the log at *before* does not hold it, and
     the state *within* does. The task that it names was approved by the user with the text
-    that the entry names, and the file reads in that state as the entry says.
+    that the entry names, and the file reads in that state as the entry says. A frozen file
+    or a committed check counts only when that approved text names it.
     """
     tasks = of(root)
     kept = None if within is None else set(tasks.log.committed(within) or [])
@@ -732,8 +802,13 @@ def changes_since(root: Path, before: str, within: str | None) -> set[str]:
             task, path = item.get("task"), item.get("path")
             if item.get("what") != CHANGE or not isinstance(task, int) or not isinstance(path, str):
                 continue
-            reads = content_hash(content_at(root, within, path))
-            if tasks.was_approved(task, str(item.get("hash", ""))) and item.get("after") == reads:
+            approved = tasks.held.latest(TASK_ITEM, task=task, hash=str(item.get("hash", "")))
+            if approved is None or item.get("after") != content_hash(
+                content_at(root, within, path)
+            ):
+                continue
+            own = Task(task, {str(k): str(v) for k, v in _mapping(approved.get("cells")).items()})
+            if own.names(path) or not guarded(root, path, before, within):
                 found.add(path)
     return found
 
@@ -832,15 +907,25 @@ def main() -> int:
                 "reads it when they accept the task. Commit both files."
             )
         elif args.command == "note":
-            _, number = tasks.note(args.paths, args.reason, args.task, args.row)
-            where = (
-                f"It belongs to task {number}, so the checks accept the change in the commit "
-                "that also brings this entry"
-                if number
-                else "No task is in work, so the change counts only once the user has allowed "
-                "it: show them what `python3 tools/approve.py` lists"
-            )
-            print(f"{approvals.LOG} holds the change of {', '.join(args.paths)}. {where}.")
+            entry, number = tasks.note(args.paths, args.reason, args.task, args.row)
+            waits = [str(item.get("path")) for item in entry.items if item.get("task") == 0]
+            print(f"{approvals.LOG} holds the change of {', '.join(args.paths)}.")
+            if number and len(waits) < len(args.paths):
+                print(
+                    f"What belongs to task {number} is accepted by the checks in the commit "
+                    "that also brings this entry."
+                )
+            if waits:
+                why = (
+                    f"Task {number} does not name {', '.join(waits)} among its frozen files or "
+                    "its checks"
+                    if number
+                    else "No task is in work"
+                )
+                print(
+                    f"{why}, so the change counts only once the user has allowed it: show them "
+                    "what `python3 tools/approve.py` lists."
+                )
         elif args.command == "stop":
             tasks.stop(args.task, args.because, args.reason)
             print(

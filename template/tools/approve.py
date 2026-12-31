@@ -285,7 +285,7 @@ class Desk:
             item = {"what": approvals.EXCEPTION, **request}
             paths = ", ".join(request["paths"])
             label = (
-                f"A change of {paths}, which a check guards and no task in work covers: "
+                f"A change of {paths}, which a check guards and no task in work names: "
                 f"{request['reason']}"
             )
             found.append(Pending(label, [item]))

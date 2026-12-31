@@ -21,8 +21,8 @@ import lib  # noqa: E402, I001
 from replay import FROZEN, PLAN, README, SOURCE, WORK, Agent, click, row, show  # noqa: E402
 
 TASKS = """\
-| 1 | The scorer is measured on the fixture | A table with the error of each of the 12 systems | `src/a`, `src/b`, `tests`, `.github` | 2 hours on this machine | — |
-| 2 | The scorer is applied to the new set | One figure that ranks the systems of the new set | `src/c` | 1 hour on this machine | — |"""
+| 1 | The scorer is measured on the fixture | A table with the error of each of the 12 systems | `src/a`, `src/b`, `tests`, `.github` | 2 hours on this machine | — | `docs/plan/frozen/example.yaml` |
+| 2 | The scorer is applied to the new set | One figure that ranks the systems of the new set | `src/c` | 1 hour on this machine | — | — |"""
 ROWS = [
     row(1, "CI exists", "setup", ".github", done="`true` exits 0") + " 1 |",
     row(2, "The scorer is tried", "exploratory", "src/a") + " 1 |",
@@ -31,6 +31,7 @@ ROWS = [
 ]
 ROW5 = row(5, "A second reference is compared", "exploratory", "src/a", blocked="2") + " 1 |"
 STEP = "docs/plan/steps/{n:02d}-{name}.md"
+SECOND = "docs/plan/frozen/second.yaml"
 
 
 class Walk:
@@ -41,7 +42,8 @@ class Walk:
         self._write_tasks()
         frozen = self.project.root / FROZEN
         frozen.write_text(frozen.read_text().replace("tolerance: TODO", "tolerance: 0.5"))
-        self.project.commit("a plan with two tasks, and a pinned tolerance")
+        (self.project.root / SECOND).write_text("threshold: 0.2\n")
+        self.project.commit("a plan with two tasks, a pinned tolerance and a pinned threshold")
         self.agent = Agent(self.project)
 
     def _write_tasks(self) -> None:
@@ -84,6 +86,22 @@ class Walk:
         )
         self.project.commit(message)
 
+    def decision(self, what: str, why: str) -> None:
+        """Let the agent write one row of the decision log."""
+        lines = (self.project.root / README).read_text().splitlines()
+        header = next(ln for ln in lines if ln.startswith("| Date | Decision | Reason |"))
+        rule = lines[lines.index(header) + 1]
+        self.agent.edit(
+            README, f"{header}\n{rule}", f"{header}\n{rule}\n| 2026-12-30 | {what} | {why} |"
+        )
+
+    def frozen_check(self, label: str) -> None:
+        """Stage everything and print what the check of the frozen values says."""
+        self.project.git("add", "-A")
+        show(
+            f"check_frozen.py --staged, {label}", self.project.tool("check_frozen.py", "--staged")
+        )
+
     def run(self) -> None:
         """Walk through the two tasks."""
         print("== 1. The user approves the tasks, with one answer ==")
@@ -121,7 +139,7 @@ class Walk:
             "python3 tools/tasks.py drop 5 --reason 'The second reference has no values for 7 of the 12 systems'",
         )
 
-        print("\n== 4. The agent changes a frozen value and records why ==")
+        print("\n== 4. The agent changes a frozen value that task 1 names, and records why ==")
         self.agent.write(
             ".scratchpad/pin.py",
             "from pathlib import Path\n"
@@ -129,31 +147,38 @@ class Walk:
             "p.write_text(p.read_text().replace('tolerance: 0.5', 'tolerance: 1.0'))\n",
         )
         self.bash("the agent changes the tolerance", "python3 .scratchpad/pin.py")
-        lines = (self.project.root / README).read_text().splitlines()
-        header = next(ln for ln in lines if ln.startswith("| Date | Decision | Reason |"))
-        rule = lines[lines.index(header) + 1]
-        self.agent.edit(
-            README,
-            f"{header}\n{rule}",
-            f"{header}\n{rule}\n| 2026-12-30 | The tolerance is 1.0 | The reference values carry an error of 0.8 |",
-        )
-        self.project.git("add", "-A")
-        show(
-            "check_frozen.py --staged, before the record",
-            self.project.tool("check_frozen.py", "--staged"),
-        )
+        self.decision("The tolerance is 1.0", "The reference values carry an error of 0.8")
+        self.frozen_check("before the record")
         self.bash(
             "the agent records the change",
             f"python3 tools/tasks.py note {FROZEN} --row 3 --reason 'The reference values carry an error of 0.8'",
         )
-        self.project.git("add", "-A")
-        show(
-            "check_frozen.py --staged, after the record",
-            self.project.tool("check_frozen.py", "--staged"),
-        )
+        self.frozen_check("after the record")
         self.commit("row 5 was added and dropped, and the tolerance changed")
 
-        print("\n== 5. A row of task 2 waits for the user after a contradicted result of task 1 ==")
+        print("\n== 5. A frozen value that task 1 does not name waits for the user ==")
+        show(
+            "the agent edits the threshold, which task 1 does not name",
+            self.agent.edit(SECOND, "threshold: 0.2", "threshold: 0.4"),
+        )
+        self.agent.write(
+            ".scratchpad/pin2.py",
+            "from pathlib import Path\n"
+            "p = Path('docs') / 'plan' / 'frozen' / 'second.yaml'\n"
+            "p.write_text('threshold: 0.4\\n')\n",
+        )
+        self.bash("the agent changes the threshold with a script", "python3 .scratchpad/pin2.py")
+        self.decision("The threshold is 0.4", "Two systems lie between 0.2 and 0.4")
+        self.bash(
+            "the agent records the change",
+            f"python3 tools/tasks.py note {SECOND} --row 3 --reason 'Two systems lie between 0.2 and 0.4'",
+        )
+        self.frozen_check("after the record")
+        show("the user reads what waits and answers `Approve`", click(self.project))
+        self.frozen_check("after the user's answer")
+        self.commit("the user allowed the changed threshold")
+
+        print("\n== 6. A row of task 2 waits for the user after a contradicted result of task 1 ==")
         self.conclude(3, "table", "11 of 12 systems within 1.0 (runs/b.txt).", "confirmed")
         self.commit("row 3 has a confirmed result")
         self.bash(
@@ -161,7 +186,7 @@ class Walk:
             "python3 tools/step_record.py new 4 applied --from-plan",
         )
 
-        print("\n== 6. The agent ends task 1, and the user accepts it once ==")
+        print("\n== 7. The agent ends task 1, and the user accepts it once ==")
         self.bash("the agent ends task 1 while row 1 has no record", "python3 tools/tasks.py end 1")
         self.bash(
             "the agent starts the setup row", "python3 tools/step_record.py new 1 ci --from-plan"
@@ -182,7 +207,7 @@ class Walk:
             "python3 tools/step_record.py new 4 applied --from-plan",
         )
 
-        print("\n== 7. The agent stops task 2, and the user is asked ==")
+        print("\n== 8. The agent stops task 2, and the user is asked ==")
         self.bash(
             "the agent stops task 2",
             "python3 tools/tasks.py stop 2 --because budget --reason 'The new set needs 6 hours, and the task allows 1'",
@@ -190,7 +215,7 @@ class Walk:
         self.commit("task 2 is stopped")
         show("what waits for the user", self.project.tool("approve.py"))
 
-        print("\n== 8. The log of the task cannot lose a line ==")
+        print("\n== 9. The log of the task cannot lose a line ==")
         log = self.project.root / "docs" / "plan" / "task-log.jsonl"
         kept = log.read_text().splitlines()
         log.write_text("\n".join(line for line in kept if '"drop"' not in line) + "\n")

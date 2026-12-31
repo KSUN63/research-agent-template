@@ -176,10 +176,10 @@ when it ends, with its result.
 
 **A committed check stays as it is.** The Stop hook runs `python3 tools/verify.py --fast` at
 each turn that changed something. When a check fails, correct the code. A test that the
-registration does not name under `Checks that change` is not edited without a record. Inside a
-task that the user approved, correct a test that is itself wrong and record why:
-`python3 tools/tasks.py note <path> --reason "<why>"`. Outside the tasks, stop and report it
-(`working-method.md` 4.10).
+registration does not name under `Checks that change`, and the task does not name under
+`Checks`, is not edited. When such a test is itself wrong, stop and report it. Record the
+request with `python3 tools/tasks.py note <path> --reason "<why>"`, and change the test once
+the user has allowed it (`working-method.md` 4.10).
 
 When an approach is abandoned for another inside the step, run `/record-attempt` before the
 next approach starts, and add the approach to the Result section of the step record.
@@ -245,9 +245,10 @@ task queue (3.7), and the agent reports it only as the count that `task_queue.py
 prints.
 
 **Inside a task that the user approved, decide at the three edges below and record it** (5.10).
-A spent row budget ends the row or is written into the Result. A frozen value, a committed check
-or a file outside the folders of the task changes with `python3 tools/tasks.py note <path>
---reason "<why>"`. A row of the task is added, reworded or dropped
+A spent row budget ends the row or is written into the Result. A frozen file that the task
+names, or a file outside the folders of the task, changes with `python3 tools/tasks.py note
+<path> --reason "<why>"`. A frozen value or a committed check that the task does not name
+waits for the user: record the request with the same command, and ask. A row of the task is added, reworded or dropped
 (`python3 tools/tasks.py drop <row> --reason "<why>"`). A false assumption in a reportable row is
 recorded as not held, and the number is reported with that statement or the row is dropped. Stop
 the task and tell the user only when its budget is used up or its endpoint cannot be reached:

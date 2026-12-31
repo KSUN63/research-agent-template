@@ -221,17 +221,12 @@ def main() -> None:
         )
         return
     task = task_in_work(root)
-    if task:
-        emit(
-            {
-                "systemMessage": f"{hit} is a committed check that neither the step in work nor "
-                f"task {task} names, and the user approved task {task}. Inside it the change is "
-                "the agent's decision, and the user reads it when they accept the task. The "
-                "check in pre-commit and in CI passes once the reason is recorded for the file "
-                f"as it then reads: {NOTE}."
-            }
-        )
-        return
+    unnamed = (
+        f" Task {task}, which is in work, does not name it under its checks either, so the "
+        "change is not the agent's decision."
+        if task
+        else ""
+    )
     emit(
         {
             "hookSpecificOutput": {
@@ -241,7 +236,8 @@ def main() -> None:
                     f"{hit} is a committed check, and it judges the step in work. A check that "
                     "changes during the work that it judges shows nothing. The approved "
                     "registration of the step does not name it in the row 'Checks that change' "
-                    "of its Discretion part. Correct the code. When the check itself is wrong, "
+                    f"of its Discretion part.{unnamed} Correct the code. When the check itself "
+                    "is wrong, "
                     "report that to the user, who decides (sequencing.md 5.10, second edge). A "
                     "new test goes in a new file."
                 ),

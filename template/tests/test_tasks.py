@@ -24,6 +24,7 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import approvals  # noqa: E402
+import check_locks  # noqa: E402
 import step_record  # noqa: E402
 import tasks  # noqa: E402
 
@@ -31,18 +32,21 @@ PLAN = Path("docs") / "plan" / "PLAN.md"
 README = Path("docs") / "plan" / "README.md"
 STEPS = Path("docs") / "plan" / "steps"
 FROZEN = "docs/plan/frozen/x.yaml"
+OTHER_FROZEN = "docs/plan/frozen/y.yaml"
 CHECK = "tests/test_scorer.py"
+NAMED_CHECK = "tests/test_table.py"
 NO_TERMINAL = "runs in a terminal of the user"
 
 TASKS = """\
 ## Tasks
 
-| # | Task | Endpoint | Folders | Budget |
-| --- | --- | --- | --- | --- |
+| # | Task | Endpoint | Folders | Budget | Checks | Frozen |
+| --- | --- | --- | --- | --- | --- | --- |
 | 1 | The scorer is measured | A table with the error of each of the 12 systems \
-| `src/scorer`, `tests` | 2 hours on this machine |
+| `src/scorer`, `tests` | 2 hours on this machine | `tests/test_table.py` \
+| `docs/plan/frozen/x.yaml` |
 | 2 | Two methods are compared | One figure that ranks method A and method B \
-| `src/compare` | 1 hour on this machine |
+| `src/compare` | 1 hour on this machine | — | — |
 
 """
 HEADER = (
@@ -126,7 +130,9 @@ def repo(tmp_path: Path) -> Path:
         "| --- | --- | --- |\n"
     )
     (tmp_path / FROZEN).write_text("cutoff: 1\n")
+    (tmp_path / OTHER_FROZEN).write_text("cutoff: 9\n")
     (tmp_path / CHECK).write_text("def test_scorer():\n    assert True\n")
+    (tmp_path / NAMED_CHECK).write_text("def test_table():\n    assert True\n")
     (tmp_path / "src" / "other" / "a.py").write_text("x = 1\n")
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "p"\n')
     (tmp_path / ".gitattributes").write_text(
@@ -366,7 +372,7 @@ def in_work(approved: Path) -> None:
 
 
 def test_a_frozen_value_changes_inside_a_task_once_the_reason_is_recorded(approved: Path) -> None:
-    """The agent decides, and the entry holds the file, its two states and the reason."""
+    """The task names the file, so the agent decides, and the entry holds what it did."""
     in_work(approved)
     (approved / FROZEN).write_text("cutoff: 2\n")
     readme = approved / README
@@ -390,6 +396,107 @@ def test_a_frozen_value_changes_inside_a_task_once_the_reason_is_recorded(approv
     assert tool("check_frozen.py", approved, "--base", "main").returncode == 1
     report = ok("tasks.py", approved, "report", "1")
     assert f"{FROZEN} (" in report and "row 3): The cutoff was measured" in report
+
+
+def test_a_task_names_files_and_folders_and_nothing_else() -> None:
+    cells = {
+        "checks": "`.github/workflows/`, `tests/test_table.py`",
+        "frozen": "`docs/plan/frozen/x.yaml`",
+    }
+    task = tasks.Task(1, cells)
+    for own in (".github/workflows/ci.yml", NAMED_CHECK, FROZEN):
+        assert task.names(own), own
+    for other in (CHECK, OTHER_FROZEN, ".github/dependabot.yml"):
+        assert not task.names(other), other
+    assert any(check_locks.covers(one, ".github/workflows/ci.yml") for one in task.checks)
+    assert not tasks.Task(2, {"checks": "`.`", "frozen": "—"}).names(NAMED_CHECK)
+
+
+def other_cutoff(approved: Path) -> None:
+    """Change the frozen file that task 1 does not name, with its row of the decision log."""
+    (approved / OTHER_FROZEN).write_text("cutoff: 8\n")
+    readme = approved / README
+    readme.write_text(readme.read_text() + "| 2026-01-02 | cutoff: 9 to 8 | measured again |\n")
+
+
+@pytest.mark.adversarial
+def test_a_frozen_value_that_the_task_does_not_name_waits_for_the_user(approved: Path) -> None:
+    """Inside a task the agent decides on the frozen files that the task names, and on no other."""
+    in_work(approved)
+    other_cutoff(approved)
+    why = "The second cutoff was measured"
+    said = ok("tasks.py", approved, "note", OTHER_FROZEN, "--row", "3", "--reason", why)
+    assert f"Task 1 does not name {OTHER_FROZEN}" in said and "approve.py" in said
+    git(approved, "add", "-A")
+    assert tool("check_frozen.py", approved, "--staged").returncode == 1
+    item = logged(approved, "change")[0]
+    assert (item["task"], item["asked_in"], item["path"]) == (0, 1, OTHER_FROZEN)
+    assert f"A change of {OTHER_FROZEN}" in waiting(approved)
+    assert f"{OTHER_FROZEN} (it waits for you): {why}" in ok("tasks.py", approved, "report", "1")
+
+    sign_all(approved)
+    git(approved, "add", "-A")
+    assert tool("check_frozen.py", approved, "--staged").returncode == 0
+    assert f"{OTHER_FROZEN} (you allowed it): {why}" in ok("tasks.py", approved, "report", "1")
+
+
+@pytest.mark.adversarial
+def test_an_entry_that_claims_the_task_for_a_file_it_does_not_name_allows_nothing(
+    approved: Path,
+) -> None:
+    """The check reads what the approved task names, and not what an entry says of itself."""
+    in_work(approved)
+    other_cutoff(approved)
+    held = tasks.Tasks(approved)
+    item = {
+        "what": tasks.CHANGE,
+        "task": 1,
+        "hash": held.table[1].hash,
+        "row": 3,
+        "path": OTHER_FROZEN,
+        "before": tasks.content_hash(b"cutoff: 9\n"),
+        "after": tasks.content_hash(b"cutoff: 8\n"),
+        "reason": "The second cutoff was measured",
+    }
+    held.log.append([item], approvals.TOOL)
+    git(approved, "add", "-A")
+    assert tool("check_frozen.py", approved, "--staged").returncode == 1
+    assert "Nothing waits for the user's approval" in waiting(approved)
+
+
+def test_a_check_that_the_task_names_changes_and_any_other_waits_for_the_user(
+    approved: Path,
+) -> None:
+    """The user approved the task with the checks that it names, and with no other check."""
+    in_work(approved)
+    (approved / NAMED_CHECK).write_text("def test_table():\n    assert 1\n")
+    git(approved, "add", "-A")
+    assert tool("check_locks.py", approved, "--staged").returncode == 0, "the task names it"
+
+    (approved / CHECK).write_text("def test_scorer():\n    assert 1\n")
+    git(approved, "add", "-A")
+    assert "tasks.py note" in refused("check_locks.py", approved, "--staged")
+    said = ok("tasks.py", approved, "note", CHECK, "--reason", "The assertion was wrong")
+    assert f"Task 1 does not name {CHECK}" in said
+    git(approved, "add", "-A")
+    assert tool("check_locks.py", approved, "--staged").returncode == 1, (
+        "the user has not allowed it"
+    )
+    sign_all(approved)
+    git(approved, "add", "-A")
+    assert tool("check_locks.py", approved, "--staged").returncode == 0
+
+
+def test_a_looser_setting_of_the_checks_inside_a_task_waits_for_the_user(approved: Path) -> None:
+    """``pyproject.toml`` is a committed check only where it sets how strict the checks are."""
+    in_work(approved)
+    pyproject = approved / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text() + "\n[tool.other]\nx = 1\n")
+    said = ok("tasks.py", approved, "note", "pyproject.toml", "--reason", "Another tool is set up")
+    assert "does not name" not in said and "belongs to task 1" in said
+    pyproject.write_text(pyproject.read_text() + "\n[tool.mypy]\nstrict = false\n")
+    said = ok("tasks.py", approved, "note", "pyproject.toml", "--reason", "mypy is too strict")
+    assert "Task 1 does not name pyproject.toml" in said
 
 
 def test_a_file_outside_the_folders_of_the_task_needs_a_recorded_reason(approved: Path) -> None:
@@ -571,9 +678,7 @@ def hook(repo: Path, name: str, path: str) -> dict[str, object]:
     return json.loads(done.stdout) if done.stdout else {}
 
 
-def test_the_guards_of_frozen_values_and_checks_let_an_agent_decide_inside_a_task(
-    approved: Path,
-) -> None:
+def test_the_guards_let_an_agent_change_only_what_its_task_names(approved: Path) -> None:
     for folder in ("tools", ".claude/hooks"):
         shutil.copytree(ROOT / folder, approved / folder, ignore=shutil.ignore_patterns("*cache*"))
     commit(approved, "the tools")
@@ -582,9 +687,12 @@ def test_the_guards_of_frozen_values_and_checks_let_an_agent_decide_inside_a_tas
         denied = '"deny"' in json.dumps(out)
         assert denied is (name == "guard_frozen.py"), (name, out)
     assert start(approved, 3).returncode == 0
-    for name, path in (("guard_frozen.py", FROZEN), ("guard_checks.py", CHECK)):
-        told = str(hook(approved, name, path).get("systemMessage"))
-        assert "task 1" in told and "tasks.py note" in told, (name, told)
+    told = str(hook(approved, "guard_frozen.py", FROZEN).get("systemMessage"))
+    assert "task 1" in told and "tasks.py note" in told, told
+    assert hook(approved, "guard_checks.py", NAMED_CHECK) == {}, "the task names this check"
+    for name, path in (("guard_frozen.py", OTHER_FROZEN), ("guard_checks.py", CHECK)):
+        said = json.dumps(hook(approved, name, path))
+        assert '"deny"' in said and "ask 1" in said and "does not name" in said, (name, said)
 
 
 def test_a_plan_without_tasks_keeps_the_approval_of_each_row(repo: Path) -> None:
