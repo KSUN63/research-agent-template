@@ -1567,3 +1567,78 @@ def test_verify_gate_waits_for_the_implementation_phase(verified: Path) -> None:
     (verified / "src" / "pkg" / "a.py").write_text("X = 'bad'\n")
     (verified / ".local" / "environment.json").unlink()
     assert verify_gate(verified) == {} and calls(verified) == 0
+
+
+# -- a guard that cannot run -----------------------------------------------------------------
+
+RESULT_GUARDS = {"guard_frozen.py", "guard_checks.py", "guard_step_record.py"}
+
+
+def claude_code_blocks(hook: Mapping[str, object], done: subprocess.CompletedProcess[str]) -> bool:
+    """Apply the rule of Claude Code to one finished ``PreToolUse`` hook.
+
+    Exit code 2 blocks the call, and so does a denial on standard output with exit code 0.
+    Any other exit code is a failure, and the call goes ahead after it unless the settings
+    give the hook ``"onFailure": "block"`` (https://code.claude.com/docs/en/hooks).
+    """
+    if done.returncode == 0:
+        return '"permissionDecision": "deny"' in done.stdout
+    return done.returncode == 2 or hook.get("onFailure") == "block"
+
+
+def write_is_blocked(project: Path) -> bool:
+    """Run the hooks of the project's settings on a harmless Write, as Claude Code does."""
+    settings = json.loads((project / ".claude" / "settings.json").read_text())
+    event = {"tool_name": "Write", "tool_input": {"file_path": "notes.txt", "content": "x"}}
+    blocked = False
+    for group in settings["hooks"]["PreToolUse"]:
+        if "Write" not in group["matcher"].split("|"):
+            continue
+        for hook in group["hooks"]:
+            done = subprocess.run(
+                [sys.executable, str(project / ".claude" / "hooks" / Path(hook["args"][0]).name)],
+                input=json.dumps(event),
+                cwd=project,
+                env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            blocked |= claude_code_blocks(hook, done)
+    return blocked
+
+
+def test_the_guards_of_a_result_are_the_hooks_that_block_when_they_fail() -> None:
+    settings = json.loads((HOOKS.parent / "settings.json").read_text())
+    blocking = {
+        (event, Path(hook["args"][0]).name)
+        for event, groups in settings["hooks"].items()
+        for group in groups
+        for hook in group["hooks"]
+        if hook.get("onFailure") == "block"
+    }
+    assert blocking == {("PreToolUse", name) for name in RESULT_GUARDS}
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    ("file", "fault"),
+    [
+        ("_common.py", "\nimport a_module_that_does_not_exist\n"),
+        ("_shell.py", "\ndef (:\n"),
+        ("guard_frozen.py", "\ndef (:\n"),
+    ],
+    ids=["a shared module cannot be imported", "a shared module cannot be read", "one guard"],
+)
+def test_a_write_is_blocked_when_a_guard_of_a_result_cannot_load(
+    file: str, fault: str, project: Path
+) -> None:
+    """A guard that did not run has not shown that the call is safe (4.6)."""
+    for folder in (".claude", "tools"):
+        shutil.copytree(
+            HOOKS.parent.parent / folder, project / folder, ignore=shutil.ignore_patterns("*cache*")
+        )
+    assert not write_is_blocked(project)
+    with (project / ".claude" / "hooks" / file).open("a") as broken:
+        broken.write(fault)
+    assert write_is_blocked(project)

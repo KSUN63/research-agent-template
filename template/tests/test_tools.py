@@ -2731,7 +2731,9 @@ def outer_denies(outer: Path, tool_name: str, **tool_input: str) -> bool:
                 text=True,
                 check=False,
             )
-            denied |= done.returncode == 2 or '"permissionDecision": "deny"' in done.stdout
+            failed = done.returncode not in (0, 2) and hook.get("onFailure") == "block"
+            denied |= failed or done.returncode == 2
+            denied |= '"permissionDecision": "deny"' in done.stdout
     return denied
 
 
@@ -2752,6 +2754,32 @@ def test_the_outer_folder_gets_guards_that_protect_only_the_project(tmp_path: Pa
     assert not outer_denies(tmp_path, "Write", file_path="my project/docs/a.md", content="a\n")
     shutil.rmtree(project)
     assert not outer_denies(tmp_path, "Write", file_path="private/a.py", content="X = 1\n")
+
+
+def blocking_hooks(settings: Path) -> int:
+    """Count the hooks of a settings file that block the call when they fail."""
+    hooks = json.loads(settings.read_text())["hooks"]
+    return sum(
+        hook.get("onFailure") == "block"
+        for groups in hooks.values()
+        for group in groups
+        for hook in group["hooks"]
+    )
+
+
+@pytest.mark.adversarial
+def test_the_guards_of_the_outer_folder_block_when_they_cannot_run(tmp_path: Path) -> None:
+    """A guard that did not run has not shown that the call is safe (4.6)."""
+    project = outer_project(tmp_path)
+    assert outer_tool(project, "install").returncode == 0
+    wanted = blocking_hooks(project / ".claude" / "settings.json")
+    assert blocking_hooks(tmp_path / ".claude" / "settings.json") == wanted > 0
+
+    harmless = {"file_path": "project/notes.txt", "content": "x\n"}
+    assert not outer_denies(tmp_path, "Write", **harmless)
+    with (project / ".claude" / "hooks" / "_common.py").open("a") as broken:
+        broken.write("\nimport a_module_that_does_not_exist\n")
+    assert outer_denies(tmp_path, "Write", **harmless)
 
 
 def test_a_starter_names_the_skill_of_the_project_and_copies_nothing(tmp_path: Path) -> None:
