@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tools_python import PYTHON
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
@@ -70,7 +72,7 @@ def repo(tmp_path: Path) -> Path:
 
 def locks(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(ROOT / "tools" / "check_locks.py"), "--root", str(repo), *args],
+        [PYTHON, str(ROOT / "tools" / "check_locks.py"), "--root", str(repo), *args],
         capture_output=True,
         text=True,
         check=False,
@@ -178,7 +180,7 @@ def guard(repo: Path, tool: str, unlock: bool = False, **tool_input: str) -> str
     if unlock:
         env["UNLOCK_CHECKS"] = "1"
     done = subprocess.run(
-        [sys.executable, str(ROOT / ".claude" / "hooks" / "guard_checks.py")],
+        [PYTHON, str(ROOT / ".claude" / "hooks" / "guard_checks.py")],
         input=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}),
         env=env,
         capture_output=True,
@@ -287,7 +289,7 @@ def test_the_hook_locks_a_committed_test_while_a_step_is_in_work(repo: Path) -> 
 )
 def test_the_hook_blocks_on_input_that_it_cannot_read(repo: Path, stdin: str) -> None:
     done = subprocess.run(
-        [sys.executable, str(ROOT / ".claude" / "hooks" / "guard_checks.py")],
+        [PYTHON, str(ROOT / ".claude" / "hooks" / "guard_checks.py")],
         input=stdin,
         env={**os.environ, "CLAUDE_PROJECT_DIR": str(repo)},
         capture_output=True,

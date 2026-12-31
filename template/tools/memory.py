@@ -329,7 +329,7 @@ def cmd_search(root: Path, args: argparse.Namespace) -> int:
             "tags",
             "superseded_by",
         )
-        print(json.dumps([dict(zip(keys, h, strict=True)) for h in shown], indent=2))
+        print(json.dumps([dict(zip(keys, h)) for h in shown], indent=2))
         return 0
     print(f"{len(hits)} of {total} recorded attempts match; showing {len(shown)}.")
     for h in shown:
