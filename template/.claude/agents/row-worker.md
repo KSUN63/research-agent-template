@@ -64,7 +64,8 @@ Your turn ends with exactly one of these commands, run in the worktree:
 | --- | --- |
 | A submitted job, or another process that outlives your turn, has to finish first | `python3 tools/tickets.py pause <row> --job <id>`, or `--until "<command that exits 0 when it is over>"` |
 | One of the three edges of 5.10 | `python3 tools/tickets.py ask <row> "<the question, with your recommendation>"`, then commit the plan |
-| A result that is `contradicted` or `undecided`, which the user reads before it is shipped (5.8) | The same `ask`, with the finding and the `step_record.py accept` command that the user runs in your worktree |
+| A result that is `contradicted` or `undecided`, in a row outside the tasks, which the user reads before it is shipped (5.8) | The same `ask`, with the finding. The user accepts the record from the list of `python3 tools/approve.py` in your worktree. Inside a task that the user approved, ship the row and go on |
+| The budget of your task is used up, or its endpoint cannot be reached | `python3 tools/tasks.py stop <task> --because budget` or `--because endpoint`, with `--reason "<what was found>"`, then the same `ask` |
 | The row is finished and committed | `python3 tools/tickets.py end <row>`, which runs `python3 tools/verify.py` in your worktree: with `--fast` when your brief says marginal, and in full for any other ticket. Give it the longest timeout that a command may have |
 
 Never wait in a loop, with `sleep`, or by asking a scheduler again and again. A paused ticket costs

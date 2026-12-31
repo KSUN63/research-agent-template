@@ -29,10 +29,11 @@ A row that holds tickets has one registration for all of them, and a ticket has 
 
 When the plan row already states the five parts and `--from-plan` refused it because the
 approval of the plan does not cover that row, this skill is the long way round. Tell the
-user that the row reads otherwise than the plan they approved, show what changed, and give
-them `python3 tools/step_record.py approve row --row <n> --by "<name>"`, which approves that
-one row and leaves the rest of the plan as it is (5.8). Write a record by hand only when the
-row states no registration at all.
+user that the row reads otherwise than the plan they approved, and show what changed.
+`python3 tools/approve.py` lists that row, and the user's approval of it leaves the rest of
+the plan as it is (5.8). This happens only for a row outside the tasks: inside a task that
+the user approved, `--from-plan` locks a row as it now reads. Write a record by hand only
+when the row states no registration at all.
 
 The file has a fixed format: four header lines, and the sections Registration, Result,
 Analysis, Consequence for the plan, and Amendments. Keep every heading as it is. Every
@@ -81,18 +82,28 @@ open decision in the Investigation part.
   one sentence. The record is still needed, because the step can still fail, and the
   failure is what the user would learn.
 
-## 4. Stop and present
+## 4. Lock the registration
 
-Run `python3 tools/step_record.py check`, then give the user the path of the record, the
-expectation in one sentence, and this command:
+Run `python3 tools/step_record.py check`.
 
-```text
-python3 tools/step_record.py approve <plan row> --by "<name>"
+**The row belongs to a task that the user approved.** Lock the record yourself, before any
+work of the step:
+
+```bash
+python3 tools/step_record.py register <plan row>
 ```
 
-End the turn. The user reads the record and runs the command. The agent does not run it, and
-`guard_step_record.py` denies the attempt. When the user asks for a change, edit the draft
-and present it again.
+The tool locks the registration as it reads, records the lock in
+`docs/plan/task-log.jsonl`, and the work starts. Tell the user the expectation in one
+sentence; nothing waits for an answer. The tool refuses while the task is not approved as it
+now reads, is stopped or is accepted. That refusal is a stop for the user.
+
+**The row belongs to no task.** Give the user the path of the record and the expectation in
+one sentence. Show them what `python3 tools/approve.py` lists, and ask them with the question
+that `python3 tools/approve.py ask` prints, word for word, in the question prompt. The hook
+`record_approval.py` records the answer `Approve`. Run none of the user's terminal commands
+(`step_record.py approve`, `approve.py sign`); `guard_step_record.py` denies them. When the
+user asks for a change, edit the draft and present it again.
 
 ## Done when
 

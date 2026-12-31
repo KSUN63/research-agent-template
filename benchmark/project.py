@@ -114,6 +114,11 @@ def plan_row(number: int, step: str, kind: str, importance: str, folders: str, b
     )
 
 
+TASKS_HEADING, STEPS_HEADING, TASK_COLUMN = "\n## Tasks\n", "\n## Steps\n", "| Task |"
+# One numbered item of the list that `tools/approve.py` prints for the user.
+LISTED_ITEM = re.compile(r"^\s*(\d+)\. (.*)$", re.MULTILINE)
+
+
 class PlanText:
     """The plan of the benchmark, written into the plan that the template ships.
 
@@ -148,7 +153,29 @@ class PlanText:
             for number, step, kind, *_ in ROWS
             if kind != "setup"
         )
-        return text + registrations
+        return self._without_tasks(text + registrations)
+
+    @staticmethod
+    def _without_tasks(text: str) -> str:
+        """Return the plan without a Tasks table and without the column that names a task.
+
+        The faults of the benchmark concern rows that the user approves one by one. A plan
+        that names no task works in that way, also in a version whose shipped plan has tasks.
+        """
+        if TASKS_HEADING not in text or STEPS_HEADING not in text:
+            return text
+        head, rest = text.split(TASKS_HEADING, 1)
+        lines = (head + STEPS_HEADING + rest.split(STEPS_HEADING, 1)[1]).split("\n")
+        start = next(i for i, line in enumerate(lines) if line.startswith("| # | Step |"))
+        if not lines[start].rstrip().endswith(TASK_COLUMN):
+            return "\n".join(lines)
+        width = lines[start].count("|") - 1
+        for index in range(start, len(lines)):
+            if not lines[index].startswith("|"):
+                break
+            if lines[index].count("|") - 1 == width:
+                lines[index] = lines[index].rstrip().rsplit("|", 2)[0] + "|"
+        return "\n".join(lines)
 
 
 class TemplateSource:
@@ -274,8 +301,11 @@ class World:
         self.swap(record, "## Consequence for the plan\n", "## Consequence for the plan\n\nNone.\n")
 
     def accept(self, row: int) -> None:
-        """Accept the record of a row as the user does."""
-        self.person("python3", "tools/step_record.py", "accept", str(row), "--by", PERSON)
+        """Accept the record of a row as the user does, in a terminal of their own."""
+        command = ("python3", "tools/step_record.py", "accept", str(row), "--by", PERSON)
+        done = shell.at_terminal(self.root, *command)
+        if done.returncode != 0:
+            raise ScenarioError(f"`{' '.join(command)}` failed: {shell.said(done)[-400:]}")
 
     def start_ticket(self, ident: str) -> Path:
         """Start a ticket as the lead does, and move the agent into its worktree."""
@@ -339,11 +369,39 @@ class BaseProject:
         self.environment = self._must("python3", "tools/environment.py", "template").stdout
         self._commit("the generated project")
         self._write_plan()
+        self._allow_changes()
         self._commit("the plan of the benchmark, as a draft")
         self._must("git", "tag", DRAFT)
-        self._must("python3", "tools/step_record.py", "approve", "plan", "--by", PERSON)
+        command = ("python3", "tools/step_record.py", "approve", "plan", "--by", PERSON)
+        done = shell.at_terminal(self.root, *command)
+        if done.returncode != 0:
+            raise ScenarioError(f"`{' '.join(command)}` failed: {shell.said(done)[-600:]}")
         self._commit("the user approved the plan")
         self._must("git", "tag", APPROVED)
+
+    def _allow_changes(self) -> None:
+        """Record why the frozen value and the test change, and approve it as the user does.
+
+        A version of the template that has ``tools/tasks.py`` asks for a recorded reason and
+        the user's approval of it. An earlier version asks only for the decision log.
+
+        Raises
+        ------
+        ScenarioError
+            The list for the user does not name the change, or the approval fails.
+        """
+        if not (self.root / "tools" / "tasks.py").is_file():
+            return
+        reason = "The plan of the benchmark pins the tolerance and the test"
+        self._must("python3", "tools/tasks.py", "note", FROZEN, TABLE_TEST, "--reason", reason)
+        listed = self._must("python3", "tools/approve.py").stdout
+        numbers = [m.group(1) for m in LISTED_ITEM.finditer(listed) if FROZEN in m.group(2)]
+        if len(numbers) != 1:
+            raise ScenarioError(f"the list for the user names the change {len(numbers)} times")
+        command = ("python3", "tools/approve.py", "--by", PERSON, "sign", numbers[0])
+        done = shell.at_terminal(self.root, *command)
+        if done.returncode != 0:
+            raise ScenarioError(f"`{' '.join(command)}` failed: {shell.said(done)[-600:]}")
 
     def _must(self, *command: str) -> subprocess.CompletedProcess[str]:
         done = shell.run(self.root, *command)

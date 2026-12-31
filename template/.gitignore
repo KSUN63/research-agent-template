@@ -31,11 +31,11 @@ tests/data_local/*
 !.scratchpad/.gitkeep
 
 # Per-machine Claude Code state.
+.claude/.approval_question
 .claude/.stop_gate_state
 .claude/.verify_gate_state
 .claude/.reevaluate_gate_state
 .claude/.map_state
-.claude/.approval_question
 .claude/settings.local.json
 
 # One worktree per ticket (tools/tickets.py). Each is a checkout of its own branch.

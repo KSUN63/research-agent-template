@@ -3,10 +3,11 @@
 Status: draft
 Approved by: —
 
-<!-- The user approves the plan in the question prompt of `/plan-project`, and a hook sets the two
-     lines above. An agent does not set them. The status is `outline` while the
-     user and the agent agree on the path, then `draft`, then `approved`. The approval adds one line
-     `Breakdown approved` for each row that holds marginal work, which nobody reviews.
+<!-- The user approves the plan with one answer to the question that `python3 tools/approve.py ask`
+     prints, and the tool sets the two lines above. An agent does not set them, and they count
+     only with the entry in `approvals.jsonl`. The status is `outline` while the
+     user and the agent agree on the path, then `draft`, then `approved`. The approval covers each
+     row as it reads then, and the marginal work that the plan holds, which nobody reviews.
      Until then the phase gate denies edits under src/. `/onboard` draws its outline with the user, and `/plan-project` works out the steps. -->
 
 ## At a glance
@@ -53,44 +54,73 @@ What exists and is reusable, what exists and needs a change, and what must be wr
 | Component | Status | Where / what changes |
 | --- | --- | --- |
 
+## Tasks
+
+One row per task. A task is a piece of the work with an endpoint that a person can check.
+**The user approves tasks, and not the rows inside them** (`docs/rules/sequencing.md` 5.8).
+Inside an approved task an agent adds, starts, rewords and drops rows without asking, and it
+records what it decided: `python3 tools/tasks.py drop <row> --reason "<why>"` for a dropped
+row, and `python3 tools/tasks.py note <path> --reason "<why>"` for a frozen file that the
+task names or a file outside the folders. The agent comes back to the user when a cell of
+this table changes, before it changes a frozen value or a committed check that the task does
+not name, when the budget is used up
+(`python3 tools/tasks.py stop <task> --because budget --reason "<what was found>"`), and when
+the endpoint cannot be reached (`--because endpoint`). At the endpoint the agent runs
+`python3 tools/tasks.py end <task>`, and the user accepts the task once, against
+`python3 tools/tasks.py report <task>`.
+
+| # | Task | Endpoint | Folders | Budget | Checks | Frozen |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | The checks catch a broken change, and one unit runs from its input to a ledger row | `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it, and `not-verified` | `not-verified` | `not-verified` | `.github/workflows/` | — |
+
+The **Endpoint** is what exists when the task is done, stated so that the user can check it.
+**Folders** lists what the task may change; a file outside it needs a recorded reason.
+**Budget** is the compute and the time that the task may spend. **Checks** lists the committed
+checks that the task may change. **Frozen** lists the files under `docs/plan/frozen/` that the
+task may change with a recorded reason. A check or a frozen file that the task does not name
+changes only once the user has allowed it. A cell that reads `not-verified` is filled in by
+the planning session, before the user approves the task.
+
 ## Steps
 
 One row per step. A step is one sentence with a done-condition that is a command and its
 expected result (`docs/rules/change-scope.md` 3.3). An agent edits only the row of its
 own step.
 
-| # | Step | Done when | Kind | Importance | Tests | Resource | Status | Branch / PR | Touches | Blocked by |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | CI runs the CI-safe subset and fails on a broken commit | `python3 tools/local_ci.py` passes, and `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it. Checks that change: `.github/workflows/` | setup | — | the workflow itself | none | open | — | `.github`, `docs/plan/ci.md` | — |
-| 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | exploratory | important | `not-verified` | `not-verified` | open | — | `not-verified` | 1 |
+| # | Step | Done when | Kind | Importance | Tests | Resource | Status | Branch / PR | Touches | Blocked by | Task |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | CI runs the CI-safe subset and fails on a broken commit | `python3 tools/local_ci.py` passes, and `docs/plan/ci.md` records a red run on a deliberately broken commit and the green run after it. Checks that change: `.github/workflows/` | setup | — | the workflow itself | none | open | — | `.github`, `docs/plan/ci.md` | — | 1 |
+| 2 | One unit runs from input to ledger row, all other parts stubbed | `not-verified` | exploratory | important | `not-verified` | `not-verified` | open | — | `not-verified` | 1 | 1 |
 
-The **Kind** of a row sets its process, and the user approves it with the plan
-(`docs/rules/change-scope.md` 3.2). A **setup** row builds what later rows run on, such as
+The **Task** cell names the task of the row. A row without one is approved and accepted on
+its own, as a plan without the Tasks table works.
+
+The **Kind** of a row sets its process (`docs/rules/change-scope.md` 3.2). A **setup** row builds what later rows run on, such as
 the environment, CI or a data import, and reports no number. An **exploratory** row tries a
 method or a setting to learn what later rows should do. A **reportable** row produces a
 number that the end goal reports, or a check that guards one.
 
-The **Importance** of a row says how much an error in it would matter, and the user approves
-it with the plan. A **marginal** row gets the quick checks and no review. An **important** row
+The **Importance** of a row says how much an error in it would matter. A **marginal** row gets the quick checks and no review. An **important** row
 gets a review, and `important, load-bearing` a second one and a person's approval. The mark
-`marginal` counts once the user approved it, with the plan or later with `python3
-tools/step_record.py approve breakdown --row <n> --by "<name>"`. A cell that
+`marginal` counts inside a task that the user approved, and the acceptance of the task lists
+the work that skipped its review. For a row outside the tasks it counts once the user approved
+it, with the plan or later from the list of `python3 tools/approve.py`. A cell that
 reads `—` means important. A reportable row is never marginal. The kind of a setup row fixes its
 stages, whatever its importance.
 
-The **Touches** cell lists the folders or files that a row changes, or `none`, and the user
-approves it with the plan. A row is ready when every row in its **Blocked by** cell is
+The **Touches** cell lists the folders or files that a row changes, or `none`. A row is ready when every row in its **Blocked by** cell is
 settled. Ready rows whose Touches cells do not overlap may run at the same time, each in its
 own worktree, up to the cap in `docs/plan/README.md` (`docs/rules/sequencing.md` 5.1). A
 cell that reads `not-verified` overlaps every folder, so its row runs alone.
 `python3 tools/step_record.py ready` lists the rows that may start now.
 
-Row 1 is a setup row, so it states no registration. Once the user has approved this plan,
+Row 1 is a setup row, so it states no registration. Once the user has approved task 1,
 `python3 tools/step_record.py new 1 ci --from-plan` creates its short record, and the agent
 closes it with `step_record.py done 1` when the done-condition passes. Row 2 states no
 registration either, because its expectation depends on what the project's first unit is,
 which this plan does not yet know. `/register-step` writes its record when its work is about
-to start, and a person approves that one (`docs/rules/sequencing.md` 5.8).
+to start. `python3 tools/step_record.py register 2` then locks it before the work, because
+the row belongs to an approved task (`docs/rules/sequencing.md` 5.8).
 
 Status is one of: open, in progress, closed, dropped. When the scope changes and a closed or
 dropped step must run again, a planning session adds a new row whose Step cell opens with

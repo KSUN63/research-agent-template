@@ -60,15 +60,15 @@ is closed. Charts in a plan or an explanation are HTML, never ASCII art.
 | Phase | Skill | Ends when |
 | --- | --- | --- |
 | Setup | `/onboard`, with `/adopt` for an existing folder | The user confirmed the goal, its parts and the path on the plan map, and `.local/environment.json` records the machine and the resources that the user allowed |
-| Planning | `/plan-project`, with `/survey-prior-work` | `docs/plan/PLAN.md` has `Status: approved`, set by the user |
+| Planning | `/plan-project`, with `/survey-prior-work` | `docs/plan/PLAN.md` has `Status: approved`, and `docs/plan/approvals.jsonl` holds the user's approval (`python3 tools/approve.py`) |
 | Implementation | `/work` | One step per session is the normal size |
 
 Each phase is a separate session (5.0). A file carries the result to the next session; the
 conversation does not. The SessionStart hook states the present phase.
 
 **Implementation work starts with `/work`.** It reads the plan and the prior attempts, and runs
-the stages that the importance of the row requires (3.2): `marginal` needs no review once the
-user approved that mark, and `important`, which a row is when it states nothing, needs one. A
+the stages that the importance of the row requires (3.2). `marginal` needs no review inside a
+task that the user approved, or once the user approved that mark, and `important`, which a row is when it states nothing, needs one. A
 comment, a docstring or formatting needs lint only. The kind of the row sets where the agent stops. The agent closes a
 setup row when its done-condition passes. An exploratory row records a false assumption and goes
 on, and a reportable row stops at all three edges of 5.10. Ready rows that change different
@@ -84,7 +84,7 @@ a message, `python3 tools/tickets.py goal "<goal>"` prints the `/goal` line that
 | Stage | Skill | Rule |
 | --- | --- | --- |
 | Read prior attempts | `/recall-attempts` | 6.3 |
-| State the expectation, then wait for the approval | `/register-step` | 5.8 |
+| State the expectation, then lock it: by the tool inside an approved task, by the user outside one | `/register-step` | 5.8 |
 | Ask, inventory, report back | `/plan-feature` | 4.8 |
 | Six-part contract, generated | `/contract-first` | Rule 1, 4.1 |
 | Implement with tests | — | 3.5 |
@@ -92,7 +92,7 @@ a message, `python3 tools/tickets.py goal "<goal>"` prints the `/goal` line that
 | Independent review | `/review-component` | 4.4 |
 | Specified / implemented / tested / run | `/gap-analysis` | 4.5 |
 | Record the attempt, failed ones included | `/record-attempt` | 6.1, 6.2 |
-| Result, analysis, proposals for the plan, then wait for the acceptance | `/reevaluate` | 5.8 |
+| Result, analysis, proposals for the plan; the user accepts the task at its endpoint | `/reevaluate` | 5.8 |
 | Prove that the project works, one command with evidence | `/verify` | 4.10 |
 | Close the step, one pull request | `/ship-slice` | 5.3, 3.4 |
 | Rebuild the research map of the plan, records and attempts | `/notebook` | 6.11 |
@@ -135,8 +135,10 @@ install` from the project, or ask the user to open the session in the project fo
   adding it to the task queue.
 - Report success for work that was not independently reviewed.
 - Omit a failed attempt from `memory/attempts.jsonl`, or record a success without evidence.
-- Edit the assumptions or the expected outcome of a step after its result is known, or
-  approve or accept a step record in place of the user.
+- Edit the assumptions or the expected outcome of a step after its result is known, or approve
+  or accept a task by any route but the user's own answer to `python3 tools/approve.py ask` (5.8).
+- Inside an approved task: decide without a record through `tools/tasks.py`, change a frozen
+  value or a check that the task does not name, or go on when its budget or endpoint is lost (5.8).
 - Choose a partition, an account or a data path that the user did not select.
 - Write a partition, an account, a host name or an absolute path into `memory/PROJECT.md`.
 - State a citation or a published number that was not read in an opened source.

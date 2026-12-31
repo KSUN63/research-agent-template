@@ -413,8 +413,8 @@ class RunReport:
         ]
         if waiting:
             out += [
-                f"- Accept step {record.number:02d}, after reading its finding above: "
-                f'`python3 tools/step_record.py accept {record.number} --by "<name>"`'
+                f"- Accept step {record.number:02d}, after reading its finding above; "
+                "`python3 tools/approve.py` lists what waits for you"
                 for record in waiting
             ]
             out += [""]

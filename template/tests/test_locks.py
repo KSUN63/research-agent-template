@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from approving import adopt, allow, sign_all
 from tools_python import PYTHON
 
 ROOT = Path(__file__).parent.parent
@@ -49,6 +50,7 @@ def write_record(repo: Path, checks: str = "", closed: bool = False) -> None:
     if closed:
         record = record.with_field("Plan reviewed by", "A. Author")
     (repo / RECORD).write_text(record.text)
+    adopt(repo)  # the user signs what the lines of the record state
 
 
 @pytest.fixture
@@ -56,7 +58,7 @@ def repo(tmp_path: Path) -> Path:
     """A repository with two committed tests, the tools and one approved open record."""
     for folder in ("tests", "tools", "docs/plan/steps", "src"):
         (tmp_path / folder).mkdir(parents=True)
-    for name in ("check_locks.py", "step_record.py"):
+    for name in ("check_locks.py", "step_record.py", "approvals.py", "tasks.py", "plan_steps.py"):
         (tmp_path / "tools" / name).write_text((ROOT / "tools" / name).read_text())
     for name in (TEST, OTHER, "src/a.py"):
         (tmp_path / name).write_text("x = 1\n")
@@ -109,6 +111,8 @@ def test_a_setup_row_names_its_checks_in_the_locked_done_condition(repo: Path) -
     path = repo / "docs" / "plan" / "steps" / "04-ci.md"
     path.write_text(record.text)
     (repo / TEST).write_text("x = 2\n")
+    assert locks(repo, "--worktree").returncode == 1, "nobody signed the approval of the record"
+    adopt(repo)
     assert locks(repo, "--worktree").returncode == 0
     (repo / OTHER).write_text("x = 2\n")
     assert locks(repo, "--worktree").returncode == 1, "the test that judges the row stays locked"
@@ -150,13 +154,60 @@ def test_a_registration_that_was_altered_or_is_closed_opens_nothing(repo: Path) 
     assert locks(repo, "--worktree").returncode == 1, "the step was closed before this change"
 
 
-def test_a_decision_that_names_the_check_or_its_folder_opens_it(repo: Path) -> None:
+def exception(repo: Path, *paths: str) -> None:
+    """Ask for a change of *paths* outside every task, and approve it as the user does."""
+    allow(repo, *paths)
+
+
+@pytest.mark.adversarial
+def test_a_row_of_the_decision_log_opens_no_check(repo: Path) -> None:
+    """Anybody can write a row of the decision log, so the row allows nothing (route 6)."""
     (repo / TEST).write_text("x = 2\n")
     log = repo / LOG
-    before = log.read_text()
-    log.write_text(before + "| 2026-01-01 | Something else changed |\n")
+    log.write_text(log.read_text() + f"| 2026-01-01 | Template updated: `tests/`, `{TEST}` |\n")
+    done = locks(repo, "--worktree")
+    assert done.returncode == 1 and "tasks.py note" in done.stderr
+
+
+def test_an_exception_that_the_user_approved_opens_the_check_or_its_folder(repo: Path) -> None:
+    (repo / TEST).write_text("x = 2\n")
+    (repo / OTHER).write_text("x = 2\n")
+    exception(repo, "src/")
+    assert locks(repo, "--worktree").returncode == 1, "the exception names another folder"
+    exception(repo, TEST)
+    done = locks(repo, "--worktree")
+    assert done.returncode == 1 and OTHER in done.stderr and TEST not in done.stderr
+    exception(repo, "tests/")
+    assert locks(repo, "--worktree").returncode == 0
+
+
+@pytest.mark.adversarial
+def test_an_exception_allows_the_change_that_brings_it_and_no_later_one(repo: Path) -> None:
+    (repo / TEST).write_text("x = 2\n")
+    exception(repo, TEST)
+    commit(repo)
+    git(repo, "switch", "-qc", "step/3")
+    (repo / TEST).write_text("x = 3\n")
+    assert locks(repo, "--worktree").returncode == 1, "the committed exception is used up"
+    commit(repo)
+    assert locks(repo, "--base", "main").returncode == 1
+
+
+@pytest.mark.adversarial
+def test_a_request_that_the_user_has_not_approved_opens_nothing(repo: Path) -> None:
+    """Outside a task an agent can ask for the change, and its own request allows nothing."""
+    (repo / TEST).write_text("x = 2\n")
+    why = ("--reason", "I need it")
+    asked = subprocess.run(
+        [PYTHON, str(ROOT / "tools" / "tasks.py"), "--root", str(repo), "note", TEST, *why],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert asked.returncode == 0 and "once the user has allowed" in asked.stdout, asked.stdout
     assert locks(repo, "--worktree").returncode == 1
-    log.write_text(before + "| 2026-01-01 | Template updated: `tests/` |\n")
+    sign_all(repo)
     assert locks(repo, "--worktree").returncode == 0
 
 

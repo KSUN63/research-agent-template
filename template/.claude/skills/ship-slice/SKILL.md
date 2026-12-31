@@ -37,16 +37,17 @@ git diff --stat
    ```
    For a marginal step (3.2), run it with `--fast` instead.
    The Result section of the step record cites the `RESULT` line and the recorded unit.
-2. **Independent review** (4.4) — `/review-component`. A marginal step has none once the user approved
-   that mark (3.2), and a load-bearing one has two. A change of the work after the review needs
+2. **Independent review** (4.4) — `/review-component`. A marginal step has none inside a task that
+   the user approved, or once the user approved that mark (3.2), and a load-bearing one has two. A change of the work after the review needs
    another look and a new state in the record.
 3. **Gap analysis** (4.5) — `/gap-analysis`. A marginal step has none.
 4. **Attempt entry** (6.1) — `/record-attempt`, for the step and for each approach that was
    abandoned inside it.
 5. **Step record** (5.8) — `/reevaluate`. `python3 tools/step_record.py status` reports the
-   record of this step as `awaiting acceptance` or `closed`. A `confirmed` record is
-   committed before the user accepts it; a `contradicted` or `undecided` one waits for the
-   acceptance first.
+   record of this step as `awaiting acceptance` or `closed`. Inside a task that the user
+   approved, the record is committed whatever its verdict, and the user accepts the task at
+   its endpoint. Outside the tasks, a `confirmed` record is committed before the user accepts
+   it, and a `contradicted` or `undecided` one waits for the acceptance first.
 6. **Commit on its own branch**, staging only the files of this step, by explicit path. The
    step record is one of them:
    ```bash
@@ -91,9 +92,10 @@ record the compare URL in the global plan, and state so. Never improvise credent
 - [ ] Review record holds the present `reviewed-state` and its reviewer in `reviewed-by`; CRITICALs fixed, MAJORs answered in writing (not for a marginal step)
 - [ ] Gap analysis written, with denominators (not for a marginal step)
 - [ ] Attempt entries recorded, failed approaches included
-- [ ] Step record closed: the registration is unchanged, and the analysis is accepted
+- [ ] Step record analyzed: the registration is unchanged, and the analysis is accepted or waits for the acceptance of its task
 - [ ] `memory/PROJECT.md` updated and staged; machine details are in `.local/notes.md` only
 - [ ] Staged by explicit path; plan updated in the same commit
 - [ ] A parallel row changed only the folders of its Touches cell
-- [ ] No frozen value changed, or the decision log has the entry
+- [ ] Every dropped row and every file outside the folders of the task has its entry in `docs/plan/task-log.jsonl`, and that file is staged
+- [ ] No frozen value changed, or the decision log has the entry, and `tools/tasks.py note` recorded the reason inside an approved task that names the file, or the user approved the change
 - [ ] No data file, no run output

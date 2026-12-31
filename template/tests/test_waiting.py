@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from approving import as_user
 from tools_python import PYTHON
 
 ROOT = Path(__file__).parent.parent
@@ -92,13 +93,8 @@ def tool(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def approve(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    done = subprocess.run(
-        [PYTHON, str(ROOT / "tools" / "step_record.py"), "--root", str(repo), *args],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    command = [PYTHON, str(ROOT / "tools" / "step_record.py"), "--root", str(repo), *args]
+    done = as_user(command, repo)
     assert done.returncode == 0, done.stdout
     return done
 
@@ -149,7 +145,7 @@ def test_marginal_work_waits_until_the_user_approves_its_breakdown(project: Path
     (project / PLAN).write_text(text)
     marked = [item for item in waiting.Waiting(project).items if item.kind.startswith("Marginal")]
     assert len(marked) == 1
-    assert "approve breakdown --row 2" in marked[0].command
+    assert "tools/approve.py lists it" in marked[0].command
 
 
 def test_a_row_waits_once_its_text_differs_from_the_text_the_user_approved(project: Path) -> None:
@@ -182,7 +178,7 @@ def test_a_record_that_awaits_acceptance_waits_and_names_what_it_frees(project: 
     assert len(waits) == 1
     assert waits[0].what == "02-ranking.md is confirmed"
     assert waits[0].blocks == "row 3"
-    assert "accept 2" in waits[0].command
+    assert "tools/approve.py lists it" in waits[0].command
     assert waits[0].age == "not committed yet"
 
 

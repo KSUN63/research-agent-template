@@ -79,14 +79,28 @@ The agent starts from the map of your path that setup drew, and checks with you 
 still holds. Only then does it work out the steps in
 `docs/plan/PLAN.md`: the done-condition, the tests and the resources of each one. The
 `plan-critic` agent, which did not write the plan, reviews it before you see it. The agent
-then shows you the estimated cost beside your budget and asks for your approval. Choose
-"Approve the plan" when you agree. Your answer is recorded under the name in your git settings,
-and the agent cannot record it for you. Until then it cannot edit `src/`. Without the question
-prompt, you can approve with a command:
+then shows you the estimated cost beside your budget and asks for your approval.
+
+**You approve tasks, with one answer.** The plan cuts the work into tasks, each with an
+endpoint that you can check, the folders that it may change and a budget. The agent shows you
+what waits and asks one question in the question prompt, and your answer `Approve` is
+recorded in `docs/plan/approvals.jsonl`. A message in the chat approves nothing, and until
+the plan is approved the agent cannot edit `src/`.
+
+Inside a task that you approved, the agent does not come back for each step. It adds, starts
+and drops rows, and it records each decision with its reason. It stops and asks you when the
+text of the task changes, when the budget is used up and when the endpoint cannot be reached.
+At the endpoint you accept the task once, against a report that lists every result, every
+dropped row and every recorded change:
 
 ```bash
-python3 tools/step_record.py approve plan --by "<your name>"
+python3 tools/approve.py            # lists what waits for you
+python3 tools/tasks.py report 1     # what you read before you accept task 1
 ```
+
+No file can prove that you gave an approval. Read the diff of `docs/plan/approvals.jsonl`
+with each pull request: every approval is a dated line there
+(`docs/plan/README.md`, **Approvals**).
 
 ### 3. Implementation sessions — `/work`
 
@@ -160,6 +174,22 @@ Copier moves to the latest release of the template, which is its latest tag.
 `copier update --vcs-ref dev` takes the template's changes that are not released yet.
 `.copier-answers.yml` records the template version and your answers. Keep it in git.
 
-An update changes tests and tools, which are locked once they are committed. In the same commit,
-add a row to the decision log in `docs/plan/README.md` that names the folders that changed, each
-in backticks: `tests/`, `tools/`, `.claude/`, `contracts/`, `.github/`.
+An update changes tests and tools, which are locked once they are committed. Record the reason
+for the folders that changed, approve it, and commit `docs/plan/task-log.jsonl` and
+`docs/plan/approvals.jsonl` with the update:
+
+```bash
+python3 tools/tasks.py note tests/ tools/ .claude/ contracts/ .github/ --reason "template update"
+python3 tools/approve.py sign all   # in a terminal of your own; or answer the agent's question
+```
+
+A project that was approved before approvals were entries of a file states its approvals as
+text. After the update that brings `tools/approve.py`, `python3 tools/approve.py adopt` lists
+those approvals, and you confirm them once: with the agent's question, or by running the
+command in a terminal of your own, where it asks for a typed `yes`. Until then the
+plan reads as not approved and no row starts. Then run `python3 tools/approve.py`, which
+lists what is left for you, such as the marginal work that nobody reviews.
+
+A plan from before the update has no `## Tasks` table, and it goes on working row by row.
+To approve by task, a planning session adds the table and a `Task` column to the Steps
+table, and you approve the tasks (`docs/rules/sequencing.md` 5.8).

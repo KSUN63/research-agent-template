@@ -59,8 +59,9 @@ When more than one row may start, or when a run is open (`tickets.py goal`), thi
    watch` running as a background command, with the longest timeout that the client allows. Do
    not poll, and do not `sleep`.
 5. **Ask.** Put the questions that `next` lists for the user in one message, once each. Never
-   answer one yourself. When `next` lists work that is marked marginal without the user's approval,
-   pass that on with its command and go on: the work gets a review meanwhile (3.2).
+   answer one yourself. An answer that you pass on waits for the user's confirmation, and
+   `python3 tools/waiting.py` lists it until then (5.12). When `next` lists work that is marked marginal without the user's approval,
+   pass that on and go on: the work gets a review meanwhile (3.2).
 6. **Read what ended.** Read the handoff note and the record of each ticket that ended, commit
    nothing of it here, and merge it only where `next` says that the user allowed it. For a ticket
    inside a row, run `tickets.py join <id>`, which merges it into the branch of the row.
@@ -72,8 +73,9 @@ When more than one row may start, or when a run is open (`tickets.py goal`), thi
 8. In a run, end the turn with `python3 tools/tickets.py check`. When it prints `RUN DONE`,
    `RUN WAITS` or `RUN SPENT`, go to section 8.
 
-A row without a registration in the plan gets its record through `/register-step` instead, and
-waits for the user's approval. Tell the user in one line which rows run. The tools see the
+A row without a registration in the plan gets its record through `/register-step` instead. Inside
+a task that the user approved, that skill locks the record and the work starts; outside the tasks
+the record waits for the user's approval. Tell the user in one line which rows run. The tools see the
 worktrees of this machine only, so a row that runs elsewhere is tracked through its Branch
 cell in the plan.
 
@@ -97,8 +99,9 @@ so. When the step does not fit the limits of one pull request (3.4), split it an
 the plan before any code. When it is one question with one result and only its work is too large
 for one agent, break it down into tickets instead: write them under **Tickets** in the plan
 before its work starts, each important one with its chain to the end goal, and commit the plan.
-The work starts without a new approval (5.12). A ticket that you mark marginal counts as important
-until the user approved the breakdown, so tell the user which ones you marked and the command of 3.2.
+The work starts without a new approval (5.12). Inside a task that the user approved, a ticket that
+you mark marginal counts at once, and the acceptance of the task lists it. Outside the tasks it
+counts as important until the user approved the breakdown, so tell the user which ones you marked.
 
 When the user asks how a row or a ticket helps the end goal, answer with what
 `python3 tools/tickets.py chain <id>` prints and the latest evidence from its record (5.12).
@@ -126,16 +129,18 @@ When the plan row states its registration, which is a `### Row <n>` section with
 python3 tools/step_record.py new <row> <short-name> --from-plan
 ```
 
-The approval of the plan locks the record, the turn does not end, and the work starts. The
-tool refuses when the plan is not approved or when the row states fewer than five parts.
+The user's approval of the task, or of the plan and the row, locks the record, the turn does
+not end, and the work starts. The tool refuses when the task or the plan is not approved, when
+the task is stopped or accepted, or when the row states fewer than five parts.
 **That refusal is a stop for the user** (5.10, the second edge), and never a thing to work
 around by editing the plan or the record. It also refuses a row that is not ready, a row past
 the cap of rows in work, and a row whose folders overlap a row in work. That row waits, and
 another ready row may start (section 2).
 
 When the row has no registration, because the step was added after the plan was approved,
-run `/register-step` instead. It writes the record and the turn ends, and a person approves
-it. Run `/plan-feature` first in that case, because the registration states what will be
+run `/register-step` instead. It writes the record. Inside a task that the user approved it
+locks the record with `step_record.py register <row>` and the work starts; outside the tasks
+the turn ends, and the user approves it. Run `/plan-feature` first in that case, because the registration states what will be
 built and the inventory decides that. The step gate denies an edit in the code folders until the
 record is locked, and no run and no job submission starts before it either.
 
@@ -155,8 +160,11 @@ and follow it, and say so in the handoff.
 
 **Start no row that waits for an unsettled one.** A row waits for each row of its `Blocked
 by` cell until that row is committed with its analysis. When its verdict is `contradicted` or
-`undecided`, the row also waits until the user has accepted that record (5.8). A `confirmed`
-record waits for the user's acceptance at the end of the run and holds up nothing. Inside one
+`undecided`, a row outside the tasks also waits until the user has accepted that record (5.8). A
+`confirmed` record waits for the user's acceptance at the end of the run and holds up nothing.
+Inside a task that the user approved, the rows of the same task start whatever the verdict, unless
+the result is a dead end. A row of another task starts after a `confirmed` result and otherwise
+waits until the user has accepted the task. Inside one
 step, work in parallel only where the parts have disjoint files and independent verification
 (5.6).
 
@@ -168,17 +176,21 @@ when it ends, with its result.
 
 **A committed check stays as it is.** The Stop hook runs `python3 tools/verify.py --fast` at
 each turn that changed something. When a check fails, correct the code. A test that the
-registration does not name under `Checks that change` is not edited; when the test itself is
-wrong, stop and report it (`working-method.md` 4.10).
+registration does not name under `Checks that change`, and the task does not name under
+`Checks`, is not edited. When such a test is itself wrong, stop and report it. Record the
+request with `python3 tools/tasks.py note <path> --reason "<why>"`, and change the test once
+the user has allowed it (`working-method.md` 4.10).
 
 When an approach is abandoned for another inside the step, run `/record-attempt` before the
 next approach starts, and add the approach to the Result section of the step record.
 
 `/reevaluate` writes the result, the analysis and the proposals for the remaining plan, and
-then `/ship-slice` commits the step. A `confirmed` record then waits for the user's
-acceptance without holding up the next step. For `contradicted` or `undecided`, the rows that
-wait for it do not start until the user has accepted the record, and any other ready row goes
-on (5.8). In a plan without a Touches column, the turn ends there.
+then `/ship-slice` commits the step. Inside a task that the user approved, the next row of the
+task starts, and the user accepts the task once at its endpoint: when every row has a result or
+is dropped, run `python3 tools/tasks.py end <task>`. Outside the tasks, a `confirmed` record
+waits for the user's acceptance without holding up the next step. For `contradicted` or
+`undecided`, the rows that wait for it do not start until the user has accepted the record, and
+any other ready row goes on (5.8). In a plan without a Touches column, the turn ends there.
 
 ## 7. Keep the step at its planned size (3.7)
 
@@ -232,7 +244,19 @@ ceiling (`change-scope.md` 3.1). Every improvement that is visible from there go
 task queue (3.7), and the agent reports it only as the count that `task_queue.py summary`
 prints.
 
-**Stop and ask at these three edges, and at no other:**
+**Inside a task that the user approved, decide at the three edges below and record it** (5.10).
+A spent row budget ends the row or is written into the Result. A frozen file that the task
+names, or a file outside the folders of the task, changes with `python3 tools/tasks.py note
+<path> --reason "<why>"`. A frozen value or a committed check that the task does not name
+waits for the user: record the request with the same command, and ask. A row of the task is added, reworded or dropped
+(`python3 tools/tasks.py drop <row> --reason "<why>"`). A false assumption in a reportable row is
+recorded as not held, and the number is reported with that statement or the row is dropped. Stop
+the task and tell the user only when its budget is used up or its endpoint cannot be reached:
+`python3 tools/tasks.py stop <task> --because budget|endpoint --reason "<what was found>"`. The end
+goal, the text of a task and a resource that `.local/environment.json` does not allow stay the
+user's.
+
+**For a row outside the tasks, stop and ask at these three edges, and at no other:**
 
 - **The budget** of the Discretion part is spent. Report what exists and what continuing
   would cost.

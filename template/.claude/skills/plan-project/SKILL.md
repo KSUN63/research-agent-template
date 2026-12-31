@@ -106,10 +106,23 @@ When the search cannot run, write its questions under **Not searched** and go on
 plan. In step 7, say first that the search has not run, name the steps that rest on it, and
 recommend to search before the plan is approved.
 
-## 5. Work out the steps in `docs/plan/PLAN.md`
+## 5. Work out the tasks and the steps in `docs/plan/PLAN.md`
 
 Keep the path that the user confirmed. A step that has to be split keeps its place, and any
 other change of the path goes back to step 2.
+
+- **Cut the path into tasks first** (5.8). The user approves tasks and not rows, so the
+  tasks are what the user reads most closely. Under `## Tasks`, write one row per task:
+  what the task is in one sentence, an **Endpoint** that the user can check without reading
+  code, the **Folders** that the task may change, its **Budget**, the committed
+  **Checks** that it may change, and the **Frozen** files that it may change. Name these two
+  with care: inside the task an agent changes only the checks and the frozen files that the
+  task names, and every other one needs the user. Prefer several small tasks with clear endpoints to one
+  large task with many rows. A good endpoint names what exists at the end, such as a table,
+  a figure or a passing command, and a result that would show the task has failed. Give each
+  row of **Steps** its task in the column `Task`. The rows are the plan of today for
+  reaching the endpoint; an agent may add, reword and drop rows inside an approved task, so
+  do not spend the user's time on the wording of a row.
 
 - **Start with At a glance.** The user reads the plan through its mind map first, often
   instead of the file, and every word on a node comes from `## At a glance`. Write a TL;DR
@@ -265,32 +278,29 @@ the estimated total, and which runs have no estimate. When the estimate is above
 say so first and propose what to leave out. Ask for the approval alone, after the decisions
 that it rests on are answered.
 
-Ask it with the question prompt (`AskUserQuestion`), as the only question, in exactly these
-words. `<folder>` is the name of the project's folder:
-
-| Part | Text |
-| --- | --- |
-| Question | `Do you approve the plan of <folder> and the resources that it uses?` |
-| First option | `Approve the plan`, with the number of steps, the estimated total of the runs, and the ids of the marginal rows and tickets, which nobody will review |
-| Other options | `Change something` and `Not yet` |
-
-**The user's answer is the approval.** The hook `record_approval.py` reads it from the prompt and
-sets the two lines at the top of `docs/plan/PLAN.md`, under the name in the user's git settings.
-The agent never sets them. When the hook confirms it, tell the user in one line that the plan is
-approved and under which name. When the user chooses `Change something`, ask what, revise the
-plan, show it and ask again.
-
-When the hook says that the answer came with a note, or that the plan changed, settle that with
-the user and ask again. When the session has no question prompt, when the hook refuses the
-exact question, or when it confirms nothing after `Approve the plan`, say why and
-give the user this command in a block of its own, with their name filled in. Then end the turn:
+**The user approves with one answer in the question prompt** (5.8). State in one message
+each task with its endpoint, its folders and its budget, the estimated total of the runs,
+and the ids of the marginal rows and tickets, which nobody will review. Say what the
+approval of a task means. Inside it the agent adds, starts and drops rows, and it records
+each decision. It comes back when the text of the task changes, when the budget is used up
+and when the endpoint cannot be reached. Then:
 
 ```bash
-python3 tools/step_record.py approve plan --by "<name>"
+python3 tools/approve.py       # what waits, and how it differs from the last approval
+python3 tools/approve.py ask   # the question to ask, word for word
 ```
 
-Any other yes, such as a typed "looks good" or a comment on the map, is not recorded. Ask the
-question above then.
+Show the user the first listing. Ask the question of the second command with the question
+prompt, as its only question, with the options `Approve` and `Not yet`. The hook
+`record_approval.py` refuses a question in other words, and it records the answer `Approve`
+and sets the two lines at the top of `docs/plan/PLAN.md`. Commit
+`docs/plan/approvals.jsonl` with the plan. When the user asks for a change instead, revise
+the plan and present it again.
+
+Any other yes, such as a typed "looks good", an answer to another question or a comment on
+the map, approves nothing. Say so in one sentence and ask the question. Never run the
+user's terminal commands (`approve.py sign`, `step_record.py approve`), write the approvals
+file, or start the hook yourself.
 
 ## Done when
 

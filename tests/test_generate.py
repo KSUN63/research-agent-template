@@ -367,6 +367,20 @@ class TrialProject:
     def __init__(self, root: Path) -> None:
         self.root = root
 
+    def sign_as_user(self) -> None:
+        """Record the user's approval of what the plan states, as their answer does.
+
+        A line `Status: approved` approves nothing by itself. The program calls the function
+        that the hook of the question prompt calls once the user has answered `Approve`.
+        """
+        program = (
+            "import sys; sys.path.insert(0, 'tools'); from pathlib import Path; import approve; "
+            "root = Path('.').resolve(); found = approve.Desk(root).adoptable(); "
+            "sys.exit(0 if found and approve.record(root, found, 'A. Person') else 1)"
+        )
+        done = run(self.root, "python3", "-c", program)
+        assert done.returncode == 0, done.stdout + done.stderr
+
     def step(self, *args: str, where: Path | None = None) -> subprocess.CompletedProcess[str]:
         """Run ``tools/step_record.py`` in the main checkout or in a worktree."""
         return run(where or self.root, "python3", "tools/step_record.py", *args)
@@ -417,6 +431,7 @@ def test_a_generated_project_runs_setup_rows_and_parallel_rows(tmp_path: Path) -
     trial = TrialProject(root)
     assert run(root, "git", "init", "-q").returncode == 0
     (root / "docs" / "plan" / "PLAN.md").write_text(trial_plan())
+    trial.sign_as_user()
     trial.commit("init")
 
     early = trial.step("new", "3", "a", "--from-plan")
@@ -526,6 +541,7 @@ def finished_row(tmp_path: Path) -> TrialProject:
     assert run(root, "git", "init", "-q", "-b", "main").returncode == 0
     assert run(root, "uv", "lock").returncode == 0
     (root / "docs" / "plan" / "PLAN.md").write_text(trial_plan())
+    trial.sign_as_user()
     trial.commit("init")
     started = run(root, "python3", "tools/tickets.py", "start", "1")
     assert started.returncode == 0, started.stdout + started.stderr
@@ -581,7 +597,7 @@ def test_a_chain_in_the_generated_plan_ends_at_the_words_of_the_user(tmp_path: P
     head = "| Used by | Lost without it |\n" + "| --- " * 8 + "|\n"
     line = "| 2.1 | An input reader | `pytest` passes | important | `src/a` | — | {} | No input |"
     whole = plan.read_text()
-    edit(plan, "| `not-verified` | 1 |\n", "| `src` | 1 |\n")
+    edit(plan, "| `not-verified` | 1 | 1 |\n", "| `src` | 1 | 1 |\n")
     edit(plan, head, head + line.format("2") + "\n")
     good = run(root, "python3", "tools/tickets.py", "chain", "2.1")
     assert good.returncode == 0, good.stderr
@@ -589,7 +605,7 @@ def test_a_chain_in_the_generated_plan_ends_at_the_words_of_the_user(tmp_path: P
     assert "Row 2 produces: Build the smallest working version" in good.stdout
 
     plan.write_text(whole)
-    edit(plan, "| `not-verified` | 1 |\n", "| `src` | 1 |\n")
+    edit(plan, "| `not-verified` | 1 | 1 |\n", "| `src` | 1 | 1 |\n")
     edit(plan, head, head + line.format("The final report") + "\n")
     bad = run(root, "python3", "tools/tickets.py", "chain", "2.1")
     assert bad.returncode == 1 and "is used by 'The final report', which is no" in bad.stderr
