@@ -199,8 +199,9 @@ open a check, and both come from a person before the edit:
 - the approved registration names it in the row `Checks that change` of its Discretion part.
   A setup row has no such part, and writes `Checks that change:` and the files at the end
   of its `Done when` cell;
-- a row of the decision log in `docs/plan/README.md` names the file or its folder in
-  backticks, as after an update of the template.
+- the user signed an exception that names the file or its folder, as after an update of the
+  template: `python3 tools/approve.py exception tests/ tools/ --reason "<why>"`. The exception
+  counts for the commit that brings it and for no later one.
 
 A plan whose row names a committed test under `Tests`, and does not open it in one of the two
 ways of the first point, is not approved: `step_record.py approve plan` refuses it, and
@@ -210,8 +211,10 @@ A new test in a new file needs neither. It is locked from its first commit, so a
 expects to work on its own tests after a commit names them too. A check that turns out to be
 wrong during the work is a stop (5.10, second edge): report it, and do not correct it.
 
-The tools can show that the decision log has such a row, and not who wrote it. An agent that
-adds one without the user's word breaks this rule, and the row is in the diff for the user.
+A row of the decision log in `docs/plan/README.md` records the reason for the reader. It
+opens no check by itself, because every author can write one. The same holds for a frozen
+value: its change needs the row of the decision log and an exception that the user signed
+(`tools/check_frozen.py`).
 
 **The rules that are repeated most are counted.** The gate `rules` of `tools/baseline.py`
 finds an error that is caught and ignored, a number returned in place of an error, a test

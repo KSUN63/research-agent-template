@@ -95,5 +95,5 @@ record the compare URL in the global plan, and state so. Never improvise credent
 - [ ] `memory/PROJECT.md` updated and staged; machine details are in `.local/notes.md` only
 - [ ] Staged by explicit path; plan updated in the same commit
 - [ ] A parallel row changed only the folders of its Touches cell
-- [ ] No frozen value changed, or the decision log has the entry
+- [ ] No frozen value changed, or the decision log has the entry and the user signed the exception
 - [ ] No data file, no run output

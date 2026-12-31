@@ -7,13 +7,15 @@ rule for the agent; this page is for you.
 ## Before the first run
 
 1. The plan is approved, and its **Touches** cells are filled in. A plan without them runs one
-   row at a time.
+   row at a time. You approve by signing: `python3 tools/approve.py` lists what waits, and
+   `python3 tools/approve.py sign all` signs it with the passphrase of your approval key.
 2. `docs/plan/README.md` states the cap, `Rows in work at once: 3`. Three or four agents is the
    practical limit: each one spends from the same subscription, and one session reads all their
-   reports.
-3. The same file answers "May the agent merge a finished row". With "yes", rows that wait for
-   each other run through. Otherwise the run stops at the first row that needs a merge, and you
-   merge.
+   reports. The cap counts up to the number that you signed, which your approval of the plan
+   does for the line as it reads then.
+3. The same file answers "May the agent merge a finished row". With "yes", which you sign in
+   the same way, rows that wait for each other run through. Otherwise the run stops at the
+   first row that needs a merge, and you merge.
 4. Everything under `docs/plan/` and `memory/` is committed, and Claude Code trusts the folder:
    you opened it once and accepted the question.
 
@@ -30,12 +32,18 @@ holds at that moment. When a session breaks a row down later, or changes its tic
 your checkout and commit the plan:
 
 ```bash
-python3 tools/step_record.py approve breakdown --row 3 --by "<your name>"
+python3 tools/step_record.py approve breakdown --row 3
 ```
 
-It prints what it lets through. Without it the run goes on, and that work is reviewed like the
-rest. The approval is a line at the top of `docs/plan/PLAN.md` with your name and the date. The tools
-cannot prove who wrote it, so look for it in the changes of that file.
+It prints what it lets through and asks for the passphrase of your approval key. Without it the
+run goes on, and that work is reviewed like the rest. The approval is an entry of
+`docs/plan/approvals.jsonl` that only your key can sign, so an agent cannot give it.
+
+**One passphrase covers what has collected.** During a long run, `python3 tools/approve.py`
+lists everything that waits for your signature: records to accept, rows to approve, answers that
+the lead passed on in your name, and a changed cap. `python3 tools/approve.py sign all` signs the
+list. Signing needs a terminal on the machine that holds your key, so you cannot approve from a
+chat or from a phone.
 
 To see how a piece of work helps your end goal, ask the session, or run
 `python3 tools/tickets.py chain 3.1`, or `chain 3` for a whole row. It prints what the work produces,

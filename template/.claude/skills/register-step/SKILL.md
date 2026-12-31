@@ -30,7 +30,7 @@ A row that holds tickets has one registration for all of them, and a ticket has 
 When the plan row already states the five parts and `--from-plan` refused it because the
 approval of the plan does not cover that row, this skill is the long way round. Tell the
 user that the row reads otherwise than the plan they approved, show what changed, and give
-them `python3 tools/step_record.py approve row --row <n> --by "<name>"`, which approves that
+them `python3 tools/step_record.py approve row --row <n>`, which signs the approval of that
 one row and leaves the rest of the plan as it is (5.8). Write a record by hand only when the
 row states no registration at all.
 
@@ -87,11 +87,13 @@ Run `python3 tools/step_record.py check`, then give the user the path of the rec
 expectation in one sentence, and this command:
 
 ```text
-python3 tools/step_record.py approve <plan row> --by "<name>"
+python3 tools/step_record.py approve <plan row>
 ```
 
-End the turn. The user reads the record and runs the command. The agent does not run it, and
-`guard_step_record.py` denies the attempt. When the user asks for a change, edit the draft
+End the turn. The user reads the record and runs the command in a terminal of their own, where
+it asks for the passphrase of their approval key. The agent cannot sign, and
+`guard_step_record.py` denies the attempt. `python3 tools/approve.py` lists the record with
+everything else that waits for the user's signature. When the user asks for a change, edit the draft
 and present it again.
 
 ## Done when

@@ -13,8 +13,9 @@ Two things allow a change:
   its Discretion part, which a person read before the work (``sequencing.md`` 5.8). A setup
   row has no such part, and names the files after ``Checks that change:`` in its
   done-condition, which the approval of the plan locks;
-- a new row of the decision log in ``docs/plan/README.md`` names the file or its folder in
-  backticks, for example after an update of the template.
+- the user signs an exception that names the file or its folder, for example after an update
+  of the template: ``python3 tools/approve.py exception <path> --reason "<why>"``. A row of
+  the decision log allows nothing by itself, because every author can write one.
 
 A path that ends with ``/`` allows everything in that folder. Patterns are not read.
 
@@ -41,6 +42,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import approvals
 import step_record
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
@@ -181,16 +183,18 @@ class Locks:
         return any(r.approved and r.state != "closed" for r in records)
 
     def _declarations(self, before: str, after: str | None, ends: list[str]) -> set[str]:
-        """Return what the records and the decision log of this change allow.
+        """Return what the records and the signed exceptions of this change allow.
 
         A closed record counts only when the change itself holds it, so that an agreement for
-        a finished step does not allow a later edit. *ends* are the git arguments of the diff.
+        a finished step does not allow a later edit. An exception counts when the user signed
+        it and the earlier state does not hold it. *ends* are the git arguments of the diff.
         """
         history = step_record.History(self.root)
+        backing = step_record.Backing(self.root)
         records = (
             step_record.StepRecords(self.root).all()
             if after is None
-            else history.records_at(after) or []
+            else [backing.of(record) for record in history.records_at(after) or []]
         )
         allowed: set[str] = set()
         for record in records:
@@ -198,10 +202,8 @@ class Locks:
             changed = earlier is None or earlier.text != record.text
             if record.state != "closed" or changed:
                 allowed |= declared_by(record)
-        for line in self.git("diff", "-U0", *ends, "--", DECISION_LOG).splitlines():
-            if line.startswith("+|"):
-                allowed |= set(re.findall(r"`([^`]+)`", line))
-        return allowed
+        within = "" if ends[0] == "--cached" else after
+        return allowed | approvals.exceptions_since(self.root, before, within)
 
     def _text(self, ref: str | None, path: str) -> str:
         """Return *path* at *ref*, on disk when *ref* is ``None``; an absent file is empty."""
@@ -267,8 +269,10 @@ def main() -> int:
     if found:
         print(
             "  A committed check changes only when the approved registration of the step names it "
-            f"in the row 'Checks that change', or a new decision-log row in {DECISION_LOG} "
-            "names it in backticks. Otherwise restore it, and report what the check shows.",
+            f"in the row 'Checks that change', or a new exception in {approvals.FILE} that the "
+            "user signed names it (`python3 tools/approve.py exception <path> --reason "
+            '"<why>"`). A row of the decision log allows nothing by itself. Otherwise restore '
+            "it, and report what the check shows.",
             file=sys.stderr,
         )
     return 1 if found else 0

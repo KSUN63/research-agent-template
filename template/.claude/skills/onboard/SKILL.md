@@ -367,6 +367,19 @@ Answers that hold for every machine go into the tracked file `docs/plan/README.m
 rules, who else works in the repository, and the literature tools. Ask only the questions
 that parts 1 and 2 left open. `docs/plan/00-session-zero.md` lists them.
 
+**The approval key.** Tell the user, in a block of its own, to run this once in a terminal of
+their own before the planning session:
+
+```bash
+python3 tools/approve.py setup
+```
+
+It creates the key with which the user signs every approval of the project, asks for its
+passphrase, and names the key in `docs/plan/approvals.jsonl` (`docs/rules/sequencing.md` 5.8).
+The agent does not run it, and it never asks for the passphrase or reads the key. The first
+key that signs in a project is taken on trust, which is why the user names theirs now.
+Commit the file with the rest.
+
 ## Done when
 
 The user has confirmed the goal and its parts, and they are recorded under **Goal and
@@ -376,8 +389,8 @@ has said that the plan map shows their path, and `docs/plan/PLAN.md` holds it as
 file.
 
 Before the session ends, commit what was agreed on the current branch, by explicit path:
-`docs/plan/README.md`, `docs/plan/adoption.md` and `docs/plan/exploration.md` when they
-exist, `docs/plan/PLAN.md`, `docs/notebook/plan.html`, `docs/notebook/index.html`,
+`docs/plan/README.md`, `docs/plan/approvals.jsonl`, `docs/plan/adoption.md` and
+`docs/plan/exploration.md` when they exist, `docs/plan/PLAN.md`, `docs/notebook/plan.html`, `docs/notebook/index.html`,
 `docs/plan/prior-work.md`,
 `docs/plan/queue.md`, `memory/feedback.jsonl`, `pyproject.toml` when `/adopt` listed the
 code folders, and `CLAUDE.md` and `README.md` when the goal changed, with the subject

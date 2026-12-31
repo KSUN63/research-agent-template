@@ -78,7 +78,9 @@ def main() -> None:
         emit(
             {
                 "systemMessage": f"UNFREEZE=1 is set. A change under {rel} is allowed. "
-                "The decision log in docs/plan/README.md needs an entry."
+                "The decision log in docs/plan/README.md needs an entry, and the check in "
+                "pre-commit and in CI passes when the user signs an exception that names the "
+                'file: `python3 tools/approve.py exception <path> --reason "<why>"`.'
             }
         )
         return

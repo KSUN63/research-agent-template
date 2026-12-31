@@ -79,14 +79,19 @@ The agent starts from the map of your path that setup drew, and checks with you 
 still holds. Only then does it work out the steps in
 `docs/plan/PLAN.md`: the done-condition, the tests and the resources of each one. The
 `plan-critic` agent, which did not write the plan, reviews it before you see it. The agent
-then shows you the estimated cost beside your budget and asks for your approval. Choose
-"Approve the plan" when you agree. Your answer is recorded under the name in your git settings,
-and the agent cannot record it for you. Until then it cannot edit `src/`. Without the question
-prompt, you can approve with a command:
+then shows you the estimated cost beside your budget and asks for your approval. You approve
+by signing, in a terminal of your own:
 
 ```bash
-python3 tools/step_record.py approve plan --by "<your name>"
+python3 tools/approve.py setup      # once: creates your approval key and asks for a passphrase
+python3 tools/approve.py            # lists what waits for your signature
+python3 tools/approve.py sign all   # signs the list with that passphrase
 ```
+
+The agent has no way to type your passphrase, so it cannot approve for you, and an answer in
+the chat approves nothing. Until you have signed, the agent cannot edit `src/`. The same
+command later signs everything else that is yours to decide: the records that you accept, a
+changed row, and an exception for a locked check (`docs/plan/README.md`, **Approvals**).
 
 ### 3. Implementation sessions — `/work`
 
@@ -160,6 +165,15 @@ Copier moves to the latest release of the template, which is its latest tag.
 `copier update --vcs-ref dev` takes the template's changes that are not released yet.
 `.copier-answers.yml` records the template version and your answers. Keep it in git.
 
-An update changes tests and tools, which are locked once they are committed. In the same commit,
-add a row to the decision log in `docs/plan/README.md` that names the folders that changed, each
-in backticks: `tests/`, `tools/`, `.claude/`, `contracts/`, `.github/`.
+An update changes tests and tools, which are locked once they are committed. Sign an exception
+for the folders that changed, and commit `docs/plan/approvals.jsonl` with the update:
+
+```bash
+python3 tools/approve.py exception tests/ tools/ .claude/ contracts/ .github/ --reason "template update"
+```
+
+A project that was approved before approvals were signed states its approvals as text. After
+the update that brings `tools/approve.py`, run `python3 tools/approve.py setup` and then
+`python3 tools/approve.py adopt`, which lists those approvals and signs them once. Until then
+the plan reads as not approved and no row starts. Then run `python3 tools/approve.py`, which
+lists what is left for your signature, such as the marginal work that nobody reviews.

@@ -59,7 +59,8 @@ When more than one row may start, or when a run is open (`tickets.py goal`), thi
    watch` running as a background command, with the longest timeout that the client allows. Do
    not poll, and do not `sleep`.
 5. **Ask.** Put the questions that `next` lists for the user in one message, once each. Never
-   answer one yourself. When `next` lists work that is marked marginal without the user's approval,
+   answer one yourself. An answer that you pass on waits for the user's signature, and
+   `python3 tools/waiting.py` lists it until then (5.12). When `next` lists work that is marked marginal without the user's approval,
    pass that on with its command and go on: the work gets a review meanwhile (3.2).
 6. **Read what ended.** Read the handoff note and the record of each ticket that ended, commit
    nothing of it here, and merge it only where `next` says that the user allowed it. For a ticket
