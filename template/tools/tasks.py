@@ -478,12 +478,13 @@ class Tasks:
         item = {"what": STOP, "task": number, "because": because, "reason": said}
         return self.log.append([item], approvals.TOOL)
 
-    def unfinished(self, number: int) -> list[str]:
+    def unfinished(self, number: int, recompute: bool = True) -> list[str]:
         """Return why task *number* is not at its endpoint yet, as far as its rows say.
 
         A row whose record waits for the acceptance also has its reported numbers computed
         again, so that the acceptance of a task covers no number that nothing shows
-        (working-method.md 4.4).
+        (working-method.md 4.4). A caller that has no time to run the commands of the records
+        turns *recompute* off.
         """
         records = {r.number: r for r in step_record.StepRecords(self.root).all()}
         found = []
@@ -496,7 +497,7 @@ class Tasks:
                 found.append(f"row {row.number} has no step record")  # type: ignore[attr-defined]
             elif record.state not in CONCLUDED:
                 found.append(f"{record.name} is {record.state}")
-            elif step_record.awaiting(record).state == "awaiting acceptance":
+            elif recompute and step_record.awaiting(record).state == "awaiting acceptance":
                 found += step_record.unshown_numbers(self.root, record.number)
         return found
 

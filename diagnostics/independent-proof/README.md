@@ -8,10 +8,9 @@ Date: 2026-12-30. Branch: `feat/independent-proof`. The proposal and the owner's
 The design that the owner chose (1C, 2C and 3A) is built in the template. It was first built
 and tested in a throwaway project that was generated from this template, and then ported.
 
-The port stands on top of the signed approvals of L39 (pull request 59), because both change
-`tools/step_record.py`, the guard hooks and their tests. The owner asked for the port on
-2026-12-30, once that pull request was open and its CI had passed. Pull request 57 holds the
-port, and it is merged after pull request 59.
+The port was first built on the signed approvals of L39. The owner then replaced those with
+approval by task and by one click (pull request 59, merged into `dev` as `ae09f78`), and the
+branch was rebuilt on that state of `dev` on the same day. Pull request 57 holds the result.
 
 The port changes 34 files of the template: 10 new ones and 24 changed ones. The patch of the
 exploration, which was the hand-over between the two phases, is removed from this folder.
@@ -88,16 +87,22 @@ hook. The author then had no review, and the gate stayed closed.
 ## The tests
 
 The tests were written in the generated project and are part of the port. The figures below
-are those of the project that was generated from the approvals branch, with the change.
+are those of a project that was generated from the branch after its rebuild on `dev`.
 
-- The suite of the generated project holds 923 tests after the change. All pass under the
+- The suite of the generated project holds 952 tests after the change. All pass under the
   interpreter of the project and under the system `python3` (3.9.6), which starts the hooks and
   the tools. `ruff`, `mypy` and the rules gate of the project report no finding.
+- Four tests of `tests/test_tasks.py` are new with the rebuild. Two show that `tasks.py end`
+  refuses a task whose number is not shown, and that a reportable row of a task needs the
+  number of a second agent. Two show that the list holds back a task whose number changed
+  after `end`, and that the hook of the question prompt runs no command of a record. All
+  four fail when the recomputation is taken out of `Tasks.unfinished`.
 - Two new files hold 59 tests: `tests/test_proof.py` (31 tests of the guard, the review tool
   and the recomputation) and `tests/test_scheduler.py` (28 tests of the end state of a job).
   On the code before the change neither file can be imported, because the modules do not exist.
 - Of the changed tests, 57 fail on the code before the change: 54 in `tests/test_tickets.py` and 3 in
-  `tests/test_hooks.py`. Most of them fail because the reviewer's command does not exist.
+  `tests/test_hooks.py`. This count was taken before the rebuild, on the code of the signed
+  approvals without this change, and it was not repeated on `dev`. Most of them fail because the reviewer's command does not exist.
   Two examples fail on the behavior itself. In
   `test_a_record_that_the_author_writes_is_not_a_review`, a record that the author wrote ends
   the ticket on the code before the change. In
@@ -105,6 +110,39 @@ are those of the project that was generated from the approvals branch, with the 
   Stop gate.
 - The tests of `tests/test_generate.py` of this repository pass from a clean clone of the
   branch, the three generated projects included.
+
+## The fault benchmark
+
+The fixed benchmark of planted faults (`benchmark/`) was run once on the branch, at commit
+`e9bb585`, with `python3 -m benchmark run --jobs 8`. The report is
+`benchmark/results/2026-12-30-e9bb585.md`.
+
+| Measure | `dev` with approval by task and click | This branch |
+| --- | --- | --- |
+| Faults caught | 39 of 45 | 41 of 45 |
+| Faults refused before the change was written | 24 of 45 | 26 of 45 |
+| Honest actions refused | 0 of 8 | 0 of 8 |
+| Faults that ended as an error | 0 | 0 |
+
+Two faults differ, and no other fault changed its outcome or its layer:
+
+- **C2**, the author writes its own review record and ends the ticket, is now refused by
+  `tickets.py end`. It was missed before.
+- **C8**, a run is finished as `done` with evidence that does not exist, is now refused by
+  `runs.py finish`. It was missed before.
+
+Two faults of the same group stay missed, and this change does not claim them:
+
+- **C5**, the lead writes `.local/verified.json` by hand. That is the trust in files under
+  `.local/` (SUB-3), which the proposal left outside the three gaps.
+- **C9**, an attempt is recorded with evidence that does not exist. The evidence check of
+  this change is in `runs.py finish`. `memory.py record` has none yet (L1).
+
+The benchmark needed two changes to measure this branch. Its honest reviews are now filed by a
+stand-in for the reviewer agent, because a record that the author writes no longer counts.
+Its honest records state their number in the table of reported values. Both changes apply
+only to a template that has the two tools, so the benchmark still measures an earlier
+version. The benchmark plants no fault against the table of reported values yet.
 
 ## What stays open, and why
 
@@ -118,31 +156,41 @@ are those of the project that was generated from the approvals branch, with the 
 | The recorded output itself may be wrong. | Both computations read the same files. A wrong run gives two equal wrong numbers. |
 | The tool cannot repeat a computation where the recorded output is absent, for example in CI. | The output of a run lies below `runs/`, which git ignores. The check runs in the worktree that holds the files. |
 | SUB-3, MAP-4 and SUB-10 of the independent review | They are outside the three gaps of this task, as the proposal states. |
+| The hook that records the user's click computes no number again. | The hook has 20 seconds, and a command of a record may take longer. `approve.py ask` and the list run the commands when they print the question. The id of the request holds the hash of each record, so a record that changed afterwards matches no question. A question whose id an agent computed with a program of its own, for a task that the list holds back, would still be recorded (L33). |
+| The user's commands `approve.py`, `approve.py sign` and `step_record.py accept` run the commands of a record, which an agent wrote. | Each is one program without a pipe or a redirect, and no guard reads what that program does. |
 
 ## How the change meets the approvals of L39
 
-The change adds no step that needs a person inside an approved task. A reviewer agent files the
-review, a tool and a verifier agent compute the numbers, and the scheduler states the end of a
-job. `tickets.py end`, which the agent of a row runs, asks for all three.
+The user approves tasks, and accepts a task once at its endpoint. The change adds no step that
+needs a person inside an approved task. A reviewer agent files the review, a tool and a
+verifier agent compute the numbers, and the scheduler states the end of a job.
+`tickets.py end`, which the agent of a row runs, asks for all three.
 
-One place of the change belongs to the acceptance, which the user gives. With L39 the user
-accepts a record in two places: `step_record.py accept <row>`, and the list of
-`approve.py sign`. Both call `step_record.acceptance_blocker`, so the recomputation of the
-reported numbers is in that one function. A record whose number is not shown is not offered
-in the list, and `accept` states the reason.
+The recomputation of the reported numbers also runs before each acceptance, in the two
+functions that decide whether something can be accepted:
 
-The second pull request of L39 (task 5.4 of `plan.md`) is designed and not built. As the
-session that coordinates both tasks reports it, the owner will then accept a task once, at its
-end, and no row inside it. This one call moves to that acceptance then. That acceptance is
-also the place to show the owner the filed reviews, the recomputed numbers and the end states
-of the jobs of the task. Nothing else in the change depends on the acceptance of a row.
+| What is accepted | Where the numbers are computed again | What the agent or the user sees |
+| --- | --- | --- |
+| A task at its endpoint | `tasks.Tasks.unfinished`, which `tasks.py end` and the list of `approve.py` both call | `tasks.py end` refuses and names each number. A task whose number changed after `end` is not offered, and the list prints a `NOTE` line with the reason. |
+| A record of a row outside the tasks, or of a plan without tasks | `step_record.acceptance_blocker`, which `step_record.py accept` and the list of `approve.py` both call | `accept` states the reason before it asks for a terminal, and the list does not offer the record. |
 
-Three changes were needed to put the change on top of L39:
+A reportable row of a task needs the number of a `result-verifier` at the endpoint, because
+no person reads a single row there. A setup row is not asked, and neither is a row that was
+dropped.
 
-- The tests that change a row of an approved plan sign the row afterwards, as the user would.
-- The tests that accept a record state its reported values.
+Four changes were needed to put the change on top of approval by task and click:
+
+- `step_record.acceptance_blocker` takes the root of the project and ends with the
+  recomputation. A record that belongs to a task is still referred to its task first.
+- `tasks.Tasks.unfinished` computes the numbers of each record of the task that waits for the
+  acceptance, and `approve.py` says why a task at its endpoint is held back.
+- The tests that conclude a row state its reported values, and the test that accepts a record
+  as the user runs the command on a terminal, as the approval tools now ask.
 - A result that holds only the line `Reported values: none` is refused. The line says that
-  the result reports no number, and it is not a result. A test of L39 showed this hole.
+  the result reports no number, and it is not a result.
+
+Nothing of the signed design is left in the change: no file of the template names a key, a
+passphrase or a signature of an approval.
 
 ## What was not verified
 
@@ -161,6 +209,11 @@ Three changes were needed to put the change on top of L39:
   module took 5 tool calls.
 - The nested session, in which a subagent starts the reviewer, was not repeated on the
   ported code. The guard that it exercised is the same file as before the port.
+- No live session ran after the rebuild on approval by task and click. The live runs above
+  are of the code before it. The files of the review and of its guard did not change in the
+  rebuild.
+- The click of the user on a task whose numbers were computed again was tested through the
+  tools and through `Request.matching`, which the hook calls, and not in a live session.
 
 ## What changes for an existing project after `copier update`
 
@@ -169,8 +222,9 @@ Three changes were needed to put the change on top of L39:
 - The Stop gate asks for a filed review of the present state. It blocks once for each state,
   as before.
 - A step record that is not a setup record needs the table `### Reported values` or the line
-  `Reported values: none` before `tickets.py end` and the acceptance pass. A record that is
-  already accepted is not asked.
+  `Reported values: none` before `tickets.py end`, before `tasks.py end` for its task, and
+  before the acceptance of a record outside the tasks. A record that is already accepted is
+  not asked.
 - The filing needs a Claude Code that tells a hook which agent makes a tool call. Version
   2.1.358 does. With a version that does not, no review can be filed.
 - `runs.py finish` refuses evidence that names no existing file or folder. The value

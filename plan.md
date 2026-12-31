@@ -129,8 +129,8 @@ the runs that show the holes and the runs that show them closed, is `diagnostics
 
 ## Change 6: the proof of success comes from another agent or a tool
 
-**State: 6.1, 6.2 and 6.3 are built and wait for the owner's word in their pull request (#57).
-That pull request is built on top of the signed approvals (#59), so it is merged after them.**
+**State: 6.1, 6.2 and 6.3 are built and wait in their pull request (#57). The branch was
+rebuilt on approval by task and by click (tasks 5.3 and 5.4, #59) on 2026-12-30.**
 The record of a review, a reported number and the end of a cluster job no longer come only
 from the agent that did the work.
 
@@ -141,11 +141,14 @@ again. The ticket tool learned the end of a Slurm job from one call that says wh
 is still listed. The owner chose options 1C, 2C and 3A of
 `diagnostics/independent-proof/PROPOSAL.md` on 2026-12-30. The record of the exploration, with
 the probes before and after and two live sessions, is `diagnostics/independent-proof/`.
+The fault benchmark of task 4.6 catches 41 of 45 faults on the branch, against 39 of 45 on
+`dev`: C2 (the author's own review) and C8 (evidence that does not exist) are now refused,
+and no fault ends as an error. C5 and C9 stay missed.
 
 | Task | What to do | Done when | Waits for |
 | --- | --- | --- | --- |
 | 6.1 | The reviewer files its own review with `python3 tools/review.py file`. A hook admits that call only from the agent `independent-reviewer`, and it refuses the start of that agent with any prompt other than the sentence that `review.py prompt` prints. The receipts are tracked in `docs/reviews/receipts.jsonl` and checked at commit and in CI | A record that the author wrote ends no ticket and does not clear the gate at the end of a turn. On the code before the change, 54 tests of the ticket tool and 3 tests of the hooks fail, and the two new test files cannot be imported. **In review (#57), not merged. Two live sessions with `-p` showed the hook input and both denials; no interactive session ran** | 5.3 |
-| 6.2 | Each reported number of a step record stands in the table `### Reported values` with the command that prints it. `tickets.py end` and the acceptance of a record run the command again, and for a reportable row the agent `result-verifier` files its own number | A row does not end on a number that its command does not print, and a reportable row does not end without the number of a second agent. The acceptance asks in both places where the user accepts, `step_record.py accept` and `approve.py sign`. **In review (#57), not merged. The verifier did not run as a live agent** | 5.3 |
+| 6.2 | Each reported number of a step record stands in the table `### Reported values` with the command that prints it. `tickets.py end` runs the command again, and for a reportable row the agent `result-verifier` files its own number. The same check runs before each acceptance: `tasks.py end` and the list of `approve.py` for a task at its endpoint, and `step_record.py accept` and that list for a record outside the tasks | A row does not end on a number that its command does not print, and a reportable row does not end without the number of a second agent. A task is not at its endpoint, and is not offered to the user, while a number of one of its rows is not shown; three tests of `template/tests/test_tasks.py` fail without the check. **In review (#57), not merged. The verifier did not run as a live agent** | 5.3 |
 | 6.3 | `tools/scheduler.py` reads the end state of a Slurm job from `sacct`, and from `scontrol show job` where accounting is off. The message of a woken ticket names the state and the exit code, and `runs.py finish` refuses the outcome `done` for a job that did not complete and for evidence that does not exist | The 28 tests of the new test file for the scheduler pass with stand-ins for the three Slurm commands. **In review (#57), not merged. No real cluster was used** | — |
 
 **Known limits**
@@ -160,6 +163,10 @@ the probes before and after and two live sessions, is `diagnostics/independent-p
   in the worktree that holds the files, and never in CI.
 - Both computations read the same recorded output, so a wrong run gives two equal wrong numbers.
 - A wait with `--until` has no end state. Only a Slurm job is asked how it ended.
+- The hook that records the user's click computes no number again, because it has 20 seconds.
+  `approve.py ask` and the list run the commands, and the id of the request holds the hash of
+  each record. The commands of a record, which an agent wrote, run in the user's terminal when
+  the user lists or approves there.
 - The trust in files under `.local/` (SUB-3), a row with the status `closed` that has no record
   (MAP-4) and a disputed finding that its author settles (SUB-10) are open. They are outside
   the three gaps of this change.
@@ -227,8 +234,9 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
   kind ends. A project whose session opens in the folder around it runs
   `python3 tools/outer_folder.py install` again, which adds the agent `result-verifier` there.
 - A step record that is not a setup record needs the table `### Reported values`, or the line
-  `Reported values: none`, before `tickets.py end` and the acceptance pass (task 6.2). A record
-  that is already accepted is not asked.
+  `Reported values: none`, before `tickets.py end`, before `tasks.py end` for its task, and
+  before the acceptance of a record outside the tasks (task 6.2). A record that is already
+  accepted is not asked.
 - `runs.py finish` refuses evidence that names no file or folder that exists. The value
   `not-verified` is still accepted (task 6.3).
 - CI and pre-commit run `python3 tools/review.py check`, and `.gitattributes` merges

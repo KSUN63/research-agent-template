@@ -25,6 +25,7 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import approvals  # noqa: E402
+import approve  # noqa: E402
 import check_locks  # noqa: E402
 import step_record  # noqa: E402
 import tasks  # noqa: E402
@@ -654,6 +655,32 @@ def test_the_user_is_offered_no_task_whose_number_changed_after_its_endpoint(
     restate(approved, "0.14", "0.41")
     assert "Task 1 at its endpoint" in sign_all(approved)
     assert states(approved)[1] == "accepted" and record_of(approved, 3).state == "closed"
+
+
+def test_the_hook_of_the_question_runs_no_command_of_a_record(approved: Path) -> None:
+    """``ask`` computes the numbers. The hook has seconds, and it matches the hash of the record."""
+    assert start(approved, 3).returncode == 0
+    ok("tasks.py", approved, "drop", "4", "--reason", "The fixture has no second set")
+    measure(approved)
+    script = approved / ERROR_SCRIPT
+    script.write_text(script.read_text() + 'open("results/ran.txt", "a").write("ran\\n")\n')
+    conclude(approved, 3, reported=reported("0.41"))
+    ok("tasks.py", approved, "end", "1")
+
+    def ran() -> int:
+        return len((approved / "results" / "ran.txt").read_text().splitlines())
+
+    before = ran()
+    said = ok("approve.py", approved, "ask", "all")
+    question = said[said.index("Do you approve") :].rstrip("\n")
+    assert ran() == before + 1, "`ask` computed the number again"
+    request = approve.Request.matching(approved, question)
+    assert request is not None and "Task 1 at its endpoint" in request.chosen[0].label
+    assert ran() == before + 1, "the hook ran the command of a record"
+
+    restate(approved, "0.41", "0.14")
+    assert approve.Request.matching(approved, question) is None, "the record changed"
+    assert ran() == before + 1
 
 
 @pytest.mark.adversarial

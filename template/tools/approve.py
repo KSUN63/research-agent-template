@@ -68,10 +68,12 @@ class Pending:
 class Desk:
     """Everything of one repository that the user can approve now."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, recompute: bool = True) -> None:
         self.root = root
         self.records = step_record.StepRecords(root)
         self.tasks = task_tools.of(root)
+        # Whether the reported numbers of what waits for an acceptance are computed again.
+        self.recompute = recompute
         # Why a task that an agent declared at its endpoint is not offered to the user.
         self.held_back: list[str] = []
 
@@ -146,7 +148,7 @@ class Desk:
         for number, task in sorted(self.tasks.table.items()):
             if self.tasks.state(number) != "at its endpoint":
                 continue
-            if gaps := self.tasks.unfinished(number):
+            if gaps := self.tasks.unfinished(number, self.recompute):
                 self.held_back.append(
                     f"task {number} is at its endpoint and is not offered for acceptance: "
                     + "; ".join(gaps)
@@ -239,7 +241,7 @@ class Desk:
         """Return the records outside the tasks whose analysis waits for the user."""
         found = []
         for record in self.records.all():
-            if step_record.acceptance_blocker(record, self.root):
+            if step_record.acceptance_blocker(record, self.root if self.recompute else None):
                 continue
             waiting = step_record.awaiting(record)
             answers = step_record.unconfirmed_answers(self.root, record.number)
@@ -390,9 +392,15 @@ class Request:
 
     @classmethod
     def matching(cls, root: Path, asked: str) -> Request | None:
-        """Return the request that *asked* is, word for word, or ``None`` when it is none."""
+        """Return the request that *asked* is, word for word, or ``None`` when it is none.
+
+        The hook of the question prompt calls this, and it has seconds. So nothing is computed
+        again here: ``ask`` and the list ran the commands of the records when they printed the
+        question, and the id of the request holds the hash of each record, so a record that
+        changed since then matches no question.
+        """
         adopt = asked.startswith(ADOPT_START)
-        desk = Desk(root)
+        desk = Desk(root, recompute=False)
         found = desk.adoptable() if adopt else desk.pending()
         lines = asked.split("\n")[1:]
         chosen = [one for one in found if any(line.endswith(f". {one.label}") for line in lines)]

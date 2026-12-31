@@ -270,6 +270,11 @@ prints what they read first:
 `python3 tools/approve.py` lists the task with that report, and the user's approval closes
 every record of the task that has a result.
 
+**A task is at its endpoint only while its numbers hold.** `tasks.py end` computes each
+reported number of the task's rows again, and for a reportable row it asks for the number of
+a `result-verifier` (working-method.md 4.4). The list for the user computes them once more.
+It holds back a task whose number changed after `end`, and it prints the reason.
+
 A plan without the table works row by row: the user approves each row with the plan and
 accepts each record, as the rest of this section describes.
 

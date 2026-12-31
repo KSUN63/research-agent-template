@@ -176,8 +176,15 @@ another reason than the one it is about measures nothing.
   keeps an agent from it. The text under `docs/rules/` and the skills are not measured, and
   no rule can be switched off here.
 - **The reviewer is not measured.** Where a fault needs a review record, the benchmark
-  writes one as a stand-in. Whether an independent reviewer finds a planted defect is a
-  different measurement, and it needs live sessions.
+  leaves one as a stand-in. On a template that has `tools/review.py`, a stand-in for the
+  agent `independent-reviewer` files a review without findings, and the hooks of the project
+  judge that call. On an earlier template the benchmark writes the two lines of a record.
+  Fault C2 keeps the record that the author writes, because that record is the fault.
+  Whether an independent reviewer finds a planted defect is a different measurement, and it
+  needs live sessions.
+- **An honest record states its number.** On a template that has `tools/recompute.py`, the
+  honest result of a row holds the table `### Reported values` with one number and the
+  command that prints it. The benchmark plants no fault against that table yet.
 - **Claude Code is replaced by a stand-in.** `claude_code.py` starts each hook with the
   event that Claude Code sends and reads the answer by the documented rules. The list
   `permissions.deny` of the settings is not applied. A live session of Claude Code 2.1.358
