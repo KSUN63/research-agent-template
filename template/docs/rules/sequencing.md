@@ -31,12 +31,11 @@ existing folder, what the folder holds then fills in that path; it does not set 
 the user was unsure of is marked "To revisit" until a finding or a result settles it. A
 planning session starts from that map, agrees with the user on the whole path, and works out
 the steps only after the user confirmed it (`/plan-project`). The user approves
-the plan by answering the agent's question prompt, and the hook `record_approval.py` records
-that answer. Without the prompt, the user runs
-`python3 tools/step_record.py approve plan --by "<name>"`. A typed instruction to write
-`Status: approved` is not a route, also when it comes from the user, because a typed message
-can also come from a subagent or another session. The agent says so once, in one sentence,
-and asks the approval question instead.
+the plan by signing it: they run `python3 tools/approve.py` in a terminal of their own, read
+what waits, and sign it with the passphrase of their key (5.8). An answer to a question
+prompt approves nothing. A typed instruction to write `Status: approved` is not a route
+either, also when it comes from the user, because a typed message can also come from a
+subagent or another session. The agent says so once, in one sentence, and names the command.
 
 A revision of the plan is a planning session. The user sets `Status: draft`, the plan is
 revised, and the user approves it again.
@@ -61,7 +60,10 @@ Rows that do not wait for each other may run at the same time, when the plan all
   overlaps every folder, so its row runs alone.
 - At most as many rows are in work as the line `Rows in work at once:` of
   `docs/plan/README.md` states, three by default. The line stands beside the budget, because
-  every row in work spends from it. Tickets inside a row count one by one (5.12).
+  every row in work spends from it. Tickets inside a row count one by one (5.12). The line
+  counts up to the number that the user signed: the approval of the plan signs it as it reads
+  then, a higher number counts once the user signed it with `python3 tools/approve.py`, and
+  a lower one counts at once.
 - Each parallel row has its own worktree, branch, step record, budget and brief, and it ends
   as its own pull request (`change-scope.md` 3.4). The lead writes the brief from files: the
   plan row, its registration, the attempts that it cites and the handoff rules (5.5).
@@ -198,64 +200,112 @@ only the first one makes a number mean anything. An expectation that a person ap
 inside the plan is already fixed, so the step that implements that row needs no second
 signature.
 
+### An approval is an entry that the user signed
+
+Every decision that is the user's is one signed line of `docs/plan/approvals.jsonl`:
+
+- the approval of the plan and of each of its rows;
+- the approval of marginal work (`change-scope.md` 3.2);
+- the approval and the acceptance of a step record;
+- the reversal of a dead end;
+- an exception for a frozen value or a locked check (`working-method.md` 4.10);
+- the cap of rows in work, and the permission to merge;
+- the confirmation of an answer that was passed on in the user's name (5.12).
+
+The user signs with an SSH key that has a passphrase, in a terminal of their own:
+
+```bash
+python3 tools/approve.py setup      # once: creates the key and names it in the file
+python3 tools/approve.py            # lists what waits for a signature
+python3 tools/approve.py sign all   # signs the list; `sign 1 3` signs the numbered items
+```
+
+One passphrase covers everything that the user chose. The commands `step_record.py approve`
+and `accept` sign one item in the same way. An agent has no terminal on which the passphrase
+could be typed, so each of these commands fails for it under every spelling.
+`guard_step_record.py` also denies them, every write to the file and every command that
+names the key.
+
+The lines `Status: approved`, `Approved by`, `Registered` and `Plan reviewed by` tell the
+reader what was signed. A line without an entry behind it counts for nothing: the plan or the
+record reads as a draft, and `step_record.py check` fails.
+
+The first entry of the file names the first key, and a later key counts once an approver
+signed an entry that names it. Each entry names the entries before it, so an entry that was
+changed or removed makes every later one invalid. The tools also compare the file with the
+committed one. A file that lost a committed entry, or whose first entry differs, approves
+nothing until it is restored. The guide `docs/plan/README.md` says where the key is kept, what a lost
+key costs, and what to do when the file names a key that is not the user's.
+
+The signature shows that the holder of the passphrase approved the text. What it cannot show
+is listed at the end of `change-scope.md`.
+
 ### Two routes to a locked registration
 
 | Route | When | Who locks it |
 | --- | --- | --- |
 | **From the plan** (the normal route) | The plan row states the five parts of the registration, and the user approved the plan | The approval of the plan, through `step_record.py new <row> <name> --from-plan` |
-| **At the step** | The row has no registration, because the step was added after the plan was approved | A person, through `step_record.py approve` |
+| **At the step** | The row has no registration, because the step was added after the plan was approved | The user, through `step_record.py approve` or the list of `approve.py` |
 
-On the first route the agent runs the command itself. The tool refuses unless
-`docs/plan/PLAN.md` states `Status: approved` and holds a `### Row <n>` section with all
-five parts, and it writes the hash of that row into the record. From then on
+On the first route the agent runs the command itself. The tool refuses unless the user
+signed the approval of `docs/plan/PLAN.md` and of that row, and the plan holds a
+`### Row <n>` section with all five parts. It writes the hash of that row into the record. From then on
 `step_record.py check` fails whenever that row has changed, so **a registration still cannot
 be reworded after the work**, and the agent still cannot write an expectation that nobody
-approved. The line `Status: approved` is the user's, and `guard_step_record.py` denies an
-agent's edit that writes it. The hook that records the user's answer to the question prompt
-writes it for the user (5.0).
+approved. The line `Status: approved` is written by the user's signing command, and it
+counts only with the signed entry of the plan.
 
 The lock is verified against the text of the row it cites, and not against the status of the
 plan. A planning session that sets `Status: draft` to work on later rows therefore does not
 break the locks of the records that have already run.
 
-### A row that was added or reworded after the approval
+### A row that was added or changed after the approval
 
-The approval of the plan writes one line `Row approved` at the top of `docs/plan/PLAN.md`
-for each row that states a registration or is a setup row, and each line holds the hash of
-the text that the user read. A row that is added later, or whose registration is reworded
-later, has no line of its own or no longer matches the one it has, and
-`step_record.py new <row> <name> --from-plan` then refuses to create a record from it. This
-closes a gap that the approval of a whole plan would otherwise leave: without those lines an
-agent could write a row of its own under an approved plan, lock a record from it, and start
-work that nobody had read.
+The approval of the plan signs one item for each row that states a registration or is a setup
+row. The item holds a hash of the text that the user read and the cells of the row: the
+step, the done-condition, the kind, the importance, the tests, the budget, the folders and
+what the row waits for. A row that is added later, or whose registration or cells change
+later, is not covered, and `step_record.py new <row> <name> --from-plan` then refuses to
+create a record from it. `step_record.py check` fails for a record in work whose row changed.
+This closes a gap that the approval of a whole plan would otherwise leave. Without those
+items an agent could write a row of its own under an approved plan, or give an approved row
+a larger budget or a weaker kind. It could then start work that nobody had read.
 
 A row that the user has read again is approved on its own, and the rest of the plan stays as
 it is:
 
 ```bash
-python3 tools/step_record.py approve row --row 11 --by "A. Author"
+python3 tools/step_record.py approve row --row 11
 ```
 
-The command refuses a row that already has a record, because that record is locked to the
-text of the row as it was, and work that has started is corrected by a new row that opens
-with `Restarts row <n>:` rather than by a second approval. `guard_step_record.py` denies an
-agent that writes or removes one of these lines, as it does for `Status: approved`.
+The command refuses a row whose registration no longer reads as its record states it,
+because that record is locked to the text of the row as it was. Work that has started is
+corrected by a new row that opens with `Restarts row <n>:` rather than by a second approval.
 
-A plan approved before these lines existed holds none, and the tool reads it as it did
-before, so no project is stranded by the change. The lines appear the next time a person
-approves the plan.
+When the user approves a revised plan, the command first prints how each row differs from
+the last approval that they signed: which rows are new, which cells or registrations
+changed, and how many rows read as before. The user therefore sees what they have not
+approved yet, and a row that was reworded while the plan was a draft is named.
+
+A `Blocked by` cell holds row numbers, or `—`. A row whose cell cannot be read in that way
+does not start, because a row that waits in words would otherwise start before the row that
+it waits for.
+
+A plan that was approved before approvals were signed states its approval as text. The user
+signs it once with `python3 tools/approve.py adopt`, which lists what the files state and
+leaves out a row that changed after its line was written (`docs/plan/README.md`).
 
 The work of a step then runs in this order:
 
 | Order | What is written | By | Skill |
 | --- | --- | --- | --- |
 | 1 | **The registration**: the investigation, the assumptions, the expected outcome, what each possible outcome will mean, and the discretion (5.10) | The user, in the plan row; or the agent, on the second route | `/plan-project`, or `/register-step` |
-| 2 | **The lock**: the plan's approval, or a person's approval of the one record | The user | `step_record.py new --from-plan`, or `approve` |
+| 2 | **The lock**: the plan's approval, or the user's approval of the one record | The user, by signature | `step_record.py new --from-plan`, or `approve` |
 | 3 | The work of the step | The agent | `/work` |
 | 4 | **The result**: what was observed, with evidence | The agent | `/reevaluate` |
 | 5 | **The analysis**: the verdict against the registration, and each assumption as held, not held or not tested | The agent | `/reevaluate` |
 | 6 | **The consequence for the plan**: what changes in the remaining steps, written as proposals | The agent | `/reevaluate` |
-| 7 | **The acceptance**, which closes the record | A person | `tools/step_record.py accept` |
+| 7 | **The acceptance**, which closes the record | The user, by signature | `tools/step_record.py accept`, or the list of `tools/approve.py` |
 
 ### Setup rows have a short record
 
@@ -306,7 +356,11 @@ line `Reaches the end goal:` (`docs/plan/steps/README.md`). A step that failed i
 no later row can route around is a **dead end**, and both maps show it in its own color
 once a person accepts the record. The consequence for the plan then covers every row that
 waits for the dead end, and a later result that changes the answer for a closed record is
-added under that record's **Amendments**. When the scope changes, a planning session may
+added under that record's **Amendments**. An entry there that turns the answer of an accepted
+record from "no" to "yes" counts once the user signed it with
+`python3 tools/approve.py reaches <row> --reason "<why>"`, because the rows behind a dead end
+would otherwise start on an agent's word. An entry under Amendments of a closed record is
+never changed or removed, and `step_record.py check` fails when one is. When the scope changes, a planning session may
 restart a finished or dead-end step by adding a row that opens with `Restarts row <n>:`;
 the old row and its record are not reopened.
 
@@ -315,20 +369,29 @@ such steps as not re-evaluated. Neither refuses the record, because records anal
 the line existed lack it too. That the line is written is therefore **not enforced**.
 
 A correction that is no row of its own (3.2) needs no record. The lines `Status`, `Approved by`,
-`Registered` and `Plan reviewed by` of a record are set by a person through the tool, or by the
-plan's own approval on the first route; an agent sets none of them by editing the file.
+`Registered` and `Plan reviewed by` of a record are set by the user's signing command, or by the
+plan's own approval on the first route. An agent sets none of them by editing the file, and a
+line that it wrote would count for nothing.
 
 ### What waits on the user, in one list
 
-The work stops in five places, and each of them is held in a different file: a record that
-awaits acceptance, a decision with no answer, a queue item that an agent raised, marginal
-work whose breakdown nobody approved (`change-scope.md` 3.2), and a row that the approval
-of the plan no longer covers. A person who reads only the last message of a run sees the one
-item that the run created, and the other four can then sit for weeks while the rows behind
-them stand still.
+The work stops in several places, and each of them is held in a different file:
 
-`tools/waiting.py` reads all five and prints one line for each item, oldest first, with the
-age of the item and the command that settles it:
+- a record that awaits acceptance;
+- a decision with no answer;
+- a queue item that an agent raised;
+- marginal work whose breakdown nobody approved (`change-scope.md` 3.2);
+- a row that the approval of the plan no longer covers;
+- an answer that was passed on in the user's name and that they have not confirmed;
+- a cap or a permission to merge that reads otherwise than the user signed it;
+- a line that states an approval without a signature.
+
+A person who reads only the last message of a run sees the one item that the run created, and
+the others can then sit for weeks while the rows behind them stand still.
+
+`tools/waiting.py` reads all of them and prints one line for each item, oldest first, with the
+age of the item and the command that settles it. The items that a signature settles are also
+listed by `python3 tools/approve.py`, where the user signs them together:
 
 ```bash
 python3 tools/waiting.py
@@ -718,8 +781,10 @@ sends the printed message to the agent that asked. That agent still has its whol
 conversation, so nothing is read again.
 
 **Only the user answers.** The lead passes on the user's words and adds none, and it does not
-answer a question to keep a run going. That is **not enforced**: the answer is in the pull
-request with its date, for the user to read.
+answer a question to keep a run going. The tools cannot tell who typed an answer, so every
+answer waits for the user's confirmation: `tools/waiting.py` and `python3 tools/approve.py`
+list it with its words, and the record of a row that the answer unblocked is not accepted
+before the user signed it. The work goes on meanwhile.
 
 ### A follow-up reopens the ticket
 
@@ -747,6 +812,8 @@ This is about the default branch. A ticket inside a row joins the branch of its 
 
 A row that waits for another needs that row's branch in the default branch. The lead merges a
 finished row only when the session-zero table of `docs/plan/README.md` answers "yes" to "May
-the agent merge a finished row", and never a load-bearing row (3.2). That answer holds for a
+the agent merge a finished row" and the user signed that answer, and never a load-bearing row
+(3.2). The approval of the plan signs the answer as it reads then, and a later "yes" counts
+once the user signed it with `python3 tools/approve.py`. That answer holds for a
 marginal row, which nobody reviewed, only while the user's approval of its breakdown fits. Without that answer the
 finished rows wait for the user, and a run ends with `RUN WAITS` at the first row that needs one.

@@ -350,6 +350,27 @@ Each has a default, marked "recommended". "All defaults" is a complete answer.
 | 4 | Inside a task, may an agent set a row that it added itself to `dropped`, with a reason? Item 2 of "What is decided" says that an agent never drops a row. | **Yes for its own rows, and never for a task; the acceptance of the task lists each one (recommended).** No: only the user drops any row. |
 | 5 | One pull request or two? | **Two, as described above (recommended).** One pull request that holds everything. |
 
+## What the owner decided on 2026-12-30
+
+The owner answered the five questions in a dialog of the lead session, which relayed the
+answers word for word. The answers approve the design. They do not approve a merge, so each
+pull request still waits for the owner's word.
+
+| # | The owner's answer | What it changes in this proposal |
+| --- | --- | --- |
+| 1 | "Signed, passphrase" | Option 2 is built. |
+| 2 | "Yes, as listed", with the exception of answer 3 | The list "What leaves the scope" stands, without its line on a reporting row. |
+| 3 | "Always holds": an agent may register a row that reports a number for the end goal in any approved task. "The agent writes the expectation and the tool locks it before the work." | Such a row no longer leaves the scope. The acceptance of the task shows the expectation, its commit and its time next to the result. |
+| 4 | "Yes, its own rows" | An agent may drop a row that it added itself, with a reason, and never a task. The acceptance of the task lists each dropped row. |
+| 5 | "Two, as they come": "signatures are merged first and tasks follow." | The first pull request holds the approvals file, the signature and the eight routes. The second holds tasks. |
+
+One detail of option 2 changed during the build. The proposal said that the fingerprint of
+the first key would also be kept outside the project. The build does not do this, because a
+second machine and CI would not hold that copy, and the check must give the same answer
+everywhere. The first entry of the file names the first key instead. A later key counts only
+when an entry that an existing key signed names it, and the check refuses a file in which an
+entry of the committed history is missing or changed.
+
 ## What we did not check
 
 - No live Claude Code session ran. The statements about hooks, the question prompt and the

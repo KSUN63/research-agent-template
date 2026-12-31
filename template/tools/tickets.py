@@ -106,7 +106,6 @@ HANDOFF = "# Handoff of {label}: {title}\n\n" + "\n".join(
 JOB_ID = re.compile(r"^\d+(_\d+)?$")
 DECISIONS = re.compile(r"^## Open decisions[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 # The session-zero answer that lets the lead merge a finished row (docs/plan/README.md).
-MAY_MERGE = re.compile(r"^\|[ \t]*May the agent merge\b[^|]*\|[ \t]*`?yes\b", re.M | re.I)
 UNREADABLE_LIMIT = 10
 # What the full form of tools/verify.py answered in the main checkout, and what it printed.
 PROOF = Path(".local") / "verified.json"
@@ -557,10 +556,12 @@ class Tickets:
         return there.returncode != 0 or there.stdout == here.read_text(encoding="utf-8")
 
     def may_merge(self, row: plan_steps.StepRow | None) -> bool:
-        """Return whether the user allowed the lead to merge this row (session zero, 3.2)."""
-        path = self.root / step_record.CAP_FILE
-        text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        return bool(MAY_MERGE.search(text)) and row is not None and not row.load_bearing
+        """Return whether the user allowed the lead to merge this row (session zero, 3.2).
+
+        The answer in ``docs/plan/README.md`` counts when the user signed it, which the
+        approval of the plan does for the answer as it reads then.
+        """
+        return step_record.may_merge(self.root) and row is not None and not row.load_bearing
 
     def chain(self, ident: str) -> str:
         """Return how a row or a ticket helps, up to the user's words for the end goal (5.12).

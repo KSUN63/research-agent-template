@@ -158,13 +158,16 @@ the age of each item, oldest first (5.8). Name the items that are older than thi
 their age, and not only the record that this step produced. Then give this command:
 
 ```text
-python3 tools/step_record.py accept <plan row> --by "<name>"
+python3 tools/step_record.py accept <plan row>
 ```
+
+The command asks for the passphrase of the user's approval key. When several items wait, name
+`python3 tools/approve.py sign all` instead, which signs them with one passphrase.
 
 For a `contradicted` or `undecided` verdict, end the turn: the user accepts the record, or
 asks for a change to the analysis or the proposals, before the next step. A `confirmed`
 record goes on to `/ship-slice`, and the user accepts it with the others at the end of the
-run (5.8). The agent does not run the command. A change of the plan rows themselves is a
+run (5.8). The agent does not run the command, and it could not sign. A change of the plan rows themselves is a
 planning session (5.0).
 
 ## Done when

@@ -403,6 +403,9 @@ class StepRow:
     done_when: str
     status: str
     blocked_by: list[int] = field(default_factory=list)
+    # The Blocked by cell when it is not a list of row numbers, or "". Such a row does not
+    # start, because the rows that it waits for are not known.
+    unread_blockers: str = ""
     budget: str = ""
     # The Tests cell, or "" in a plan without the column.
     tests: str = ""
@@ -474,11 +477,14 @@ class StepRow:
         """Return whether this row may start now, as far as the plan and its records say.
 
         It is ready when it is neither closed nor dropped, has no step record yet, and every
-        row that it waits for is settled. Whether it may start beside the rows in work is a
-        question of the cap and the Touches cells, which ``step_record.py`` answers.
+        row that it waits for is settled. A row whose Blocked by cell cannot be read is not
+        ready, because nothing says what it waits for. Whether it may start beside the rows
+        in work is a question of the cap and the Touches cells, which ``step_record.py``
+        answers.
         """
         open_row = self.status in ("open", "in progress")
-        return open_row and self.record is None and not self.waits_for(rows)
+        known = not self.unread_blockers and not self.waits_for(rows)
+        return open_row and self.record is None and known
 
     @property
     def importance_label(self) -> str:
@@ -1221,7 +1227,8 @@ class StepsTable:
             step=cell["step"],
             done_when=cell["done when"],
             status=status,
-            blocked_by=numbers,
+            blocked_by=numbers or [],
+            unread_blockers="" if numbers is not None else cell["blocked by"].strip() or "?",
             expected=part_text(registration.group(0), "Expected outcome") if registration else "",
             registered=registration is not None,
         )
@@ -1254,8 +1261,14 @@ class StepsTable:
             self.faulty.add(row.number)
             self._note(f"{PLAN} line {row.line}: {row.importance_problem}.", report=False)
 
-    def _blockers(self, where: str, number: int, cell: dict[str, str], page: bool) -> list[int]:
-        """Return the rows that block this one; a problem in the cell concerns only the pages."""
+    def _blockers(
+        self, where: str, number: int, cell: dict[str, str], page: bool
+    ) -> list[int] | None:
+        """Return the rows that block this one, or ``None`` when the cell cannot be read.
+
+        The pages name a cell that cannot be read. The row itself does not start
+        (``StepRow.ready``), because a cell that reads as no blocker would let it start early.
+        """
         if page and not cell["step"]:
             self.faulty.add(number)
             self._note(f"{where}: row {number} states no step.", report=False)
@@ -1269,7 +1282,7 @@ class StepsTable:
                     "a list of row numbers.",
                     report=False,
                 )
-            return []
+            return None
         return numbers
 
     def ready_rows(self) -> list[StepRow]:
@@ -1328,13 +1341,14 @@ class StepsTable:
                 )
                 continue
             number, sound = record.number, True
-            if record.approved and record.field("Registered") != record.registration_hash():
+            edited = record.field("Registered") != record.registration_hash()
+            if record.states_approval and edited:
                 sound = False
                 note(
                     f"{path}: its registration differs from the one that was approved, so it "
                     "is not clear which expectation its verdict answers."
                 )
-            if record.verdict and not record.approved:
+            if record.verdict and not record.approved and not (record.states_approval and edited):
                 sound = False
                 note(
                     f"{path} states a verdict, and nobody approved its registration, so there "

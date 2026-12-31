@@ -10,6 +10,12 @@ person approves it, and the approval stores a hash of the registration. After th
 agent appends the result, the analysis and the consequence for the plan. The registration is
 never edited again; a correction is a dated entry under ``Amendments``.
 
+An approval is an entry of ``docs/plan/approvals.jsonl`` that the user signed with a key of
+their own (``tools/approvals.py``). The lines ``Status``, ``Approved by`` and ``Plan reviewed
+by`` show the state to a reader, and they count only when such an entry agrees. So ``approve``
+and ``accept`` ask for the passphrase of that key, and no other way of writing the lines
+approves anything.
+
 Standard library only, because the hooks import this module before any venv exists.
 
 Usage
@@ -18,10 +24,12 @@ Usage
     Create the record of step 3 from the fixed format.
 ``python3 tools/step_record.py status``
     List every record with its state.
-``python3 tools/step_record.py approve 3 --by "A. Author"``
-    A person approves the registration. This locks it.
-``python3 tools/step_record.py approve plan --by "A. Author"``
-    A person approves the global plan. This locks every registration that the plan states.
+``python3 tools/step_record.py approve 3``
+    The user approves the registration and signs the approval. This locks it. ``--by`` states
+    another name than the one that the key was given.
+``python3 tools/step_record.py approve plan``
+    The user approves the global plan, with every row as it now reads, the cap of rows in work
+    and the answer on merging. The command first prints what differs from the last approval.
 ``python3 tools/step_record.py approve row --row 3 --by "A. Author"``
     A person approves row 3 of the plan as it now reads, after the plan itself was approved.
     This is how one row that was added or corrected becomes able to lock a record again,
@@ -54,10 +62,13 @@ import hashlib
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from functools import cached_property
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import approvals
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 FOLDER = "docs/plan/steps"
@@ -77,16 +88,15 @@ KINDS = ("setup", "exploratory", "reportable")
 DEFAULT_KIND = "reportable"
 # What a marginal row adds to the text that locks its record. Any other row adds nothing.
 MARGINAL_LOCK = "\nImportance: marginal"
-# The line above the first section of the plan that says who approved the marginal work of a row,
-# and the hash of the breakdown that this person approved (change-scope.md 3.2).
+# The line with which a plan said, before approvals were signed, who approved the marginal work
+# of a row. `tools/approve.py adopt` reads it once; nothing counts it (change-scope.md 3.2).
 BREAKDOWN = "Breakdown approved"
 BREAKDOWN_LINE = re.compile(
     rf"^{BREAKDOWN}: row (\d+), .*\S, \d{{4}}-\d\d-\d\d, ([0-9a-f]{{16}})[ \t]*$", re.MULTILINE
 )
-# The line above the first section of the plan that says who approved one row, and the hash of
-# the text that this person read. `approve plan` writes one for each row, so a row that is
-# added or reworded after the approval no longer matches and cannot lock a record by itself
-# (sequencing.md 5.8). A plan approved before these lines existed holds none, and keeps working.
+# The line with which a plan said, before approvals were signed, who approved one row and the
+# hash of the text that this person read. `tools/approve.py adopt` reads it once; nothing
+# counts it. The approval of a row is now an entry of the approvals file (sequencing.md 5.8).
 ROW_APPROVED = "Row approved"
 ROW_LINE = re.compile(
     rf"^{ROW_APPROVED}: row (\d+), .*\S, \d{{4}}-\d\d-\d\d, ([0-9a-f]{{16}})[ \t]*$", re.MULTILINE
@@ -123,6 +133,15 @@ STATE_ORDER = ("draft", "open", "awaiting analysis", "awaiting acceptance", "clo
 # The line of docs/plan/README.md that states how many rows may be in work at once.
 CAP_FILE = "docs/plan/README.md"
 CAP_LINE = re.compile(r"^Rows in work at once:[ \t]*`?(\d+)`?", re.MULTILINE)
+# The kinds of item that the approvals file holds for the plan and its records.
+PLAN_ITEM, ROW_ITEM, BREAKDOWN_ITEM = "plan", "row", "breakdown"
+RECORD_ITEM, ACCEPTANCE_ITEM, REACHES_ITEM = "record", "acceptance", "reaches"
+SETTING_ITEM, ANSWER_ITEM = "setting", "answer"
+ROWS_IN_WORK, MAY_MERGE_SETTING = "rows-in-work", "agent-may-merge"
+# The cells of a row that its approval covers beside its registration. The status and the
+# branch change while the row runs, so they are not among them.
+ROW_CELLS = ("step", "done when", "kind", "importance", "tests", "budget", "touches", "blocked by")
+IMPORTANCE_ORDER = ("marginal", "important", "important, load-bearing")
 
 FORMAT = """\
 # Step {number}: {title}
@@ -304,7 +323,7 @@ def plan_row(root: Path, number: int) -> str | None:
 OUTLINE = "outline"
 
 
-def plan_approved(root: Path) -> bool:
+def plan_states_approval(root: Path) -> bool:
     """Return whether the plan states ``Status: approved`` above its first section."""
     path = root / PLAN_FILE
     if not path.is_file():
@@ -313,32 +332,106 @@ def plan_approved(root: Path) -> bool:
     return bool(re.search(r"^Status:[ \t]*approved\b", _halves(text)[0], flags=re.MULTILINE))
 
 
+def plan_approved(root: Path) -> bool:
+    """Return whether the user approved the plan: the plan says so, and a signed entry agrees.
+
+    The line alone approves nothing, because every way of writing a file can write it. A plan
+    that a planning session set back to draft is not approved either, whatever the file holds.
+    """
+    return plan_states_approval(root) and approvals.of(root).latest(PLAN_ITEM) is not None
+
+
+def plan_gap(root: Path) -> str:
+    """Return what to say about a plan whose line of approval no signed entry backs, or ``""``.
+
+    This is the state of a project that was approved before approvals were signed, and of a
+    plan whose line somebody wrote without the user's command.
+    """
+    if not plan_states_approval(root) or plan_approved(root):
+        return ""
+    return (
+        f"{PLAN_FILE} states `Status: approved`, and {approvals.FILE} holds no signed approval "
+        "of the plan, so the line approves nothing. When the user did approve this plan, before "
+        "approvals were signed, they run `python3 tools/approve.py adopt` in a terminal of their "
+        "own, read the list and sign it. An agent cannot sign. Give the command to the user and "
+        "end the turn (sequencing.md 5.8)"
+    )
+
+
 def _halves(text: str) -> tuple[str, str]:
     """Return what a plan states above its first section, and the rest."""
     found = re.search(r"^## ", text, flags=re.MULTILINE)
     return (text[: found.start()], text[found.start() :]) if found else (text, "")
 
 
+def _latest_by_row(root: Path, what: str) -> dict[int, approvals.Item]:
+    """Return the newest signed item of kind *what* for each row that has one."""
+    found: dict[int, approvals.Item] = {}
+    for _, item in approvals.of(root).find(what):
+        row = item.get("row")
+        if isinstance(row, int) and not isinstance(row, bool):
+            found.setdefault(row, item)
+    return found
+
+
 def approved_breakdowns(root: Path) -> dict[int, str]:
     """Return the rows whose marginal work the user approved, each with the hash of that time.
 
-    The caller compares the hash with the present plan. Nothing here can tell who wrote a line:
-    a person's command writes it, and the commit that holds it is what a reader can check.
+    The caller compares the hash with the present plan. The newest entry of a row decides,
+    and one without a hash withdraws the approval.
     """
-    path = root / PLAN_FILE
-    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-    return {int(row): held for row, held in BREAKDOWN_LINE.findall(_halves(text)[0])}
+    held = _latest_by_row(root, BREAKDOWN_ITEM).items()
+    return {row: str(item["hash"]) for row, item in held if item.get("hash")}
 
 
 def approved_rows(root: Path) -> dict[int, str]:
-    """Return the rows that the user approved, each with the hash of the text they read.
+    """Return the rows that the user approved, each with the hash of the text they read."""
+    return {row: str(i.get("lock", "")) for row, i in _latest_by_row(root, ROW_ITEM).items()}
 
-    An empty answer means one of two things: the plan was approved before these lines existed,
-    or it is not approved at all. The caller that needs the difference asks ``plan_approved``.
+
+def row_cells(root: Path, number: int) -> dict[str, str]:
+    """Return the cells of row *number* that an approval of the row covers, by column.
+
+    A plan whose Steps table cannot be read gives no cells, and the registration section of
+    the row is then all that the approval covers.
     """
-    path = root / PLAN_FILE
-    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-    return {int(row): held for row, held in ROW_LINE.findall(_halves(text)[0])}
+    row = plan_table_row(root, number)
+    if row is None:
+        return {}
+    touches = row.touches  # type: ignore[attr-defined]
+    blocked = ", ".join(str(n) for n in row.blocked_by)  # type: ignore[attr-defined]
+    cells = {
+        "step": row.step,  # type: ignore[attr-defined]
+        "done when": row.done_when,  # type: ignore[attr-defined]
+        "kind": row.kind,  # type: ignore[attr-defined]
+        "importance": row.importance_label,  # type: ignore[attr-defined]
+        "tests": row.tests,  # type: ignore[attr-defined]
+        "budget": row.budget,  # type: ignore[attr-defined]
+        "touches": "not stated" if touches is None else ", ".join(touches),
+        "blocked by": getattr(row, "unread_blockers", "") or blocked,
+    }
+    return {name: " ".join(str(cell).split()) for name, cell in cells.items()}
+
+
+def changed_cells(approved: object, now: dict[str, str]) -> list[str]:
+    """Return the columns in which a row differs from the cells that the user approved.
+
+    A row that became more important than it was approved has not changed, because more
+    process is always allowed.
+    """
+    then = approved if isinstance(approved, dict) else {}
+    found = []
+    for name in ROW_CELLS:
+        before, after = str(then.get(name, "")), now.get(name, "")
+        if before == after:
+            continue
+        ranks = [
+            IMPORTANCE_ORDER.index(c) if c in IMPORTANCE_ORDER else -1 for c in (before, after)
+        ]
+        if name == "importance" and 0 <= ranks[0] <= ranks[1]:
+            continue
+        found.append(name)
+    return found
 
 
 def row_lock_text(root: Path, number: int) -> str | None:
@@ -357,30 +450,44 @@ def row_lock_text(root: Path, number: int) -> str | None:
 def row_approval_problem(root: Path, number: int, text: str) -> str:
     """Return why the user's approval does not cover row *number* as it now reads, or ``""``.
 
-    The check is skipped for a plan whose head holds no `Row approved` line at all, because
-    that plan was approved before the lines existed and nothing can be compared with it.
+    The newest signed approval of the row decides. It covers *text*, which is the registration
+    of the row or the cells of a setup row, and the cells of ``ROW_CELLS``.
     """
-    approved = approved_rows(root)
-    if not approved:
-        return ""
     remedy = (
         "The user reads the row and approves it with `python3 tools/step_record.py approve row "
-        f'--row {number} --by "<name>"`. An agent does not run that command. Give it to the '
-        "user and end the turn (sequencing.md 5.8)"
+        f"--row {number}`, which asks for the passphrase of their signing key. An agent cannot "
+        "sign. Give the command to the user and end the turn (sequencing.md 5.8)"
     )
-    held = approved.get(number)
+    held = _latest_by_row(root, ROW_ITEM).get(number)
+    if plan_gap(root):
+        return plan_gap(root)
     if held is None:
         return (
-            f"the user's approval of {PLAN_FILE} holds no line for row {number}, so it does "
-            f"not cover that row. The row was added, or it stated no registration, after the "
-            f"plan was approved. {remedy}"
+            f"{approvals.FILE} holds no signed approval of row {number}, so the user's approval "
+            f"of {PLAN_FILE} does not cover that row. The row was added, or it stated no "
+            f"registration, after the plan was approved. {remedy}"
         )
-    if not lock_holds(root, number, text, held):
+    if not lock_holds(root, number, text, str(held.get("lock", ""))):
         return (
             f"row {number} of {PLAN_FILE} has changed since the user approved it, so the "
             f"approval covers other text than the row now states. {remedy}"
         )
+    changed = changed_cells(held.get("cells"), row_cells(root, number))
+    if changed:
+        return (
+            f"row {number} of {PLAN_FILE} has changed since the user approved it: the cell(s) "
+            f"{', '.join(changed)} of the Steps table read otherwise. {remedy}"
+        )
     return ""
+
+
+def row_item(root: Path, number: int) -> approvals.Item | None:
+    """Return the item that approves row *number* as it now reads, or ``None`` without text."""
+    text = row_lock_text(root, number)
+    if text is None:
+        return None
+    lock = lock_hash(root, number, text)
+    return {"what": ROW_ITEM, "row": number, "lock": lock, "cells": row_cells(root, number)}
 
 
 def plan_hash(block: str) -> str:
@@ -415,10 +522,21 @@ _content = content  # the name used inside this module before it was needed outs
 
 @dataclass(frozen=True)
 class StepRecord:
-    """One step record, parsed from its Markdown text. Parsing never raises."""
+    """One step record, parsed from its Markdown text. Parsing never raises.
+
+    ``StepRecords.all`` also states what the approvals file does not hold for the record. A
+    record that is built from text alone lacks nothing, so its lines are taken as written;
+    the guard and the comparison with a commit read a record in that way.
+    """
 
     name: str
     text: str
+    # ``approval`` when no signed entry backs the line `Status: approved`, and ``acceptance``
+    # when none backs the line `Plan reviewed by`.
+    lacks: frozenset[str] = frozenset()
+    # How many answers on the end goal the record held when the user last signed that its
+    # branch leads to the goal again, or 0 when the user never did.
+    reversal: int = 0
 
     @classmethod
     def read(cls, path: Path) -> StepRecord:
@@ -500,9 +618,19 @@ class StepRecord:
         return self.state == "awaiting acceptance" and self.verdict != "confirmed"
 
     @property
-    def approved(self) -> bool:
-        """Return whether a person approved the registration."""
+    def states_approval(self) -> bool:
+        """Return whether the record states ``Status: approved``, whoever wrote the line."""
         return self.field("Status").lower().startswith("approved")
+
+    @property
+    def approved(self) -> bool:
+        """Return whether the user approved the registration, as the approvals file holds it."""
+        return self.states_approval and "approval" not in self.lacks
+
+    @property
+    def accepted(self) -> bool:
+        """Return whether the user accepted the analysis, as the approvals file holds it."""
+        return bool(self.field("Plan reviewed by")) and "acceptance" not in self.lacks
 
     @property
     def verdict(self) -> str:
@@ -516,8 +644,10 @@ class StepRecord:
         """Return ``"yes"`` or ``"no"``, or ``""`` when neither the analysis nor an amendment says.
 
         The analysis gives the first answer. A dated entry under Amendments may change it when
-        a later result shows that the branch no longer leads to the end goal, or leads to it
-        again, and the last answer counts.
+        a later result shows that the branch no longer leads to the end goal, and the last
+        answer counts. Once the user has accepted the record, an entry that turns a "no" back
+        into "yes" counts only when the user signed it (``tools/approve.py reaches``), because
+        a dead end holds up the rows that wait for it, and one line would release them.
         """
         return self._reaches_goal()[0]
 
@@ -529,11 +659,23 @@ class StepRecord:
     def _reaches_goal(self) -> tuple[str, str]:
         text = f"{self.section('Analysis')}\n{self.section('Amendments')}"
         found = REACHES_GOAL.findall(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL))
-        return (found[-1][0].lower(), found[-1][1].strip()) if found else ("", "")
+        answers = [(answer.lower(), reason.strip()) for answer, reason in found]
+        if not answers:
+            return "", ""
+        refused = [at for at, (answer, _) in enumerate(answers) if answer == "no"]
+        turned_back = bool(refused) and answers[-1][0] == "yes"
+        if turned_back and self.field("Plan reviewed by") and self.reversal < refused[-1] + 2:
+            return answers[refused[-1]]
+        return answers[-1]
+
+    def goal_answers(self) -> int:
+        """Return how many answers on the end goal the analysis and the amendments hold."""
+        text = f"{self.section('Analysis')}\n{self.section('Amendments')}"
+        return len(REACHES_GOAL.findall(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)))
 
     def person_fields(self) -> tuple[str, ...]:
-        """Return the values of the four lines that only a person sets."""
-        status = "approved" if self.approved else "draft"
+        """Return the values of the four lines that only a person sets, as the record has them."""
+        status = "approved" if self.states_approval else "draft"
         return (status, *(self.field(label) for label in PERSON_FIELDS[1:]))
 
     def registration_hash(self) -> str:
@@ -547,6 +689,21 @@ class StepRecord:
         """Return the text that a closed record does not change."""
         return re.split(r"^## Amendments", self.text, maxsplit=1, flags=re.MULTILINE)[0]
 
+    def closed_hash(self) -> str:
+        """Return the hash of what an acceptance covers: the record above Amendments.
+
+        The name of the person who accepts is left out, because it is written after the hash
+        is signed.
+        """
+        shown = self.with_field("Plan reviewed by", UNSET).before_amendments()
+        lines = [line.rstrip() for line in shown.strip().splitlines()]
+        return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:16]
+
+    def registration_parts(self) -> dict[str, str]:
+        """Return every part of the registration by its heading, as the record states it."""
+        found = re.findall(r"^### (.+?)[ \t]*$", self.section("Registration"), flags=re.MULTILINE)
+        return {heading: _plain(self.part(heading)) for heading in found}
+
     def unfinished_parts(self) -> list[str]:
         """Return the parts of the registration that are empty or hold a ``TODO`` placeholder."""
         parts = SETUP_PARTS if self.kind == "setup" else PARTS
@@ -559,7 +716,7 @@ class StepRecord:
             return "draft"
         if self.kind == "setup":
             return "closed" if self.field(DONE) else "open"
-        if self.field("Plan reviewed by"):
+        if self.accepted:
             return "closed"
         if not _content(self.section("Result")):
             return "open"
@@ -582,7 +739,19 @@ class StepRecord:
             found += self._setup_problems()
         elif self.field(DONE):
             found.append("only a setup record has a Done line; this one is closed by acceptance")
-        if self.approved:
+        if "approval" in self.lacks:
+            if self.field("Registered") not in ("", self.registration_hash()):
+                found.append(
+                    "the registration differs from the one that its line `Registered` names "
+                    f"(recorded {self.field('Registered')}, present {self.registration_hash()})"
+                )
+            found.append(
+                f"it states an approval that {approvals.FILE} does not hold, so it counts as a "
+                "draft. An approval is an entry that the user signed: the user runs `python3 "
+                "tools/approve.py`, or the record is taken from an approved plan row with "
+                "`new <row> <name> --from-plan` and states what that row states"
+            )
+        elif self.approved:
             if self.unfinished_parts():
                 found.append("approved with an unfinished registration")
             if self.kind != "setup" and not BUDGET_ROW.search(self.part("Discretion")):
@@ -605,6 +774,12 @@ class StepRecord:
         analysed = self.verdict and _content(self.section("Consequence for the plan"))
         if self.field("Plan reviewed by") and self.approved and not analysed:
             found.append("closed without a verdict and a consequence for the plan")
+        if "acceptance" in self.lacks and self.approved:
+            found.append(
+                f"it states an acceptance that {approvals.FILE} does not hold for the record "
+                "as it now reads, so it still awaits acceptance. The user accepts it with "
+                f"`python3 tools/step_record.py accept {self.number}`, which signs the acceptance"
+            )
         return found
 
     def _setup_problems(self) -> list[str]:
@@ -629,7 +804,89 @@ class StepRecord:
         """Return a copy in which one header line holds *value*."""
         pattern = rf"^{re.escape(label)}:.*$"
         head = re.sub(pattern, f"{label}: {value}", self.head, count=1, flags=re.MULTILINE)
-        return StepRecord(self.name, head + self.text[len(self.head) :])
+        return replace(self, text=head + self.text[len(self.head) :])
+
+
+def _plain(text: str) -> str:
+    """Return *text* without comments and without blank space at the end of its lines."""
+    return "\n".join(line.rstrip() for line in _content(text).splitlines())
+
+
+def registration_of_row(root: Path, number: int, kind: str, lock: str) -> dict[str, str] | None:
+    """Return the registration that a record of plan row *number* states, by part, or ``None``.
+
+    A record that is taken from the plan states what its row states and nothing else. *lock*
+    is the hash that the record cites, which stands at the end of its first or its last part.
+    """
+    stamp = f"Locked to plan row {number}, {lock}."
+    if kind == "setup":
+        row = plan_table_row(root, number)
+        if row is None:
+            return None
+        budget = row.budget.strip() or "none"  # type: ignore[attr-defined]
+        done_when = row.done_when.strip()  # type: ignore[attr-defined]
+        return {"Done when": _plain(done_when), "Budget": _plain(f"{budget}\n\n{stamp}")}
+    block = plan_row(root, number)
+    parts = plan_parts(block) if block else {}
+    if any(not parts.get(part) for part in PARTS):
+        return None
+    found = {part: parts[part] for part in PARTS}
+    found[PARTS[0]] += f"\n\n{stamp}"
+    return {part: _plain(body) for part, body in found.items()}
+
+
+class Backing:
+    """What the approvals file holds for the step records of one repository."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.held = approvals.of(root)
+
+    def from_plan(self, record: StepRecord) -> bool:
+        """Return whether *record* is the registration of a plan row that the user approved.
+
+        Three things hold then: the hash that the record cites is that of the text of the row
+        as it now reads, the registration states what the row states and nothing else, and a
+        signed entry approves the row with that text. The importance of the row is left out
+        here, because it decides the review of the work and not what the work is measured
+        against: a row that was lowered since keeps its record, and loses the approval of the
+        row, which ``row_approval_problem`` and the form of the review read.
+        """
+        lock = record.plan_lock
+        text = row_lock_text(self.root, lock[0]) if lock is not None else None
+        if lock is None or text is None:
+            return False
+        hashes = {plan_hash(text), plan_hash(text + MARGINAL_LOCK)}
+        stated = registration_of_row(self.root, lock[0], record.kind, lock[1])
+        if lock[1] not in hashes or record.registration_parts() != stated:
+            return False
+        return any(item.get("lock") in hashes for _, item in self.held.find(ROW_ITEM, row=lock[0]))
+
+    def approved(self, record: StepRecord) -> bool:
+        """Return whether a signed entry approves the registration of *record*."""
+        registered = record.field("Registered")
+        mine = self.held.latest(RECORD_ITEM, row=record.number, registered=registered)
+        return mine is not None or self.from_plan(record)
+
+    def accepted(self, record: StepRecord) -> bool:
+        """Return whether a signed entry accepts *record* as it reads above Amendments."""
+        closed = record.closed_hash()
+        return self.held.latest(ACCEPTANCE_ITEM, row=record.number, closed=closed) is not None
+
+    def reversal(self, record: StepRecord) -> int:
+        """Return how many goal answers the record held when the user last signed a "yes"."""
+        signed = self.held.find(REACHES_ITEM, row=record.number, answer="yes")
+        counts = [item.get("answers") for _, item in signed]
+        return max((n for n in counts if isinstance(n, int)), default=0)
+
+    def of(self, record: StepRecord) -> StepRecord:
+        """Return *record* with what the approvals file does not hold for it."""
+        lacks = set()
+        if record.states_approval and not self.approved(record):
+            lacks.add("approval")
+        if record.field("Plan reviewed by") and not self.accepted(record):
+            lacks.add("acceptance")
+        return replace(record, lacks=frozenset(lacks), reversal=self.reversal(record))
 
 
 def locked_change(before: StepRecord, after: StepRecord | None) -> str | None:
@@ -645,6 +902,12 @@ def locked_change(before: StepRecord, after: StepRecord | None) -> str | None:
         )
     if before.state == "closed" and before.before_amendments() != after.before_amendments():
         return "a closed record changed above Amendments"
+    held = before.section("Amendments").rstrip()
+    if before.state == "closed" and not after.section("Amendments").startswith(held):
+        return (
+            "an entry under Amendments of a closed record was changed or removed. A later "
+            "finding is a new dated entry below the ones that stand there"
+        )
     return None
 
 
@@ -655,9 +918,10 @@ def agent_change(
 
     .. note::
        A new record that an approved plan row locks is the one approval that an agent may
-       write, because a person approved that row before the work (sequencing.md 5.8). It is
-       allowed only when *root* is given and the row's hash still matches the plan, so a
-       forged lock is refused here rather than caught later.
+       write, because the user signed the approval of that row before the work
+       (sequencing.md 5.8). It is allowed only when *root* is given, the row's hash still
+       matches the plan, the registration states what the row states, and the approvals
+       file holds the user's approval of that text (``Backing.from_plan``).
     """
     if after.field(DONE) != (before.field(DONE) if before else ""):
         return (
@@ -666,7 +930,7 @@ def agent_change(
         )
     held = before.person_fields() if before else ("draft", "", "", "")
     if after.person_fields() != held:
-        if before is None and root is not None and after.plan_lock_holds(root):
+        if before is None and root is not None and Backing(root).from_plan(after):
             return None
         return (
             "the lines " + ", ".join(PERSON_FIELDS) + " are set by a person, with "
@@ -688,7 +952,8 @@ class StepRecords:
         if not self.folder.is_dir():
             return []
         paths = sorted(p for p in self.folder.glob("*.md") if p.name != "README.md")
-        return [StepRecord.read(p) for p in paths]
+        backing = Backing(self.root)
+        return [backing.of(StepRecord.read(p)) for p in paths]
 
     def in_work(self) -> list[StepRecord]:
         """Return the records that hold up other work (5.8): in work, or a result to read."""
@@ -776,6 +1041,11 @@ class StepRecords:
                     "that row has changed. The expectation stays as it was approved; a "
                     "correction is a dated entry under Amendments"
                 )
+            elif record.plan_lock and record.approved and record.state != "closed":
+                row = record.plan_lock[0]
+                gap = row_approval_problem(self.root, row, row_lock_text(self.root, row) or "")
+                if gap:
+                    found.append(f"{FOLDER}/{record.name}: its row is in work, and {gap}")
         found += Parallel(self).problems()
         return found
 
@@ -786,13 +1056,41 @@ def _order(record: StepRecord) -> int:
     return STATE_ORDER.index(state) if state in STATE_ORDER else -1
 
 
-def rows_cap(root: Path) -> int | None:
-    """Return how many rows ``docs/plan/README.md`` allows in work at once, or ``None``."""
+def stated_cap(root: Path) -> int | None:
+    """Return the cap that the line of ``docs/plan/README.md`` states, or ``None``."""
     path = root / CAP_FILE
     if not path.is_file():
         return None
     found = CAP_LINE.search(path.read_text(encoding="utf-8", errors="replace"))
     return int(found.group(1)) if found and int(found.group(1)) > 0 else None
+
+
+def signed_cap(root: Path) -> int:
+    """Return the cap that the user last signed, or one row when the user signed none."""
+    held = approvals.of(root).latest(SETTING_ITEM, name=ROWS_IN_WORK)
+    value = held.get("value") if held else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 1
+
+
+def rows_cap(root: Path) -> int | None:
+    """Return how many rows may be in work at once, or ``None`` when the plan states no cap.
+
+    The line of ``docs/plan/README.md`` states the cap, and it counts up to the number that
+    the user signed. The approval of the plan signs the line as it reads then.
+    """
+    stated = stated_cap(root)
+    return None if stated is None else min(stated, signed_cap(root))
+
+
+def cap_gap(root: Path) -> str:
+    """Return what to say when the line states a higher cap than the user signed, or ``""``."""
+    stated = stated_cap(root)
+    if stated is None or stated <= signed_cap(root):
+        return ""
+    return (
+        f"; its line states {stated}, and the user's signed approval covers "
+        f"{signed_cap(root)}. `python3 tools/approve.py` lists the line for the user to sign"
+    )
 
 
 class Parallel:
@@ -852,6 +1150,13 @@ class Parallel:
             ]
         found = []
         rows = self.table.rows  # type: ignore[union-attr]
+        unread = getattr(row, "unread_blockers", "")
+        if unread:
+            found.append(
+                f"row {number} states '{unread}' under Blocked by, which is not a list of row "
+                "numbers, so the rows that it waits for are not known. A planning session "
+                "corrects the cell"
+            )
         for blocker in row.waits_for(rows):  # type: ignore[attr-defined]
             label = rows[blocker].label if blocker in rows else f"row {blocker} is not in the plan"
             found.append(f"row {number} waits for row {blocker} ({label})")
@@ -861,7 +1166,9 @@ class Parallel:
             unstated = "; it states no line 'Rows in work at once: <n>', so one row runs at a time"
             found.append(
                 f"{len(others)} row(s) are in work ({listed}), and {CAP_FILE} allows "
-                f"{self.cap} at once" + ("" if rows_cap(self.records.root) else unstated)
+                f"{self.cap} at once"
+                + ("" if rows_cap(self.records.root) else unstated)
+                + cap_gap(self.records.root)
             )
         for record, where in others:
             other = self._row(record.number)
@@ -964,10 +1271,14 @@ def _from_plan(
     The reason is printed when the row cannot lock a record.
     """
     block = plan_row(records.root, number)
+    if block is not None and plan_gap(records.root):
+        print(f"FAIL {plan_gap(records.root)}")
+        return None
     if block is None or not plan_approved(records.root):
         print(
             f"FAIL {PLAN_FILE} holds no approved '### Row {number}'. A plan row locks a "
-            "registration only while the plan states 'Status: approved' and holds that row"
+            "registration only while the plan states 'Status: approved', the user signed that "
+            f"approval ({approvals.FILE}), and the plan holds that row"
         )
         return None
     parts = plan_parts(block)
@@ -1009,7 +1320,8 @@ def _setup_from_plan(root: Path, number: int, file_name: str, row: object) -> st
     """
     done_when = row.done_when.strip()  # type: ignore[attr-defined]
     if not plan_approved(root):
-        print(f"FAIL {PLAN_FILE} is not approved, so its setup rows cannot start")
+        gap = plan_gap(root)
+        print(f"FAIL {gap or f'{PLAN_FILE} is not approved'}, so its setup rows cannot start")
         return None
     if not done_when or done_when.lower() in ("not-verified", "`not-verified`", "—"):
         print(
@@ -1087,10 +1399,9 @@ def cmd_new(
     if text is None:
         return 1
     records.write(StepRecord(file_name, text))
-    covers = "that row" if number in approved_rows(records.root) else "that plan"
     print(
         f"{FOLDER}/{file_name} was created from row {number} of {PLAN_FILE} and is locked by "
-        f"the user's approval of {covers}. The work may start; no further approval is needed."
+        "the user's approval of that row. The work may start; no further approval is needed."
     )
     return 0
 
@@ -1208,14 +1519,121 @@ def cmd_effect(records: StepRecords, number: int) -> int:
     return 0
 
 
-def cmd_approve(records: StepRecords, number: int, by: str) -> int:
-    """Lock the registration of one record, in the name of a person."""
+MAY_MERGE_LINE = re.compile(r"^\|[ \t]*May the agent merge\b[^|]*\|[ \t]*`?yes\b", re.M | re.I)
+# An Answer cell of the plan's Open decisions that states no answer yet.
+NO_ANSWER = re.compile(r"^(?:[`*\s]*(?:not-verified|none|open|tbd|todo|—|-)?[`*\s]*)$", re.I)
+DECISIONS = "Open decisions"
+
+
+def states_may_merge(root: Path) -> bool:
+    """Return whether ``docs/plan/README.md`` answers "May the agent merge" with yes."""
+    path = root / CAP_FILE
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    return bool(MAY_MERGE_LINE.search(text))
+
+
+def may_merge(root: Path) -> bool:
+    """Return whether the user allowed the lead to merge: the answer is yes, and it is signed."""
+    held = approvals.of(root).latest(SETTING_ITEM, name=MAY_MERGE_SETTING)
+    return states_may_merge(root) and held is not None and held.get("value") is True
+
+
+def setting_items(root: Path) -> list[approvals.Item]:
+    """Return the settings of ``docs/plan/README.md`` as the items that sign them."""
+    found: list[approvals.Item] = []
+    stated = stated_cap(root)
+    if stated is not None:
+        found.append({"what": SETTING_ITEM, "name": ROWS_IN_WORK, "value": stated})
+    merge = states_may_merge(root)
+    found.append({"what": SETTING_ITEM, "name": MAY_MERGE_SETTING, "value": merge})
+    return found
+
+
+def unsigned_settings(root: Path) -> list[approvals.Item]:
+    """Return the settings that allow more than the user signed, as the items that sign them."""
+    held = approvals.of(root)
+    found = []
+    for item in setting_items(root):
+        signed = held.latest(SETTING_ITEM, name=item["name"])
+        value = signed.get("value") if signed else None
+        if item["name"] == ROWS_IN_WORK and item["value"] > signed_cap(root):
+            found.append(item)
+        if item["name"] == MAY_MERGE_SETTING and item["value"] and value is not True:
+            found.append(item)
+    return found
+
+
+def answered_decisions(root: Path) -> list[approvals.Item]:
+    """Return each decision of the plan that states an answer, as the item that confirms it.
+
+    A decision is the user's, and an agent writes the answer into the plan in the user's
+    name, for example when it resumes a ticket. The user confirms the answer with a signature.
+    """
     try:
-        record = records.find(number)
-    except LookupError as exc:
-        print(f"FAIL {exc}")
-        return 1
-    blockers = Parallel(records).reasons(number) if record.state == "draft" else []
+        import plan_steps
+    except ImportError:
+        return []
+    path = root / PLAN_FILE
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    part = plan_steps.section(text, DECISIONS)
+    found: list[approvals.Item] = []
+    for line in part[0].split("\n") if part else []:
+        cells = plan_steps.cells(line)
+        if len(cells) < 4 or not cells[0] or set(cells[0]) <= set("- "):
+            continue
+        if cells[0].lower().startswith("decision") or NO_ANSWER.match(cells[3]):
+            continue
+        said = {"decision": cells[0], "blocks": cells[1], "answer": cells[3]}
+        found.append({"what": ANSWER_ITEM, **{k: " ".join(v.split()) for k, v in said.items()}})
+    return found
+
+
+def unconfirmed_answers(root: Path, row: int | None = None) -> list[approvals.Item]:
+    """Return the answers that the user has not signed, of all rows or of those blocking *row*."""
+    held = approvals.of(root)
+    found = []
+    for item in answered_decisions(root):
+        if row is not None and not re.search(rf"(?<![\d.]){row}(?!\d)", item["blocks"]):
+            continue
+        if held.latest(ANSWER_ITEM, decision=item["decision"], answer=item["answer"]) is None:
+            found.append(item)
+    return found
+
+
+def sign(root: Path, items: list[approvals.Item], by: str = "") -> approvals.Entry | None:
+    """Sign *items* as one entry of the user; print the reason when the key did not sign."""
+    try:
+        return approvals.of(root).sign(items, by)
+    except approvals.ApprovalError as error:
+        print(f"FAIL nothing was approved, because no signature was made: {error}.")
+        return None
+
+
+def record_item(record: StepRecord) -> approvals.Item:
+    """Return the item that approves the registration of *record* as it now reads."""
+    return {
+        "what": RECORD_ITEM,
+        "row": record.number,
+        "name": record.name,
+        "registered": record.registration_hash(),
+    }
+
+
+def acceptance_item(record: StepRecord) -> approvals.Item:
+    """Return the item that accepts *record* as it now reads above Amendments."""
+    return {
+        "what": ACCEPTANCE_ITEM,
+        "row": record.number,
+        "name": record.name,
+        "closed": record.closed_hash(),
+        "verdict": record.verdict,
+        "reaches": record.reaches_goal,
+    }
+
+
+def approval_blockers(records: StepRecords, record: StepRecord) -> list[str]:
+    """Return why the registration of *record* cannot be approved now, or nothing."""
+    blockers = Parallel(records).reasons(record.number) if record.state == "draft" else []
     if record.state != "draft":
         blockers.append(f"{record.name} is {record.state}; only a draft is approved")
     if record.unfinished_parts():
@@ -1224,19 +1642,36 @@ def cmd_approve(records: StepRecords, number: int, by: str) -> int:
         blockers.append(
             "the Discretion part holds no budget row, so the step has no bound (sequencing.md 5.10)"
         )
-    blockers += [p for p in record.problems() if "sections" in p or "first line" in p]
-    if not by.strip():
-        blockers.append("--by states who approves")
-    if blockers:
-        print("FAIL the registration was not approved:\n  " + "\n  ".join(blockers))
-        return 1
+    return blockers + [p for p in record.problems() if "sections" in p or "first line" in p]
+
+
+def write_record_approval(records: StepRecords, record: StepRecord, entry: approvals.Entry) -> str:
+    """Write the lines of an approval that *entry* signed; return the hash that locks it."""
     approved = (
         record.with_field("Status", "approved")
-        .with_field("Approved by", f"{by.strip()}, {date.today().isoformat()}")
+        .with_field("Approved by", f"{entry.by}, {date.today().isoformat()}")
         .with_field("Registered", record.registration_hash())
     )
     records.write(approved)
-    print(f"{record.name} is approved and locked as {approved.field('Registered')}.")
+    return approved.field("Registered")
+
+
+def cmd_approve(records: StepRecords, number: int, by: str) -> int:
+    """Lock the registration of one record, with the signature of the user."""
+    try:
+        record = records.find(number)
+    except LookupError as exc:
+        print(f"FAIL {exc}")
+        return 1
+    blockers = approval_blockers(records, record)
+    if blockers:
+        print("FAIL the registration was not approved:\n  " + "\n  ".join(blockers))
+        return 1
+    entry = sign(records.root, [record_item(record)], by)
+    if entry is None:
+        return 1
+    locked = write_record_approval(records, record, entry)
+    print(f"{record.name} is approved and locked as {locked}. Commit it with {approvals.FILE}.")
     return 0
 
 
@@ -1258,46 +1693,110 @@ def undeclared_tests(root: Path) -> str:
     )
 
 
-def cmd_approve_plan(root: Path, by: str) -> int:
-    """Set the two lines at the top of the global plan, in the name of a person."""
+def plan_items(root: Path) -> list[approvals.Item]:
+    """Return what an approval of the plan covers, as the items of one entry.
+
+    These are the plan itself, every row that states text to approve, the marginal work of
+    each row, the cap of rows in work, the answer on merging, and the answers that the Open
+    decisions state.
+    """
+    rows = [item for n in _rows_to_approve(root) if (item := row_item(root, n))]
+    marginal = _marginal_rows(root)
+    lost = sorted(set(approved_breakdowns(root)) - set(marginal))
+    return [
+        {"what": PLAN_ITEM},
+        *rows,
+        *(breakdown_item(root, n) for n in marginal),
+        *({"what": BREAKDOWN_ITEM, "row": n, "hash": ""} for n in lost),
+        *setting_items(root),
+        *answered_decisions(root),
+    ]
+
+
+def breakdown_item(root: Path, row: int) -> approvals.Item:
+    """Return the item that approves the marginal work of *row* as the plan now states it."""
+    import plan_steps
+
+    held = plan_steps.StepsTable.load(root).breakdown_hash(row)
+    return {"what": BREAKDOWN_ITEM, "row": row, "hash": held}
+
+
+def row_differences(root: Path) -> list[str]:
+    """Return how each row differs from the last approval that the user signed for it.
+
+    A new approval of the plan covers every row as it now reads, so the user sees here what
+    they have not approved before.
+    """
+    signed = _latest_by_row(root, ROW_ITEM)
+    now = _rows_to_approve(root)
+    found = []
+    for number in now:
+        held = signed.get(number)
+        text = row_lock_text(root, number) or ""
+        if held is None:
+            found.append(f"row {number}: new, never approved before")
+            continue
+        changed = changed_cells(held.get("cells"), row_cells(root, number))
+        if not lock_holds(root, number, text, str(held.get("lock", ""))):
+            changed.insert(0, "the registration")
+        if changed:
+            found.append(f"row {number}: changed since its last approval ({', '.join(changed)})")
+    for number in sorted(set(signed) - set(now)):
+        found.append(f"row {number}: approved before, and the plan no longer states it")
+    same = len(now) - sum(1 for line in found if "no longer" not in line)
+    return [*found, f"{same} row(s) read as they were approved before."]
+
+
+def plan_blocker(root: Path) -> str:
+    """Return why the plan cannot be approved now, or ``""``."""
     path = root / PLAN_FILE
     if not path.is_file():
-        print(f"FAIL {PLAN_FILE} does not exist.")
-        return 1
+        return "it does not exist"
+    head = _halves(path.read_text(encoding="utf-8"))[0]
+    names = ("Status", "Approved by")
+    if plan_approved(root):
+        return "it is approved already. Set `Status: draft` before it is revised"
+    if any(len(re.findall(rf"^{name}:", head, flags=re.MULTILINE)) != 1 for name in names):
+        return "its top does not hold one line `Status:` and one line `Approved by:`"
+    if re.search(rf"^Status:[ \t]*{OUTLINE}\b", head, flags=re.MULTILINE):
+        return "it is an outline, and its steps are not worked out yet (/plan-project)"
+    return undeclared_tests(root)
+
+
+def write_plan_approval(root: Path, entry: approvals.Entry) -> None:
+    """Write the two lines at the top of the plan for an approval that *entry* signed."""
+    path = root / PLAN_FILE
     head, body = _halves(path.read_text(encoding="utf-8"))
-    lines = {"Status": "approved", "Approved by": f"{by.strip()}, {date.today().isoformat()}"}
-    reason = ""
-    if not by.strip():
-        reason = "--by states who approves"
-    elif plan_approved(root):
-        reason = "it is approved already. Set `Status: draft` before it is revised"
-    elif any(len(re.findall(rf"^{name}:", head, flags=re.MULTILINE)) != 1 for name in lines):
-        reason = "its top does not hold one line `Status:` and one line `Approved by:`"
-    elif re.search(rf"^Status:[ \t]*{OUTLINE}\b", head, flags=re.MULTILINE):
-        reason = "it is an outline, and its steps are not worked out yet (/plan-project)"
-    else:
-        reason = undeclared_tests(root)
-    if reason:
-        print(f"FAIL {PLAN_FILE} was not approved: {reason}.")
-        return 1
+    lines = {"Status": "approved", "Approved by": f"{entry.by}, {date.today().isoformat()}"}
     changed = []
     for line in head.split("\n"):
         if line.startswith((f"{BREAKDOWN}:", f"{ROW_APPROVED}:")):
-            continue  # an earlier approval; this one covers the plan as it is now
+            continue  # a line of the time before approvals were signed
         name = line.split(":", 1)[0]
         changed.append(f"{name}: {lines[name]}" if name in lines else line)
     path.write_text("\n".join(changed) + body, encoding="utf-8")
-    rows = _rows_to_approve(root)
-    for row in rows:
-        _write_row_approval(root, row, by)
-    marked = _marginal_rows(root)
-    for row in marked:
-        _write_breakdown(root, row, by)
-    _say_unreviewed(marked)
+
+
+def cmd_approve_plan(root: Path, by: str) -> int:
+    """Approve the plan as it now reads, with the signature of the user."""
+    reason = plan_blocker(root)
+    if reason:
+        print(f"FAIL {PLAN_FILE} was not approved: {reason}.")
+        return 1
+    items = plan_items(root)
+    rows = [item for item in items if item["what"] == ROW_ITEM]
+    print("What this approval covers, against the last approval of each row:")
+    for line in row_differences(root):
+        print(f"  {line}")
+    entry = sign(root, items, by)
+    if entry is None:
+        return 1
+    write_plan_approval(root, entry)
+    _say_unreviewed(_marginal_rows(root))
     print(
-        f"{PLAN_FILE} is approved, with one line `{ROW_APPROVED}` for each of its "
+        f"{PLAN_FILE} is approved, and {approvals.FILE} holds the signed approval of each of its "
         f"{len(rows)} readable row(s). Its ready steps may start; "
-        "`python3 tools/step_record.py ready` lists them."
+        "`python3 tools/step_record.py ready` lists them. Commit both files."
     )
     return 0
 
@@ -1310,35 +1809,6 @@ def _marginal_rows(root: Path) -> dict[int, list[str]]:
         return {}
     table = plan_steps.StepsTable.load(root)
     return {n: marked for n in sorted(table.rows) if (marked := table.marked_marginal(n))}
-
-
-def _write_approval(root: Path, kind: str, row: int, by: str, held: str) -> None:
-    """Write who approved *row*, as a line of *kind*, in place of an earlier line of that kind."""
-    path = root / PLAN_FILE
-    head, body = _halves(path.read_text(encoding="utf-8"))
-    lines = [ln for ln in head.split("\n") if not ln.startswith(f"{kind}: row {row},")]
-    starts = ("Approved by:", f"{BREAKDOWN}:", f"{ROW_APPROVED}:")
-    known = [i for i, ln in enumerate(lines) if ln.startswith(starts)]
-    who = " ".join(by.split())
-    lines.insert(known[-1] + 1, f"{kind}: row {row}, {who}, {date.today()}, {held}")
-    path.write_text("\n".join(lines) + body, encoding="utf-8")
-
-
-def _write_breakdown(root: Path, row: int, by: str) -> None:
-    """Write who approved the present breakdown of *row*, in place of an earlier line."""
-    import plan_steps
-
-    held = plan_steps.StepsTable.load(root).breakdown_hash(row)
-    _write_approval(root, BREAKDOWN, row, by, held)
-
-
-def _write_row_approval(root: Path, row: int, by: str) -> bool:
-    """Write who approved row *row* as it now reads; return whether the row could be read."""
-    text = row_lock_text(root, row)
-    if text is None:
-        return False
-    _write_approval(root, ROW_APPROVED, row, by, lock_hash(root, row, text))
-    return True
 
 
 def _rows_to_approve(root: Path) -> list[int]:
@@ -1366,28 +1836,36 @@ def _say_unreviewed(marked: dict[int, list[str]]) -> None:
         print(f"Approved as marginal: {names}. While the plan states it so, nobody reviews it.")
 
 
-def cmd_approve_breakdown(root: Path, row: int | None, by: str) -> int:
-    """Record that a person approved what the plan marks marginal in one row."""
+def cmd_approve_breakdown(root: Path, row: int | None, by: str, withdraw: bool = False) -> int:
+    """Sign that the user approved what the plan marks marginal in one row.
+
+    With *withdraw* the user takes that approval back: the newest entry of a row decides, and
+    this one fits no breakdown, so the marginal work of the row gets its review again.
+    """
+    if withdraw and row is not None:
+        if sign(root, [{"what": BREAKDOWN_ITEM, "row": row, "hash": ""}], by) is None:
+            return 1
+        print(
+            f"The approval of the marginal work of row {row} is withdrawn. Commit {approvals.FILE}."
+        )
+        return 0
     marked = _marginal_rows(root)
     reason = ""
     if row is None:
         reason = "--row states the row whose marginal work is approved"
-    elif not by.strip():
-        reason = "--by states who approves"
     elif not plan_approved(root):
         reason = f"{PLAN_FILE} is not approved. `approve plan` covers its marginal work too"
     elif row not in marked:
         reason = f"{PLAN_FILE} marks nothing in row {row} as marginal"
     elif gaps := Parallel(StepRecords(root)).ticket_gaps(row):
         reason = "; ".join(gaps)
-    elif not re.search(r"^Approved by:", _halves((root / PLAN_FILE).read_text())[0], re.MULTILINE):
-        reason = f"the top of {PLAN_FILE} holds no line `Approved by:`"
     if reason or row is None:
         print(f"FAIL the breakdown was not approved: {reason}.")
         return 1
-    _write_breakdown(root, row, by)
+    if sign(root, [breakdown_item(root, row)], by) is None:
+        return 1
     _say_unreviewed({row: marked[row]})
-    print(f"The approval is in {PLAN_FILE}. Commit that file.")
+    print(f"The signed approval is in {approvals.FILE}. Commit that file.")
     return 0
 
 
@@ -1396,18 +1874,17 @@ def cmd_approve_row(root: Path, row: int | None, by: str) -> int:
 
     This is the amendment path for a row that was added or corrected after the plan was
     approved. It covers the text of that row and nothing else, so the plan stays approved and
-    every other row keeps its own line.
+    every other row keeps its own approval. A row whose work has started is approved again
+    only when its registration reads as its record states it, so that a changed cell of the
+    Steps table can be agreed to and the expectation cannot be reworded.
     """
     reason = ""
+    started = [record for record in StepRecords(root).all() if record.number == row]
     if row is None:
         reason = "--row states the row that is approved"
-    elif not by.strip():
-        reason = "--by states who approves"
     elif not plan_approved(root):
         reason = f"{PLAN_FILE} is not approved. `approve plan` covers every row of it"
-    elif not re.search(r"^Approved by:", _halves((root / PLAN_FILE).read_text())[0], re.MULTILINE):
-        reason = f"the top of {PLAN_FILE} holds no line `Approved by:`"
-    elif any(record.number == row for record in StepRecords(root).all()):
+    elif any(not record.plan_lock_holds(root) for record in started):
         reason = (
             f"row {row} has a step record already, and that record is locked to the text of "
             "the row as it was. A row whose work has started is corrected in a planning "
@@ -1419,42 +1896,79 @@ def cmd_approve_row(root: Path, row: int | None, by: str) -> int:
             "cells of a setup row, so there is no text to approve. A row that states no "
             "registration is registered with /register-step, and the user approves that record"
         )
-    if reason or row is None:
+    item = row_item(root, row) if row is not None and not reason else None
+    if reason or row is None or item is None:
         print(f"FAIL the row was not approved: {reason}.")
         return 1
-    _write_row_approval(root, row, by)
+    held = _latest_by_row(root, ROW_ITEM).get(row)
+    if held is not None:
+        text = row_lock_text(root, row) or ""
+        changed = changed_cells(held.get("cells"), row_cells(root, row))
+        if not lock_holds(root, row, text, str(held.get("lock", ""))):
+            changed.insert(0, "the registration")
+        print(f"Row {row} differs from its last approval in: {', '.join(changed) or 'nothing'}.")
+    if sign(root, [item], by) is None:
+        return 1
     print(
         f"Row {row} of {PLAN_FILE} is approved as it now reads, and "
         f"`python3 tools/step_record.py new {row} <short-name> --from-plan` may lock its "
-        "record. Commit the plan."
+        f"record. Commit {approvals.FILE}."
     )
     return 0
 
 
+def awaiting(record: StepRecord) -> StepRecord:
+    """Return *record* as it waits for acceptance: without a line that no signed entry backs."""
+    if record.accepted or not record.field("Plan reviewed by"):
+        return record
+    unset = record.with_field("Plan reviewed by", UNSET)
+    return replace(unset, lacks=record.lacks - {"acceptance"})
+
+
+def acceptance_blocker(record: StepRecord) -> str:
+    """Return why *record* cannot be accepted now, or ``""``."""
+    if record.kind == "setup":
+        return (
+            "it belongs to a setup row. The agent closes it with "
+            f"`python3 tools/step_record.py done {record.number}` once its done-condition passes"
+        )
+    waiting = awaiting(record)
+    problems = waiting.problems()
+    if waiting.state != "awaiting acceptance" or problems:
+        return "; ".join(problems) or (
+            f"it is {waiting.state}. A record is accepted when it holds a result, a verdict "
+            "and a consequence for the plan"
+        )
+    return ""
+
+
+def write_acceptance(records: StepRecords, record: StepRecord, entry: approvals.Entry) -> None:
+    """Write the line of an acceptance that *entry* signed."""
+    reviewed = f"{entry.by}, {date.today().isoformat()}"
+    records.write(awaiting(record).with_field("Plan reviewed by", reviewed))
+
+
 def cmd_accept(records: StepRecords, number: int, by: str) -> int:
-    """Close one record, in the name of a person who read its analysis."""
+    """Close one record, with the signature of the user who read its analysis."""
     try:
         record = records.find(number)
     except LookupError as exc:
         print(f"FAIL {exc}")
         return 1
-    if record.kind == "setup":
-        print(
-            f"FAIL {record.name} belongs to a setup row. The agent closes it with "
-            f"`python3 tools/step_record.py done {number}` once its done-condition passes"
-        )
-        return 1
-    problems = record.problems()
-    if record.state != "awaiting acceptance" or problems or not by.strip():
-        reason = "; ".join(problems) or (
-            f"it is {record.state}. A record is accepted when it holds a result, a verdict "
-            "and a consequence for the plan, and --by states who accepts"
-        )
+    reason = acceptance_blocker(record)
+    if reason:
         print(f"FAIL {record.name} was not accepted: {reason}")
         return 1
-    records.write(
-        record.with_field("Plan reviewed by", f"{by.strip()}, {date.today().isoformat()}")
-    )
+    answers = unconfirmed_answers(records.root, number)
+    for item in answers:
+        print(
+            f"An answer was written in your name for row {number}, and this acceptance confirms "
+            f'it: "{item["decision"]}" was answered with "{item["answer"]}".'
+        )
+    entry = sign(records.root, [acceptance_item(awaiting(record)), *answers], by)
+    if entry is None:
+        return 1
+    write_acceptance(records, record, entry)
     print(f"{record.name} is closed. The next step may be registered and approved.")
     if not record.reaches_goal:
         print(
@@ -1516,6 +2030,12 @@ def cmd_check(records: StepRecords, staged: bool, base: str | None) -> int:
         reason = locked_change(before, history.record_at(after_ref, before.name))
         if reason:
             problems.append(f"{FOLDER}/{before.name}: {reason}")
+    held = approvals.of(records.root)
+    problems += held.problems()
+    if staged or base is not None:
+        start = "HEAD" if staged else history.merge_base(base or "") or ""
+        kept = held.committed(start) if start else None
+        problems += held.lost(kept, held.committed(after_ref) or [])
     print(f"{len(records.all())} step records; {len(earlier)} compared with an earlier version")
     for problem in problems:
         print(f"  FAIL {problem}", file=sys.stderr)
@@ -1553,16 +2073,23 @@ def main() -> int:
     done.add_argument("number", type=int, help="the number of the plan row")
 
     for command, text in (("approve", "lock a registration"), ("accept", "close a record")):
-        person = sub.add_parser(command, help=f"{text}; a person runs this")
+        person = sub.add_parser(command, help=f"{text}; the user runs this, and it signs")
         person.add_argument(
             "number",
             type=_row_or_plan if command == "approve" else int,
             help="the plan row; `approve` also takes the words plan, breakdown and row",
         )
-        person.add_argument("--by", required=True, help="the name of the person")
+        person.add_argument(
+            "--by", default="", help="the name of the user, when it is not the one of the key"
+        )
         if command == "approve":
             person.add_argument(
                 "--row", type=int, help="the row, for `approve breakdown` and `approve row`"
+            )
+            person.add_argument(
+                "--withdraw",
+                action="store_true",
+                help="with `approve breakdown`: take the approval of the row's marginal work back",
             )
 
     check = sub.add_parser("check", help="check the format and the locks")
@@ -1581,7 +2108,7 @@ def main() -> int:
     if args.command == "approve" and args.number == "plan":
         return cmd_approve_plan(records.root, args.by)
     if args.command == "approve" and args.number == "breakdown":
-        return cmd_approve_breakdown(records.root, args.row, args.by)
+        return cmd_approve_breakdown(records.root, args.row, args.by, args.withdraw)
     if args.command == "approve" and args.number == "row":
         return cmd_approve_row(records.root, args.row, args.by)
     if args.command == "approve":

@@ -367,6 +367,19 @@ class TrialProject:
     def __init__(self, root: Path) -> None:
         self.root = root
 
+    def sign_as_user(self) -> None:
+        """Sign what the plan states, as the user of the project does in their own terminal.
+
+        A line `Status: approved` approves nothing by itself. The key is made for this test
+        and has no passphrase, which the tool accepts only where the variable says so.
+        """
+        key = self.root.parent / "approval-key"
+        made = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)]
+        subprocess.run(made, check=True, capture_output=True)
+        env = {"APPROVAL_KEY": str(key), "APPROVAL_UNPROTECTED_KEY": "1"}
+        done = run(self.root, "python3", "tools/approve.py", "--by", "A. Person", "adopt", **env)
+        assert done.returncode == 0, done.stdout + done.stderr
+
     def step(self, *args: str, where: Path | None = None) -> subprocess.CompletedProcess[str]:
         """Run ``tools/step_record.py`` in the main checkout or in a worktree."""
         return run(where or self.root, "python3", "tools/step_record.py", *args)
@@ -417,6 +430,7 @@ def test_a_generated_project_runs_setup_rows_and_parallel_rows(tmp_path: Path) -
     trial = TrialProject(root)
     assert run(root, "git", "init", "-q").returncode == 0
     (root / "docs" / "plan" / "PLAN.md").write_text(trial_plan())
+    trial.sign_as_user()
     trial.commit("init")
 
     early = trial.step("new", "3", "a", "--from-plan")
@@ -526,6 +540,7 @@ def finished_row(tmp_path: Path) -> TrialProject:
     assert run(root, "git", "init", "-q", "-b", "main").returncode == 0
     assert run(root, "uv", "lock").returncode == 0
     (root / "docs" / "plan" / "PLAN.md").write_text(trial_plan())
+    trial.sign_as_user()
     trial.commit("init")
     started = run(root, "python3", "tools/tickets.py", "start", "1")
     assert started.returncode == 0, started.stdout + started.stderr

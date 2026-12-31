@@ -127,7 +127,7 @@ A number is reportable when another person can produce it again from what was re
 | What | Where it is recorded | Check |
 | --- | --- | --- |
 | Code version | `code_version` in the ledger row, from `provenance.code_version` | Ends in `-dirty` when the tree had uncommitted changes; such a row is not reportable |
-| Frozen values | `frozen_hash` in the ledger row, from `provenance.frozen_hash` | `tools/check_frozen.py` requires a decision-log entry for each change |
+| Frozen values | `frozen_hash` in the ledger row, from `provenance.frozen_hash` | `tools/check_frozen.py` requires a decision-log entry and an exception that the user signed for each change |
 | Input data | SHA-256 in `data/manifest.jsonl` | `tools/data_manifest.py verify` |
 | Python environment | `uv.lock`, committed | `uv lock --check` in CI |
 | Random seed | `seed` in the run configuration and in the ledger row | The schema requires the field |

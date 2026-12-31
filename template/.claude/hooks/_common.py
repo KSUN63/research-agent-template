@@ -626,9 +626,20 @@ def phase(root: Path) -> tuple[str, list[str]]:
     plan = root / "docs" / "plan" / "PLAN.md"
     if not plan.is_file():
         return "planning", ["docs/plan/PLAN.md is absent (/plan-project writes it)"]
+    stated = False
     for line in plan.read_text(errors="replace").splitlines():
         if line.lower().startswith("status:"):
-            if line.split(":", 1)[1].strip().lower().startswith("approved"):
-                return "implementation", []
+            stated = line.split(":", 1)[1].strip().lower().startswith("approved")
             break
-    return "planning", ["docs/plan/PLAN.md does not have the line `Status: approved`"]
+    if not stated:
+        return "planning", ["docs/plan/PLAN.md does not have the line `Status: approved`"]
+    if step_records(root) is not None:
+        import step_record
+
+        if not step_record.plan_approved(root):
+            return "planning", [
+                "docs/plan/PLAN.md states `Status: approved`, and docs/plan/approvals.jsonl "
+                "holds no approval of the plan that the user signed (the user runs "
+                "`python3 tools/approve.py`)"
+            ]
+    return "implementation", []

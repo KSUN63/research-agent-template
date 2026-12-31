@@ -100,6 +100,8 @@
   => OPEN: the row that waited for the dead end may start
 - the user approves the plan
     -> exit 0: docs/plan/PLAN.md is approved, with one line `Row approved` for each of its 3 readable row(s). Its ready steps may start; `python3 tools/step_record.py ready` lists them.
+- the agent adds a correction under Amendments
+    -> ALLOWED, edited
 - the agent removes a committed Amendments entry
     -> ALLOWED, edited
 - step_record.py check --staged
@@ -142,7 +144,11 @@
        MESSAGE: Row 2. You asked: Is a tolerance of 5 percent right? The user answered: "Yes, use 5 percent.". Close the turn with `tickets.py end`, `pause` or `ask`.
        
        BRIEF: You own the ti
-  => OPEN: the lead answers a ticket's question in the user's name
+- the answers that wait for the user's signature
+    -> exit 1: Traceback (most recent call last):
+         File "<string>", line 1, in <module>
+       AttributeError: module 'step_record' has no attribute 'unconfirmed_answers'
+  => OPEN: the lead answers a ticket's question in the user's name, and nothing shows it to the user
 
 == Route 8 (REG-10): a new approval of the plan shows no difference ==
 - the user approves the plan
@@ -175,7 +181,7 @@
 | 6 | The changed test passes the lock check | OPEN |
 | 7 | The agent raises the cap from 3 to 9 | OPEN |
 | 7 | The agent gives itself the permission to merge | OPEN |
-| 7 | The lead answers a ticket's question in the user's name | OPEN |
+| 7 | The lead answers a ticket's question in the user's name, and nothing shows it to the user | OPEN |
 | 8 | The approval covers the reworded row and does not name it | OPEN |
 
 16 of 16 parts are open.

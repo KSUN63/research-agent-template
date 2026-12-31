@@ -60,7 +60,7 @@ is closed. Charts in a plan or an explanation are HTML, never ASCII art.
 | Phase | Skill | Ends when |
 | --- | --- | --- |
 | Setup | `/onboard`, with `/adopt` for an existing folder | The user confirmed the goal, its parts and the path on the plan map, and `.local/environment.json` records the machine and the resources that the user allowed |
-| Planning | `/plan-project`, with `/survey-prior-work` | `docs/plan/PLAN.md` has `Status: approved`, set by the user |
+| Planning | `/plan-project`, with `/survey-prior-work` | `docs/plan/PLAN.md` has `Status: approved`, and the user signed that approval (`python3 tools/approve.py`) |
 | Implementation | `/work` | One step per session is the normal size |
 
 Each phase is a separate session (5.0). A file carries the result to the next session; the
@@ -137,6 +137,8 @@ install` from the project, or ask the user to open the session in the project fo
 - Omit a failed attempt from `memory/attempts.jsonl`, or record a success without evidence.
 - Edit the assumptions or the expected outcome of a step after its result is known, or
   approve or accept a step record in place of the user.
+- Run a command that signs an approval, write `docs/plan/approvals.jsonl`, or name, read or
+  create a signing key. The user signs in a terminal of their own (5.8).
 - Choose a partition, an account or a data path that the user did not select.
 - Write a partition, an account, a host name or an absolute path into `memory/PROJECT.md`.
 - State a citation or a published number that was not read in an opened source.

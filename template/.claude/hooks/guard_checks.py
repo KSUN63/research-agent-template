@@ -199,7 +199,8 @@ def main() -> None:
         emit(
             {
                 "systemMessage": f"UNLOCK_CHECKS=1 is set. A change of {hit} is allowed. "
-                "The decision log in docs/plan/README.md needs a row that names it."
+                "The check in pre-commit and in CI passes when the user signs an exception "
+                'that names it: `python3 tools/approve.py exception <path> --reason "<why>"`.'
             }
         )
         return

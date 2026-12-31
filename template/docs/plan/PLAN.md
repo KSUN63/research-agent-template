@@ -3,10 +3,11 @@
 Status: draft
 Approved by: —
 
-<!-- The user approves the plan in the question prompt of `/plan-project`, and a hook sets the two
-     lines above. An agent does not set them. The status is `outline` while the
-     user and the agent agree on the path, then `draft`, then `approved`. The approval adds one line
-     `Breakdown approved` for each row that holds marginal work, which nobody reviews.
+<!-- The user approves the plan by signing it with `python3 tools/approve.py`, which sets the two
+     lines above. An agent does not set them, and they count only with the signed entry in
+     `approvals.jsonl`. The status is `outline` while the
+     user and the agent agree on the path, then `draft`, then `approved`. The approval covers each
+     row as it reads then, and the marginal work that the plan holds, which nobody reviews.
      Until then the phase gate denies edits under src/. `/onboard` draws its outline with the user, and `/plan-project` works out the steps. -->
 
 ## At a glance
@@ -74,7 +75,7 @@ The **Importance** of a row says how much an error in it would matter, and the u
 it with the plan. A **marginal** row gets the quick checks and no review. An **important** row
 gets a review, and `important, load-bearing` a second one and a person's approval. The mark
 `marginal` counts once the user approved it, with the plan or later with `python3
-tools/step_record.py approve breakdown --row <n> --by "<name>"`. A cell that
+tools/step_record.py approve breakdown --row <n>`. A cell that
 reads `—` means important. A reportable row is never marginal. The kind of a setup row fixes its
 stages, whatever its importance.
 

@@ -51,7 +51,11 @@ and its parts are agreed, and skips any that the folder or an earlier answer set
 - [ ] Test runner; existing CI?
 - [ ] Branch and push permissions — may the agent push, or hand back a diff?
 - [ ] Merge permission — may the agent merge a finished row that is not load-bearing, so that a
-      long run can start the rows that wait for it (`docs/rules/sequencing.md` 5.12)?
+      long run can start the rows that wait for it (`docs/rules/sequencing.md` 5.12)? A "yes"
+      counts once the user signed it.
+- [ ] The approval key — has the user run `python3 tools/approve.py setup` in a terminal of
+      their own? Every approval of the project is signed with that key
+      (`docs/rules/sequencing.md` 5.8). **Never** ask for its passphrase.
 - [ ] License of the project. Ask only when the repository is about to become public or the
       code is about to be given to someone. While it is undecided, `pyproject.toml` states none.
 - [ ] Network access from compute nodes?

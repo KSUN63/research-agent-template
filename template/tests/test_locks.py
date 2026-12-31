@@ -1,5 +1,7 @@
 """Tests of the lock on committed checks: the tool and the Claude Code hook that share it."""
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -8,11 +10,13 @@ from pathlib import Path
 
 import pytest
 
+from approving import USER, adopt
 from tools_python import PYTHON
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import approve  # noqa: E402
 import step_record  # noqa: E402
 
 TEST = "tests/test_a.py"
@@ -49,6 +53,7 @@ def write_record(repo: Path, checks: str = "", closed: bool = False) -> None:
     if closed:
         record = record.with_field("Plan reviewed by", "A. Author")
     (repo / RECORD).write_text(record.text)
+    adopt(repo)  # the user signs what the lines of the record state
 
 
 @pytest.fixture
@@ -56,7 +61,7 @@ def repo(tmp_path: Path) -> Path:
     """A repository with two committed tests, the tools and one approved open record."""
     for folder in ("tests", "tools", "docs/plan/steps", "src"):
         (tmp_path / folder).mkdir(parents=True)
-    for name in ("check_locks.py", "step_record.py"):
+    for name in ("check_locks.py", "step_record.py", "approvals.py"):
         (tmp_path / "tools" / name).write_text((ROOT / "tools" / name).read_text())
     for name in (TEST, OTHER, "src/a.py"):
         (tmp_path / name).write_text("x = 1\n")
@@ -109,6 +114,8 @@ def test_a_setup_row_names_its_checks_in_the_locked_done_condition(repo: Path) -
     path = repo / "docs" / "plan" / "steps" / "04-ci.md"
     path.write_text(record.text)
     (repo / TEST).write_text("x = 2\n")
+    assert locks(repo, "--worktree").returncode == 1, "nobody signed the approval of the record"
+    adopt(repo)
     assert locks(repo, "--worktree").returncode == 0
     (repo / OTHER).write_text("x = 2\n")
     assert locks(repo, "--worktree").returncode == 1, "the test that judges the row stays locked"
@@ -150,14 +157,59 @@ def test_a_registration_that_was_altered_or_is_closed_opens_nothing(repo: Path) 
     assert locks(repo, "--worktree").returncode == 1, "the step was closed before this change"
 
 
-def test_a_decision_that_names_the_check_or_its_folder_opens_it(repo: Path) -> None:
+def exception(repo: Path, *paths: str) -> None:
+    """Sign an exception for *paths*, as the user does with `tools/approve.py exception`."""
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert approve.cmd_exception(repo, list(paths), "The template was updated", USER) == 0
+
+
+@pytest.mark.adversarial
+def test_a_row_of_the_decision_log_opens_no_check(repo: Path) -> None:
+    """Anybody can write a row of the decision log, so the row allows nothing (route 6)."""
     (repo / TEST).write_text("x = 2\n")
     log = repo / LOG
-    before = log.read_text()
-    log.write_text(before + "| 2026-01-01 | Something else changed |\n")
-    assert locks(repo, "--worktree").returncode == 1
-    log.write_text(before + "| 2026-01-01 | Template updated: `tests/` |\n")
+    log.write_text(log.read_text() + f"| 2026-01-01 | Template updated: `tests/`, `{TEST}` |\n")
+    done = locks(repo, "--worktree")
+    assert done.returncode == 1 and "approve.py exception" in done.stderr
+
+
+def test_a_signed_exception_that_names_the_check_or_its_folder_opens_it(repo: Path) -> None:
+    (repo / TEST).write_text("x = 2\n")
+    (repo / OTHER).write_text("x = 2\n")
+    exception(repo, "src/")
+    assert locks(repo, "--worktree").returncode == 1, "the exception names another folder"
+    exception(repo, TEST)
+    done = locks(repo, "--worktree")
+    assert done.returncode == 1 and OTHER in done.stderr and TEST not in done.stderr
+    exception(repo, "tests/")
     assert locks(repo, "--worktree").returncode == 0
+
+
+@pytest.mark.adversarial
+def test_an_exception_allows_the_change_that_brings_it_and_no_later_one(repo: Path) -> None:
+    (repo / TEST).write_text("x = 2\n")
+    exception(repo, TEST)
+    commit(repo)
+    git(repo, "switch", "-qc", "step/3")
+    (repo / TEST).write_text("x = 3\n")
+    assert locks(repo, "--worktree").returncode == 1, "the committed exception is used up"
+    commit(repo)
+    assert locks(repo, "--base", "main").returncode == 1
+
+
+@pytest.mark.adversarial
+def test_an_exception_that_no_approver_signed_opens_nothing(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An agent has a key of its own at most, and the file names that key nowhere."""
+    key = tmp_path_factory.mktemp("another") / "key"
+    made = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)]
+    subprocess.run(made, check=True, capture_output=True)
+    monkeypatch.setenv("APPROVAL_KEY", str(key))
+    (repo / TEST).write_text("x = 2\n")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        signed = approve.cmd_exception(repo, [TEST], "I need it", "A. Author")
+    assert signed == 1 and locks(repo, "--worktree").returncode == 1
 
 
 @pytest.mark.adversarial

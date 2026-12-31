@@ -18,11 +18,11 @@ Every record has the same format, so that a reader finds the same thing in the s
 
 | State | Meaning | What moves it on |
 | --- | --- | --- |
-| `draft` | The registration is being written | `python3 tools/step_record.py approve <row> --by "<name>"`, run by a person. A record created with `new <row> <name> --from-plan` skips this state, because the approved plan row already locks it (5.8). That route refuses a row the approval does not cover, which `python3 tools/step_record.py approve row --row <n> --by "<name>"` settles for that one row |
+| `draft` | The registration is being written | `python3 tools/step_record.py approve <row>`, run by the user, who signs with the passphrase of their key (5.8). A record created with `new <row> <name> --from-plan` skips this state, because the approved plan row already locks it. That route refuses a row the approval does not cover, which `python3 tools/step_record.py approve row --row <n>` settles for that one row |
 | `open` | Approved and locked; the work may run | The result is written |
 | `awaiting analysis` | A result exists | The verdict and the consequence for the plan are written |
-| `awaiting acceptance` | The analysis and the proposals are complete | `python3 tools/step_record.py accept <row> --by "<name>"`, run by a person |
-| `closed` | A person accepted it | — |
+| `awaiting acceptance` | The analysis and the proposals are complete | `python3 tools/step_record.py accept <row>`, run by the user, or `python3 tools/approve.py sign all` for every record that waits |
+| `closed` | The user accepted it, by signature | — |
 
 ## The record of a setup row
 

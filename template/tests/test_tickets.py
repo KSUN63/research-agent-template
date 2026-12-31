@@ -14,11 +14,13 @@ from pathlib import Path
 
 import pytest
 
+from approving import adopt
 from tools_python import PYTHON
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import approvals  # noqa: E402
 import step_record  # noqa: E402
 import tickets as module  # noqa: E402
 
@@ -157,6 +159,7 @@ def approved_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     git(root, "config", "user.email", "t@example.org")
     # After each commit git looks whether its store needs packing, which no test here needs.
     git(root, "config", "maintenance.auto", "false")
+    adopt(root, "A. Person")  # the user signs the plan that the lines above state as approved
     git(root, "add", "--", ".gitignore", "docs", "tools", "tests", ".claude")
     git(root, "commit", "-qm", "init")
     git(root, "gc", "-q")  # one packed file is copied faster than a folder for each object
@@ -207,8 +210,15 @@ def review(repo: Path, held: module.Ticket, *by: str, marginal: bool = False) ->
 
 
 def approve(repo: Path, row: int) -> bool:
-    """Approve what the plan marks marginal in a row, as the user does; the caller commits."""
-    return step_record.cmd_approve_breakdown(repo, row, "A. Person") == 0
+    """Approve what the plan marks marginal in a row, as the user does; the caller commits.
+
+    The user signs the row too when its cells changed, because the approval of a row covers
+    its importance, its folders and its other cells (sequencing.md 5.8).
+    """
+    done = step_record.cmd_approve_breakdown(repo, row, "A. Person") == 0
+    if step_record.row_approval_problem(repo, row, step_record.row_lock_text(repo, row) or ""):
+        step_record.cmd_approve_row(repo, row, "A. Person")
+    return done
 
 
 def write_note(held: module.Ticket) -> None:
@@ -222,6 +232,8 @@ def allow_merge(repo: Path) -> None:
     path.write_text(
         path.read_text() + "\n| May the agent merge a finished row? | yes | A. Person |\n"
     )
+    # The answer counts once the user signed it, as the approval of the plan does for the file.
+    assert step_record.sign(repo, step_record.unsigned_settings(repo), "A. Person") is not None
     git(repo, "commit", "-qam", "answer")
 
 
@@ -988,6 +1000,7 @@ def test_each_worktree_opens_the_checks_that_its_own_registration_names(repo: Pa
     head, rest = plan.read_text().split("### Row 1 ")
     row = f"| Checks that change | `{CHECK}` | Another check |\n"
     plan.write_text(f"{head}### Row 1 {rest.replace('| Budget |', f'{row}| Budget |', 1)}")
+    approve(repo, 1)
     git(repo, "commit", "-qam", "row 1 changes a check")
     ok(repo, "start", "1", "2")
     one, two = state(repo, 1).folder, state(repo, 2).folder
@@ -1003,6 +1016,7 @@ def test_a_reopened_ticket_keeps_its_lock_after_its_record_is_closed(repo: Path)
     text = plan.read_text()
     assert named in text
     plan.write_text(text.replace(named, f"{named}. Checks that change: `tools/verify.py`"))
+    approve(repo, 5)
     git(repo, "commit", "-qam", "row 5 changes a check")
     ok(repo, "start", "5")
     held = state(repo, 5)
@@ -1085,14 +1099,15 @@ TWO = (
 )
 
 
-def break_down(repo: Path, *lines: str) -> None:
-    """Write the tickets of the plan and commit them."""
+def break_down(repo: Path, *lines: str, approved: bool = True) -> None:
+    """Write the tickets of the plan and commit them; the user approves them unless told not to."""
     plan = repo / "docs" / "plan" / "PLAN.md"
     text = plan.read_text().split("## Tickets")[0].split("## Open decisions")
     rest = plan.read_text().split("## Open decisions")[1]
     section = TICKETS.format(lines="\n".join(lines))
     plan.write_text(f"{text[0]}{section}\n## Open decisions{rest}")
-    approve(repo, 1)
+    if approved:
+        approve(repo, 1)
     git(repo, "commit", "-qam", "tickets")
 
 
@@ -1755,9 +1770,7 @@ CODE = "src/a/x/m.py"
 
 def unreviewed(repo: Path, *lines: str, approved: bool = True) -> module.Ticket:
     """Start ticket 1.1 and do its work, but no review."""
-    break_down(repo, *(lines or (IMPORTANT,)))
-    if not approved:
-        withdraw(repo)
+    break_down(repo, *(lines or (IMPORTANT,)), approved=approved)
     ok(repo, "start", "1.1")
     held = held_ticket(repo, "1.1")
     commit_file(held, CODE, "x = 1\n")
@@ -1766,10 +1779,8 @@ def unreviewed(repo: Path, *lines: str, approved: bool = True) -> module.Ticket:
 
 
 def withdraw(repo: Path) -> None:
-    """Take the user's approval of the breakdown out of the lead's plan."""
-    plan = repo / "docs" / "plan" / "PLAN.md"
-    lines = plan.read_text().split("\n")
-    plan.write_text("\n".join(x for x in lines if not x.startswith("Breakdown approved")))
+    """Take the user's approval of the breakdown of row 1 back, as the user does."""
+    assert step_record.cmd_approve_breakdown(repo, 1, "A. Person", withdraw=True) == 0
     git(repo, "commit", "--allow-empty", "-qam", "no approval")
 
 
@@ -1851,7 +1862,7 @@ def test_the_merge_of_a_marginal_ticket_needs_an_approval_that_still_fits(
     assert "has not approved the breakdown" in said and "tickets.py reopen 1.1" in said
     home = held.folder.parent / "1-method-a-is-measured"
     assert not (home / CODE).exists()
-    assert "Breakdown approved: row 1" in plan.read_text()
+    assert 1 in step_record.approved_breakdowns(repo), "the earlier approval stays on file"
 
 
 @pytest.mark.adversarial
@@ -2023,7 +2034,7 @@ def test_the_state_of_a_review_is_never_the_hash_of_nothing(repo: Path) -> None:
 
 @pytest.mark.adversarial
 def test_the_user_approves_the_breakdown_of_one_row(repo: Path) -> None:
-    """The line holds the name, the date and what was approved, and it replaces an earlier one."""
+    """The entry holds the name, the time and what was approved, and the newest one decides."""
     tool = [PYTHON, "tools/step_record.py", "approve", "breakdown"]
 
     def said(*args: str) -> tuple[int, str]:
@@ -2032,20 +2043,19 @@ def test_the_user_approves_the_breakdown_of_one_row(repo: Path) -> None:
 
     for args, reason in (
         (("--by", "A"), "--row states"),
-        (("--by", " ", "--row", "1"), "--by states"),
         (("--by", "A", "--row", "1"), "marks nothing in row 1"),
         (("--by", "A", "--row", "9"), "marks nothing in row 9"),
     ):
         code, text = said(*args)
         assert code == 1 and reason in text
-    break_down(repo, *TWO)
-    withdraw(repo)
+    break_down(repo, *TWO, approved=False)
     plan = repo / "docs" / "plan" / "PLAN.md"
     for name in ("A. Person", "B,  Person"):
         code, text = said("--by", name, "--row", "1")
         assert code == 0 and "nobody reviews it" in text and "ticket 1.1." in text
-    held = [x for x in plan.read_text().split("\n") if x.startswith("Breakdown approved")]
-    assert len(held) == 1 and held[0].startswith("Breakdown approved: row 1, B, Person, 20")
+    assert "Breakdown approved" not in plan.read_text(), "the approval is an entry, not a line"
+    signed = [entry.by for entry, _ in approvals.of(repo).find("breakdown", row=1)]
+    assert signed == ["B, Person", "A. Person"], "newest first"
     tickets = module.Tickets(repo)
     assert tickets.approved(tickets.plan(), 1)
     plan.write_text(plan.read_text().replace("Status: approved", "Status: draft"))

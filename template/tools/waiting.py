@@ -141,6 +141,7 @@ class Waiting:
             *self._queue(),
             *self._breakdowns(),
             *self._rows(),
+            *self._unsigned(),
         ]
         return sorted(found, key=lambda item: (item.days is None, -(item.days or 0)))
 
@@ -279,9 +280,55 @@ class Waiting:
             )
         return found
 
+    def _unsigned(self) -> list[Item]:
+        """Return what the files state in the user's name and the user has not signed."""
+        found = []
+        for record in step_record.StepRecords(self.root).all():
+            for lack in sorted(record.lacks):
+                found.append(
+                    Item(
+                        kind="A line that no signature backs",
+                        what=f"{record.name} states an {lack} that the approvals file lacks",
+                        blocks=f"row {record.number}, whose record counts without that line",
+                        command="python3 tools/approve.py",
+                        days=None,
+                    )
+                )
+        if step_record.plan_states_approval(self.root) and not step_record.plan_approved(self.root):
+            found.append(
+                Item(
+                    kind="A line that no signature backs",
+                    what=f"{PLAN_FILE} states an approval that the approvals file lacks",
+                    blocks="every row; the plan counts as not approved",
+                    command="python3 tools/approve.py",
+                    days=None,
+                )
+            )
+        for item in step_record.unconfirmed_answers(self.root):
+            found.append(
+                Item(
+                    kind="An answer to confirm",
+                    what=f'"{item["decision"]}" was answered in your name: "{item["answer"]}"',
+                    blocks="the acceptance of the rows that it names; the work goes on",
+                    command="python3 tools/approve.py",
+                    days=None,
+                )
+            )
+        for item in step_record.unsigned_settings(self.root):
+            found.append(
+                Item(
+                    kind="A setting to sign",
+                    what=f"docs/plan/README.md states {item['name']}: {item['value']}",
+                    blocks="nothing; the value that you last signed counts meanwhile",
+                    command="python3 tools/approve.py",
+                    days=None,
+                )
+            )
+        return found
+
     def _rows(self) -> list[Item]:
         """Return the rows that the approval of the plan no longer covers (sequencing.md 5.8)."""
-        if self.table is None or not step_record.approved_rows(self.root):
+        if self.table is None or not step_record.plan_approved(self.root):
             return []
         started = {record.number for record in step_record.StepRecords(self.root).all()}
         found = []

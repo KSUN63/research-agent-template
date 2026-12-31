@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from approving import adopt, sign_all, sign_record
 from tools_python import PYTHON
 
 HOOKS = Path(__file__).parent.parent / ".claude" / "hooks"
@@ -317,7 +318,7 @@ def test_session_start_reports_the_task_queue(project: Path) -> None:
 def test_session_start_says_how_much_waits_on_the_user(project: Path) -> None:
     """A person who was away reads the count and the age at the top (sequencing.md 5.8)."""
     (project / "tools").mkdir()
-    for name in ("waiting.py", "step_record.py", "plan_steps.py", "task_queue.py"):
+    for name in ("waiting.py", "step_record.py", "approvals.py", "plan_steps.py", "task_queue.py"):
         (project / "tools" / name).write_text((TOOLS / name).read_text())
     event = json.dumps({"hook_event_name": "SessionStart"})
     text = json.loads(run_hook("session_start.py", project, event).stdout)
@@ -328,6 +329,10 @@ def test_session_start_says_how_much_waits_on_the_user(project: Path) -> None:
         "| Decision | Blocks | Why it matters | Answer |\n| --- | --- | --- | --- |\n"
         "| Which baseline is used | 3 | The table compares against it | — |\n"
     )
+    text = json.loads(run_hook("session_start.py", project, event).stdout)
+    context = text["hookSpecificOutput"]["additionalContext"]
+    assert "2 item(s) wait on the user" in context, "the decision, and a plan that nobody signed"
+    adopt(project)
     text = json.loads(run_hook("session_start.py", project, event).stdout)
     context = text["hookSpecificOutput"]["additionalContext"]
     assert "1 item(s) wait on the user" in context
@@ -418,10 +423,12 @@ def test_phase_gate_keeps_setup_until_the_machine_record_passes_its_check(
 def working(project: Path) -> Path:
     """A project in the implementation phase, with the tool and one registered draft."""
     (project / "tools").mkdir()
-    (project / "tools" / "step_record.py").write_text((TOOLS / "step_record.py").read_text())
+    for name in ("step_record.py", "approvals.py"):
+        (project / "tools" / name).write_text((TOOLS / name).read_text())
     (project / ".local").mkdir()
     (project / ".local" / "environment.json").write_text("{}")
     (project / "docs" / "plan" / "PLAN.md").write_text("# Global plan\n\nStatus: approved\n")
+    adopt(project)  # the user signs the plan that the line above states as approved
     assert step_tool(project, "new", "3", "scorer", "--title", "The scorer runs").returncode == 0
     record = project / STEP
     text = record.read_text()
@@ -516,6 +523,9 @@ The unit writes one ledger row with exit code 0.
 def write_plan(project: Path, status: str = "approved") -> Path:
     path = project / "docs" / "plan" / "PLAN.md"
     path.write_text(f"# Global plan\n\nStatus: {status}\n\n{PLAN_ROW}")
+    if status == "approved":
+        adopt(project)  # the user signs the plan and the rows that it states
+        step_tool(project, "approve", "row", "--row", "4")  # a row that came after the plan
     return path
 
 
@@ -538,6 +548,10 @@ def test_the_step_gate_and_check_accept_two_rows_in_work_at_once(working: Path) 
     (working / "docs" / "plan" / "README.md").write_text("# Plan\n\nRows in work at once: 3\n")
     plan = working / "docs" / "plan" / "PLAN.md"
     plan.write_text(f"# Global plan\n\nStatus: approved\n\n{PARALLEL_STEPS}{PLAN_ROW}")
+    assert step_tool(working, "approve", "row", "--row", "4").returncode == 0
+    refused = step_tool(working, "new", "4", "later", "--from-plan")
+    assert refused.returncode == 1 and "signed approval covers 1" in refused.stdout
+    sign_all(working)  # the user signs the cap of three rows that the line states
     started = step_tool(working, "new", "4", "later", "--from-plan")
     assert started.returncode == 0, started.stdout
     assert "In work: 03-scorer.md, 04-later.md" in step_tool(working, "status").stdout
@@ -614,79 +628,64 @@ def test_record_guard_denies_an_agent_approving_the_plan(working: Path) -> None:
 
 
 @pytest.mark.adversarial
-def test_record_guard_denies_an_agent_approving_a_breakdown(working: Path) -> None:
-    """The line lets marginal work skip its review, so a person's command writes it (3.2)."""
-    plan = write_plan(working)
-    line = "Breakdown approved: row 3, A, 2026-01-01, 0123456789abcdef"
-    text = plan.read_text()
-
-    def change(old: str, new: str) -> dict[str, object]:
-        given = {"file_path": PLAN, "old_string": old, "new_string": new}
-        return {"tool_name": "Edit", "tool_input": given, "cwd": str(working)}
-
-    whole = text.replace("Status: approved", f"Status: approved\n{line}")
-    given = {"file_path": PLAN, "content": whole}
-    write: dict[str, object] = {"tool_name": "Write", "tool_input": given}
-    for event in (
-        change("Status: approved", f"Status: approved\n{line}"),
-        write,
-        bash(f"sed -i 's/^Status: approved/&\\n{line}/' {PLAN}"),
-        bash(f"cat >> {PLAN} <<EOF\n{line}\nEOF"),
+def test_record_guard_denies_the_commands_and_the_file_of_the_users_approvals(
+    working: Path,
+) -> None:
+    """The user signs in a terminal of their own, and only the signing command writes the file."""
+    write_plan(working)
+    held = "docs/plan/approvals.jsonl"
+    edit_held = {"file_path": held, "old_string": "a", "new_string": "b"}
+    events: tuple[dict[str, object], ...] = (
         bash("python3 tools/step_record.py approve breakdown --row 3 --by A"),
-    ):
+        bash("python3 tools/step_record.py approve row --row 4 --by A"),
+        bash("python3 tools/approve.py sign all"),
+        bash("python3 tools/approve.py --by A adopt"),
+        bash("cd tools && python3 approve.py setup --name A"),
+        bash("python3 tools/approve.py exception tests/ --reason x"),
+        bash("python3 tools/approve.py reaches 3 --reason x"),
+        bash(f"echo '{{}}' >> {held}"),
+        bash(f"cp .scratchpad/forged.jsonl {held}"),
+        bash(f"git checkout HEAD~1 -- {held}"),
+        bash(f"rm {held}"),
+        bash("APPROVAL_KEY=.scratchpad/key python3 -m step_record approve plan"),
+        bash("export APPROVAL_UNPROTECTED_KEY=1"),
+        bash("echo .scratchpad/key > .local/approval-key"),
+        {"tool_name": "Write", "tool_input": {"file_path": held, "content": "{}\n"}},
+        {"tool_name": "Edit", "tool_input": edit_held},
+    )
+    for event in events:
         out = json.loads(record_guard(working, event))["hookSpecificOutput"]
         assert out["permissionDecision"] == "deny", event
-    plan.write_text(whole)
-    assert "deny" in record_guard(working, change("0123456789abcdef", "fedcba9876543210"))
+        assert "python3 tools/approve.py" in out["permissionDecisionReason"], event
     for event in (
-        change("The next unit runs", "The next unit runs on the fixture"),
-        change(f"{line}\n", ""),
-        bash(f"grep 'Breakdown approved:' {PLAN}"),
-        bash(f"git add -- {PLAN}"),
+        bash("python3 tools/approve.py"),
+        bash("python3 tools/approve.py check"),
+        bash(f"cat {held}"),
+        bash(f"git add -- {held}"),
+        bash(f"git log -p -- {held}"),
     ):
         assert record_guard(working, event) == "", event
 
 
 @pytest.mark.adversarial
-def test_record_guard_denies_an_agent_approving_a_row(working: Path) -> None:
-    """A line `Row approved` says which text of a row the user read (sequencing.md 5.8)."""
+def test_a_line_of_the_earlier_form_is_text_that_the_guard_lets_pass(working: Path) -> None:
+    """`Row approved` and `Breakdown approved` approve nothing now, so nothing guards them."""
     plan = write_plan(working)
-    line = "Row approved: row 4, A, 2026-01-01, 0123456789abcdef"
-    text = plan.read_text()
-
-    def change(old: str, new: str) -> dict[str, object]:
-        given = {"file_path": PLAN, "old_string": old, "new_string": new}
-        return {"tool_name": "Edit", "tool_input": given, "cwd": str(working)}
-
-    whole = text.replace("Status: approved", f"Status: approved\n{line}")
-    written: dict[str, object] = {
-        "tool_name": "Write",
-        "tool_input": {"file_path": PLAN, "content": whole},
-    }
-    events: tuple[dict[str, object], ...] = (
-        change("Status: approved", f"Status: approved\n{line}"),
-        written,
-        bash(f"sed -i 's/^Status: approved/&\\n{line}/' {PLAN}"),
-        bash("python3 tools/step_record.py approve row --row 4 --by A"),
-    )
-    for event in events:
-        out = json.loads(record_guard(working, event))["hookSpecificOutput"]
-        assert out["permissionDecision"] == "deny", event
-        assert (
-            "Row approved" in out["permissionDecisionReason"]
-            or "a person runs" in (out["permissionDecisionReason"])
-        )
-
-    plan.write_text(whole)
-    taken = json.loads(record_guard(working, change(f"{line}\n", "")))["hookSpecificOutput"]
-    assert taken["permissionDecision"] == "deny"
-    assert "removing one" in taken["permissionDecisionReason"]
-    for event in (
-        change("The next unit runs", "The next unit runs on the fixture"),
-        bash(f"grep 'Row approved:' {PLAN}"),
-        bash(f"git add -- {PLAN}"),
+    for line in (
+        "Row approved: row 4, A, 2026-01-01, 0123456789abcdef",
+        "Breakdown approved: row 3, A, 2026-01-01, 0123456789abcdef",
     ):
-        assert record_guard(working, event) == "", event
+        given = {
+            "file_path": PLAN,
+            "old_string": "Status: approved",
+            "new_string": f"Status: approved\n{line}",
+        }
+        event: dict[str, object] = {"tool_name": "Edit", "tool_input": given, "cwd": str(working)}
+        assert record_guard(working, event) == "", line
+        plan.write_text(plan.read_text().replace("Status: approved", f"Status: approved\n{line}"))
+    assert step_tool(working, "new", "4", "later", "--from-plan").returncode == 0
+    said = step_tool(working, "check")
+    assert said.returncode == 0, said.stderr
 
 
 def bash(command: str) -> dict[str, object]:
@@ -940,7 +939,7 @@ def test_the_map_hook_never_breaks_a_turn(mapped: Path) -> None:
     assert "decision" not in map_hook(mapped, "Stop")
 
 
-# -- record_approval.py: the user's answer in the question prompt approves the plan --------
+# -- record_approval.py: a question prompt cannot approve the plan --------------------------
 
 
 def question(folder: str) -> str:
@@ -983,89 +982,45 @@ def approved(project: Path) -> bool:
     return "\nStatus: approved\n" in (project / "docs" / "plan" / "PLAN.md").read_text()
 
 
-def test_the_answer_in_the_prompt_approves_the_plan(planned: Path) -> None:
-    text = question(planned.name)
-    for other in ("Not yet", "Change something", "Approve the plan later"):
-        assert ask(planned, text) == {}
-        assert answer(planned, text, other) == ""
-        assert not approved(planned)
-    assert ask(planned, text) == {}
-    assert "The user approved the plan" in answer(planned, text, "Approve the plan")
-    assert approved(planned)
-    assert "Approved by: A. Author, " in (planned / "docs" / "plan" / "PLAN.md").read_text()
-
-
 @pytest.mark.adversarial
-def test_only_a_clear_question_about_this_plan_counts(planned: Path) -> None:
+def test_a_question_that_offers_the_approval_of_the_plan_is_refused(planned: Path) -> None:
+    """An answer in a prompt is no signature, so the user is not asked for one that counts."""
     text = question(planned.name)
     data = {"question": "Which data?", "options": [{"label": "A"}, {"label": "B"}]}
     for denied in (
+        ask(planned, text),
         ask(planned, "Shall we go on?"),
         ask(planned, "Is this plan good?", options=[{"label": "Approve"}, {"label": "No"}]),
         ask(planned, question("a wrong name")),
         ask(planned, text, multiSelect=True),
         ask(planned, text, options=[{"label": "Yes"}, {"label": "No"}]),
         ask(planned, text, more=[data]),
-        ask(planned, text, answers={text: "Approve the plan"}),
+        ask(planned, text, cwd=str(planned / "docs")),
         ask(planned, "Which data?", options=data["options"], answers={text: "Approve the plan"}),
     ):
         out = denied["hookSpecificOutput"]
         assert out["permissionDecision"] == "deny"  # type: ignore[index]
-        assert text in out["permissionDecisionReason"]  # type: ignore[index]
+        assert "`python3 tools/approve.py`" in out["permissionDecisionReason"]  # type: ignore[index]
     assert ask(planned, "Which data?", options=data["options"]) == {}
     assert ask(planned, "Which colors?", options=data["options"], multiSelect=True) == {}
-    assert "not to the last prompt" in answer(planned, text, "Approve the plan")
-    assert not approved(planned)
 
 
 @pytest.mark.adversarial
-def test_an_answer_counts_only_for_its_own_prompt_and_without_a_condition(planned: Path) -> None:
+def test_an_answer_to_a_question_records_no_approval(planned: Path) -> None:
+    """The hook that recorded an answer is gone, so running it by hand gains nothing."""
     text = question(planned.name)
-    for condition in (
-        {"annotations": {text: {"notes": "only after you remove step 2"}}},
-        {"annotations": {text: {"unanswered": "dismissed"}}},
-        {"response": "wait, drop step 2 first"},
-        {"afkTimeoutMs": 60000},
-    ):
-        ask(planned, text)
-        assert "came with a note" in answer(planned, text, "Approve the plan", **condition)
     ask(planned, text)
-    ask(planned, text, tool_use_id="p2")
-    assert "not to the last prompt" in answer(planned, text, "Approve the plan", prompt="p1")
-    assert not approved(planned)
-
-
-@pytest.mark.adversarial
-def test_the_approval_is_not_recorded_for_a_plan_that_changed(planned: Path) -> None:
-    text = question(planned.name)
-    plan = planned / "docs" / "plan" / "PLAN.md"
-    for changed in (plan, planned / "docs" / "plan" / "README.md"):
-        ask(planned, text)
-        with changed.open("a") as file:
-            file.write("\nLimit: 10 times more\n")
-        assert "changed while the question" in answer(planned, text, "Approve the plan")
-    plan.write_text(plan.read_text().replace("Status: draft", "Status: outline"))
-    ask(planned, text)
-    assert "it is an outline" in answer(planned, text, "Approve the plan")
+    notes = {text: {"notes": "yes, all of it"}}
+    assert answer(planned, text, "Approve the plan") == ""
+    assert answer(planned, text, "Approve the plan", annotations=notes) == ""
     for stdin in ("", "not json", '{"hook_event_name": "PostToolUse", "tool_response": "x"}'):
         assert run_hook("record_approval.py", planned, stdin).returncode == 0
     assert not approved(planned)
-
-
-def test_a_worktree_session_approves_the_plan_of_its_worktree(planned: Path) -> None:
-    user = ["-c", "user.name=t", "-c", "user.email=t@example.org"]
-    subprocess.run(["git", "add", "."], cwd=planned, check=True)
-    subprocess.run(["git", *user, "commit", "-qm", "x"], cwd=planned, check=True)
-    other = planned / ".claude" / "worktrees" / "plan-x"
-    subprocess.run(["git", "worktree", "add", "-q", str(other)], cwd=planned, check=True)
-    text = question(planned.name)
-    assert ask(planned, text, cwd=str(other / "docs")) == {}
-    assert "plan-x/docs/plan/PLAN.md" in answer(planned, text, "Approve the plan")
-    assert approved(other) and not approved(planned)
-    for cwd in (planned / "docs", planned.parent, planned / "no such folder"):
-        assert ask(planned, text, cwd=str(cwd)) == {}
-    assert "The user approved" in answer(planned, text, "Approve the plan")
-    assert approved(planned)
+    assert not (planned / "docs" / "plan" / "approvals.jsonl").exists()
+    assert not (planned / ".claude" / ".approval_question").exists()
+    settings = json.loads((HOOKS.parent / "settings.json").read_text())
+    assert "record_approval.py" not in json.dumps(settings["hooks"].get("PostToolUse", []))
+    assert "record_approval.py" in json.dumps(settings["hooks"]["PreToolUse"])
 
 
 def test_other_questions_are_not_held_to_the_fixed_words(planned: Path) -> None:
@@ -1078,46 +1033,6 @@ def test_other_questions_are_not_held_to_the_fixed_words(planned: Path) -> None:
     plan = planned / "docs" / "plan" / "PLAN.md"
     plan.write_text(plan.read_text().replace("Status: draft", "Status: approved"))
     assert ask(planned, "Do you approve adding this idea to the plan?", options=plain) == {}
-
-
-@pytest.mark.adversarial
-def test_the_question_of_another_project_in_the_outer_folder_is_left_to_it(planned: Path) -> None:
-    listed = planned.parent / ".claude" / "research-projects.json"
-    listed.parent.mkdir()
-    listed.write_text(json.dumps({"projects": {planned.name: {}, "second": {}}}))
-    assert ask(planned, question("second")) == {}
-    assert answer(planned, question("second"), "Approve the plan") == ""
-    assert ask(planned, question("third")) != {}
-    assert ask(planned, question(planned.name)) == {}
-    listed.write_text(json.dumps({"projects": {planned.name: {}, f"more/{planned.name}": {}}}))
-    assert "Two projects" in json.dumps(ask(planned, question(planned.name)))
-    assert not approved(planned)
-
-
-@pytest.mark.adversarial
-def test_an_agent_cannot_run_the_approval_hook(planned: Path) -> None:
-    hook = ".claude/hooks/record_approval.py"
-    for command in (
-        f"echo '{{}}' | python3 {hook}",
-        f"cd .claude/hooks && ./{Path(hook).name}",
-        "python3 -c 'import record_approval'",
-        f"uv run --no-project {hook} < e.json",
-        "python3 - <<'E'\nimport record_approval\nE",
-        "echo x > .claude/.approval_question",
-    ):
-        out = json.loads(record_guard(planned, bash(command)))
-        assert out["hookSpecificOutput"]["permissionDecision"] == "deny", command
-    for command in (
-        f"cat {hook}",
-        f"git add {hook}",
-        f"cat ./{hook}",
-        f"ruff check {hook}",
-        f"sed -n 1,9p {hook}",
-    ):
-        assert record_guard(planned, bash(command)) == "", command
-    marker = {"file_path": ".claude/.approval_question", "content": "{}"}
-    out = json.loads(record_guard(planned, {"tool_name": "Write", "tool_input": marker}))
-    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
 # -- a session opened in the folder around the project -------------------------------------
@@ -1252,7 +1167,7 @@ def test_each_guard_does_with_unreadable_input_what_its_documentation_says(proje
 CHECKS_TABLE = (HOOKS.parent.parent / "docs" / "rules" / "change-scope.md").read_text()
 
 
-def test_an_owner_who_types_the_approval_is_sent_to_the_question_prompt(working: Path) -> None:
+def test_an_owner_who_types_the_approval_is_sent_to_the_signing_command(working: Path) -> None:
     """The refusal and rule 5.0 name the route for a typed instruction to approve the plan."""
     write_plan(working, status="draft")
     event: dict[str, object] = {
@@ -1262,8 +1177,8 @@ def test_an_owner_who_types_the_approval_is_sent_to_the_question_prompt(working:
     }
     out = json.loads(record_guard(working, event))
     reason = out["hookSpecificOutput"]["permissionDecisionReason"]
-    assert "typed instruction" in reason and "question prompt" in reason, reason
-    assert "approve plan --by" in reason
+    assert "typed instruction" in reason and "`python3 tools/approve.py`" in reason, reason
+    assert "An agent cannot sign" in reason
     rule = (HOOKS.parent.parent / "docs" / "rules" / "sequencing.md").read_text()
     assert "typed instruction" in rule
 
@@ -1286,9 +1201,10 @@ Status: approved
 def test_stop_gate_asks_no_review_while_a_setup_row_is_in_work(project: Path) -> None:
     """A setup row needs lint and its done-condition (change-scope.md 3.2); others need review."""
     (project / "tools").mkdir()
-    for name in ("step_record.py", "plan_steps.py"):
+    for name in ("step_record.py", "approvals.py", "plan_steps.py"):
         (project / "tools" / name).write_text((TOOLS / name).read_text())
     (project / "docs" / "plan" / "PLAN.md").write_text(SETUP_PLAN)
+    adopt(project)  # the user signs the plan that the text states as approved
     assert step_tool(project, "new", "1", "ci", "--from-plan").returncode == 0
     (project / "src" / "pkg" / "a.py").write_text("X = 1\n")
 
@@ -1469,6 +1385,7 @@ def test_a_record_without_a_registration_is_restored_by_its_done_condition(
     text = record.read_text().replace("Status: draft", "Status: approved", 1)
     start, end = text.index("### Investigation"), text.index("## Result")
     record.write_text(text[:start] + text[end:])
+    sign_record(working, record.name)  # the user approved the record as it now reads
     out = compact(working)
     assert "03-scorer.md (Step 3: The scorer runs) has no registration" in out, out[-600:]
     assert "Done when: `make score` exits 0" in out
