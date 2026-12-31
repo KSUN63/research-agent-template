@@ -131,7 +131,7 @@ folders that are newer than the tag stay.
 **4.3 is done and merged into `dev` (#53).** The owner asked for it on 2026-12-30 and chose to
 keep Python 3.9 as the oldest `python3`.
 
-**4.4 is built and waits for the merge of its pull request.** The owner asked for it on
+**4.4 is built and waits for the merge of its pull request (#55).** The owner asked for it on
 2026-12-30, after the fix of the hooks under Python 3.9.
 
 | Task | What to do | Done when | Waits for |
