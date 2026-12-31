@@ -4,6 +4,12 @@ This is the proposal for item L40 of `plan.md`, written on 2026-12-30. It is a r
 was proposed, and it is not a plan. Nothing under `template/` is changed until the owner has
 chosen.
 
+## What the owner chose
+
+On 2026-12-30 the owner chose the three recommended options: 1C for the review record, 2C for
+the reported number, and 3A for the end of a job. The text below is the proposal as the owner
+read it.
+
 ## What I recommend, and what I ask you to decide
 
 I recommend one option for each of the three gaps, and I ask you to confirm or change each
