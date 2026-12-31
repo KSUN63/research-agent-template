@@ -193,28 +193,42 @@ properties:
 
 **A check is not changed by the work that it judges.** Once a check is committed it is locked:
 the tests, the tools, the hooks, the CI workflow, the pre-commit configuration, and the
-settings of ruff, mypy and pytest in `pyproject.toml` (`tools/check_locks.py`). Two things
-open a check, and both come from a person before the edit:
+settings of ruff, mypy and pytest in `pyproject.toml` (`tools/check_locks.py`). Four things
+open a check:
 
 - the approved registration names it in the row `Checks that change` of its Discretion part.
   A setup row has no such part, and writes `Checks that change:` and the files at the end
   of its `Done when` cell;
-- the user signed an exception that names the file or its folder, as after an update of the
-  template: `python3 tools/approve.py exception tests/ tools/ --reason "<why>"`. The exception
-  counts for the commit that brings it and for no later one.
+- the task of the row names it in the column `Checks` of the Tasks table, which the user
+  approved with the task (`sequencing.md` 5.8);
+- inside a task that the user approved, the agent records why the check changes:
+  `python3 tools/tasks.py note <path> --reason "<why>"`. The entry holds the path, a hash of
+  the file before and after the change, the task, the row and the reason, and it counts for
+  the commit that brings it and for the file as the entry states it. The user reads the entry
+  when they accept the task;
+- outside every task in work, the agent runs the same command, and the entry is then a
+  request that `python3 tools/approve.py` lists for the user, as after an update of the
+  template: `python3 tools/tasks.py note tests/ tools/ --reason "<why>"`. The change counts
+  once the user approved it, for the commit that brings the approval and for no later one.
 
 A plan whose row names a committed test under `Tests`, and does not open it in one of the two
-ways of the first point, is not approved: `step_record.py approve plan` refuses it, and
-`plan_map.py check` says so earlier.
+ways of the first point, is not approved: `python3 tools/approve.py` does not list it for the
+user, and `plan_map.py check` says so earlier.
 
 A new test in a new file needs neither. It is locked from its first commit, so a step that
 expects to work on its own tests after a commit names them too. A check that turns out to be
-wrong during the work is a stop (5.10, second edge): report it, and do not correct it.
+wrong during the work is a stop for a row outside the tasks (5.10, second edge): report it,
+and do not correct it. Inside an approved task the agent may correct it with the record
+above.
 
 A row of the decision log in `docs/plan/README.md` records the reason for the reader. It
 opens no check by itself, because every author can write one. The same holds for a frozen
-value: its change needs the row of the decision log and an exception that the user signed
-(`tools/check_frozen.py`).
+value: its change needs the row of the decision log, and either the recorded reason of
+`tools/tasks.py note` inside an approved task or the user's approval outside one
+(`tools/check_frozen.py`). **Which frozen values a task may change is not limited:** a value
+that another task relies on can be changed with a record, and the results that were recorded
+under the old value then need a new run. The record names the file and both of its states,
+so the user sees the change at the acceptance.
 
 **The rules that are repeated most are counted.** The gate `rules` of `tools/baseline.py`
 finds an error that is caught and ignored, a number returned in place of an error, a test

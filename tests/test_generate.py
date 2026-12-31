@@ -368,16 +368,17 @@ class TrialProject:
         self.root = root
 
     def sign_as_user(self) -> None:
-        """Sign what the plan states, as the user of the project does in their own terminal.
+        """Record the user's approval of what the plan states, as their answer does.
 
-        A line `Status: approved` approves nothing by itself. The key is made for this test
-        and has no passphrase, which the tool accepts only where the variable says so.
+        A line `Status: approved` approves nothing by itself. The program calls the function
+        that the hook of the question prompt calls once the user has answered `Approve`.
         """
-        key = self.root.parent / "approval-key"
-        made = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)]
-        subprocess.run(made, check=True, capture_output=True)
-        env = {"APPROVAL_KEY": str(key), "APPROVAL_UNPROTECTED_KEY": "1"}
-        done = run(self.root, "python3", "tools/approve.py", "--by", "A. Person", "adopt", **env)
+        program = (
+            "import sys; sys.path.insert(0, 'tools'); from pathlib import Path; import approve; "
+            "root = Path('.').resolve(); found = approve.Desk(root).adoptable(); "
+            "sys.exit(0 if found and approve.record(root, found, 'A. Person') else 1)"
+        )
+        done = run(self.root, "python3", "-c", program)
         assert done.returncode == 0, done.stdout + done.stderr
 
     def step(self, *args: str, where: Path | None = None) -> subprocess.CompletedProcess[str]:

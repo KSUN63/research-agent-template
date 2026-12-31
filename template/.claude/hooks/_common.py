@@ -639,7 +639,7 @@ def phase(root: Path) -> tuple[str, list[str]]:
         if not step_record.plan_approved(root):
             return "planning", [
                 "docs/plan/PLAN.md states `Status: approved`, and docs/plan/approvals.jsonl "
-                "holds no approval of the plan that the user signed (the user runs "
-                "`python3 tools/approve.py`)"
+                "holds no approval of the plan by the user (`python3 tools/approve.py` "
+                "lists what waits for them)"
             ]
     return "implementation", []

@@ -31,78 +31,46 @@ old goal, and the next report states in its re-evaluation that the goal changed.
 | `steps/` | One record per step: the expectation before the work, the result, the analysis, and the consequence for the plan. `/register-step` and `/reevaluate` write them. |
 | `ci.md` | What CI runs, and the proof that CI fails on a broken commit. |
 | `frozen/` | Values that must not change during a run. |
-| `approvals.jsonl` | The approvals that the user signed, one line each. Only `tools/approve.py` and `tools/step_record.py` write it. See **Approvals** below. |
+| `approvals.jsonl` | The user's approvals, one line each. Only the tools write it. See **Approvals** below. |
+| `task-log.jsonl` | What agents decided inside the tasks that the user approved, one line each: a registration that was locked, a row that was dropped, a file that changed with its reason, a stop, an endpoint. Only `tools/tasks.py` and `tools/step_record.py` write it. |
 | `gaps-<date>.md` | Output of `/gap-analysis`, one per checkpoint. |
 
 ## Approvals
 
-Every approval of this project is one line of `approvals.jsonl` in this folder, signed with
-the key of an approver (`docs/rules/sequencing.md` 5.8). The file is committed, and the
-tools read it. The lines `Status: approved`, `Approved by`, `Registered` and
-`Plan reviewed by` in the plan and in the step records repeat for the reader what was
-signed, and count only with their entry.
+Every approval of this project is one line of `approvals.jsonl` in this folder
+(`docs/rules/sequencing.md` 5.8). The file is committed, and the tools read it. The lines
+`Status: approved`, `Approved by`, `Registered` and `Plan reviewed by` in the plan and in the
+step records repeat for the reader what was approved, and count only with their entry.
 
-| Command, run by the user in a terminal of their own | What it does |
-| --- | --- |
-| `python3 tools/approve.py setup` | Creates the key when there is none, asks for its passphrase, and names it in the file. Run it once, before the first plan |
-| `python3 tools/approve.py` | Lists everything that waits for a signature, and warns when the file names a key that is not the user's |
-| `python3 tools/approve.py sign all` | Signs the list with one passphrase; `sign 1 3` signs the numbered items |
-| `python3 tools/approve.py exception <paths> --reason "<why>"` | Allows one change of a frozen value or of a committed check, in the commit that brings the entry |
-| `python3 tools/approve.py reaches <row> --reason "<why>"` | Confirms that a row which was accepted as a dead end reaches the end goal after all |
-| `python3 tools/approve.py setup --add <file.pub> --name "<name>"` | Names the key of a second person as an approver's |
-| `python3 tools/approve.py adopt` | Signs, once, the approvals that a project states as text from the time before signatures |
-| `python3 tools/approve.py check` | Says who may sign and which lines of the file do not count |
+**You approve tasks, and one answer is enough.** The agent shows you what waits and asks one
+question in the question prompt. The question names the folder of the project and a request
+number, and it lists what your answer covers. `Approve` records the approval of every listed
+item; any other answer, or an answer with a note, records nothing.
 
-**The key.** It is `~/.ssh/research_approval_ed25519` unless the variable `APPROVAL_KEY` or
-the untracked file `.local/approval-key` names another file, so one key can serve every
-project of a user. The key has a passphrase, and the tool does not sign with a key that has
-none. Keep the passphrase out of every file that a session can read, and do not load the key
-into `ssh-agent`: a program that can use the key can approve in the user's name. Signing
-needs a terminal on the machine that holds the key, so an approval cannot be given from a
-chat or from a phone.
+| Command | Who runs it | What it does |
+| --- | --- | --- |
+| `python3 tools/approve.py` | Anyone | Lists everything that waits for you, with what each item covers and how it differs from your last approval |
+| `python3 tools/approve.py ask` | The agent | Prints the question that the agent asks you; `ask 1 3` asks for the numbered items only |
+| `python3 tools/approve.py sign all` | You, in a terminal of your own | Approves the list after a typed `yes`, without a session; `sign 1 3` approves the numbered items |
+| `python3 tools/approve.py adopt` | Anyone | Lists the approvals that a project states as text from the time before the file; the agent asks with `ask adopt` |
+| `python3 tools/approve.py check` | Anyone | Names every line of the two files that does not count |
+| `python3 tools/tasks.py report <task>` | Anyone | Prints what you read before you accept a task: each result, each dropped row and each recorded change, with its reason |
 
-**A lost key or a forgotten passphrase.** No entry can be signed any more, and the entries
-that exist still count. A second approver, when the file names one, adds the new key with
-`setup --add`. Otherwise the user removes `approvals.jsonl` in a commit of their own, runs
-`setup` with the new key, and then `adopt`, which lists what the plan and the records state
-as approved and signs it once. The check `tools/step_record.py check` fails for the change
-that replaces the file, at the commit and in CI, because it cannot tell this replacement from
-one that an agent made. The user makes that one change over the failing check, with
-`git commit --no-verify`, and records it in the decision log.
+**What an approval of a task covers.** Inside the task an agent adds, starts, rewords and
+drops rows without asking you, and it changes a frozen value, a committed check or a file
+outside the folders of the task when it records the reason. It comes back to you when the
+text of the task changes, when the budget is used up, when the endpoint cannot be reached,
+when an accepted task is to be opened again, and for the permission to merge. At the endpoint
+you accept the task once, against the report.
 
-**A foreign key.** In a project where nobody has signed yet, the first key that signs is
-taken on trust. When the user's command warns that the file names a key that is not theirs,
-and no other person works on the project, nothing in the file is the user's approval. The
-user then reads the plan and the records as drafts, sets back to `Status: draft` what they
-do not approve, and replaces the file as for a lost key.
+**What the file cannot show.** No entry proves that a person gave the answer
+(`docs/rules/change-scope.md`, the last paragraphs of 3.6). Each approval is a dated line in
+the diff of `approvals.jsonl`, so read that diff with each pull request: an approval that you
+did not give stands there with its date. A line that was changed or removed makes
+`tools/step_record.py check` fail, at the commit and in CI.
 
-**Two branches.** `.gitattributes` merges the file line by line, so the entries of two
+**Two branches.** `.gitattributes` merges both files line by line, so the entries of two
 branches both count after a merge.
-
-## The user's own plan
-
-What the user had in mind at the start, in the user's words, as `/onboard` recorded it. It is
-a source for the parts below, and it is not edited later.
-
-`not-verified`
-
-## Lines of work
-
-The user's plan as `/onboard` wrote it back and the user confirmed it, before anything was
-investigated. A change that a finding forced later, and that the user accepted, is made here
-too; **The user's own plan** keeps the first words. A line of work does not need the result of another line to start. Each line
-lists its steps, marks the ones that are runs, and says where it meets the others. A task
-with one line says so.
-
-`not-verified`
-
-## Budget
-
-Where the work may run, and how much computing, money or time it may use in all. The user
-gives it, and every run counts against it. Accounts and partitions are in the untracked file
-`.local/environment.json`. The research map shows the line below.
-
-Limit: `not-verified`
 
 Rows in work at once: 3
 
@@ -110,8 +78,9 @@ The line above is how many rows of the plan may be in work at the same time, eac
 worktree (`docs/rules/sequencing.md` 5.1). Where a row holds several tickets, each ticket in
 work counts. Every row in work spends from the limit above.
 `tools/step_record.py` reads the line, and without it one row runs at a time. The line counts
-up to the number that the user signed: the approval of the plan signs it as it reads then, and
-a higher number counts once the user signed it with `python3 tools/approve.py`. It is also the
+up to the number that the user approved: the approval of the plan covers it as it reads then,
+and a higher number counts once the user approved it, for which `python3 tools/approve.py`
+lists it. It is also the
 number of agents that a long run dispatches at once (5.12). Three is the default, and four is
 the practical limit on one subscription.
 
@@ -133,7 +102,7 @@ Answers that hold for the whole project. Machine-specific answers are in the unt
 | Which data may be used here, and under which terms? | `not-verified` | — |
 | Is any data unreleased, embargoed or license-restricted? | `not-verified` | — |
 | May the agent push branches and open pull requests? | `not-verified` | — |
-| May the agent merge a finished row that is not load-bearing into the default branch? A long run stops at the first row that needs a merge unless the answer opens with yes and the user signed it (`python3 tools/approve.py`) | `not-verified` | — |
+| May the agent merge a finished row that is not load-bearing into the default branch? A long run stops at the first row that needs a merge unless the answer opens with yes and the user approved it (`python3 tools/approve.py` lists it) | `not-verified` | — |
 | Who else works in this repository? | `not-verified` | — |
 | Under which license is the project shared? Asked before it is first shared, not earlier | `not-verified` | — |
 | Where is the ledger under `runs/` backed up? | `not-verified` | — |
@@ -150,9 +119,11 @@ Things that an agent must ask and must not infer, with the result of a wrong gue
 ## Decision log
 
 Decisions that would otherwise be discussed again, with the reason and the date. Every
-change under `frozen/` has an entry here in the same commit, and an exception that the user
-signed with `python3 tools/approve.py exception`; `tools/check_frozen.py` checks both. A row
-here allows nothing by itself, because every author can write one.
+change under `frozen/` has an entry here in the same commit. It also has a reason that the
+agent recorded with `python3 tools/tasks.py note <path> --reason "<why>"`: inside a task that
+the user approved the record is enough, and outside one the user approves it.
+`tools/check_frozen.py` checks both. A row here allows nothing by itself, because every author
+can write one.
 
 | Date | Decision | Reason |
 | --- | --- | --- |

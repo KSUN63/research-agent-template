@@ -169,7 +169,7 @@ def test_a_row_of_the_decision_log_opens_no_check(repo: Path) -> None:
     assert done.returncode == 1 and "tasks.py note" in done.stderr
 
 
-def test_a_signed_exception_that_names_the_check_or_its_folder_opens_it(repo: Path) -> None:
+def test_an_exception_that_the_user_approved_opens_the_check_or_its_folder(repo: Path) -> None:
     (repo / TEST).write_text("x = 2\n")
     (repo / OTHER).write_text("x = 2\n")
     exception(repo, "src/")

@@ -107,11 +107,12 @@ be lost without it. Followed upward, it ends at the user's own words for the end
 
 ## Change 5: the approval covers each row, and what waits on the user is visible
 
-**State: 5.1 and 5.2 are done and merged into `dev` (#50). 5.3 is built and waits for the
-owner's word in its pull request (#59). 5.4 is designed and not built.** The approval of a
+**State: 5.1 and 5.2 are done and merged into `dev` (#50). 5.3 and 5.4 are built in one pull
+request (#59), which waits for the owner's word.** The approval of a
 plan now covers the text of each row that it held, and one command lists everything that waits on
-the user, with the age of each item. With 5.3, an approval is an entry that the user signs, so
-an agent cannot produce one.
+the user, with the age of each item. With 5.3 and 5.4, the user approves tasks with one answer,
+an agent decides inside an approved task and records what it decided, and every approval is an
+entry of a file that only grows.
 
 **What it fixes.** A trial run showed two things. An agent could add a row to an approved plan, or
 reword one, and `step_record.py new <row> <name> --from-plan` would then create a locked record
@@ -123,8 +124,8 @@ the runs that show the holes and the runs that show them closed, is `diagnostics
 | --- | --- | --- | --- |
 | 5.1 | Write one line `Row approved` per row when the plan is approved, refuse `--from-plan` for a row that no line covers, and add `approve row --row <n> --by "<name>"` for a row that was added or reworded afterwards | `--from-plan` refuses an added row, a reworded registration and a weakened setup cell, and names the command. The command refuses a row that already has a record. The guard denies an agent that writes or removes such a line. A plan approved before these lines existed keeps working. **Merged into `dev` (#50); not yet seen in a live run** | — |
 | 5.2 | `tools/waiting.py`: the records awaiting acceptance, the unanswered decisions, the raised queue items, the marginal work with no approved breakdown and the rows the approval no longer covers, oldest first, each with its age and the command that settles it | The tool prints the five kinds with their ages and exits 0 on a project where nothing waits. The SessionStart hook prints the count and the oldest age, and `/work` and `/reevaluate` name the items that are older than the run. **Merged into `dev` (#50); not yet seen in a live run** | — |
-| 5.3 | Make the user's approval something that an agent cannot produce (item L39). Every approval, acceptance, exception, cap and permission is an entry of `docs/plan/approvals.jsonl` that the user signs with an SSH key, which has a passphrase, through `python3 tools/approve.py`. The owner chose this design on 2026-12-30, and `diagnostics/approval-by-user/` holds the proposal, the replay and the results | Each of the eight routes of section 2 of the independent review has a test in `template/tests/` that fails on `dev` at 4ae1e12 and passes with the change. The replay shows 16 of 16 parts open before and 0 of 16 after. **In review (#59), not merged; no live Claude Code session ran** | — |
-| 5.4 | Let one approval cover a task with a stated endpoint, after the owner's request of 2026-12-30. Inside an approved task an agent registers and concludes rows without the user, and the tool locks each expectation before the work. The events that leave the task, and what the acceptance of a task shows, are in part A of `diagnostics/approval-by-user/proposal.md` | The second pull request of the two that the owner asked for. **Designed, not built** | 5.3 |
+| 5.3 | Close the eight routes by which an agent could produce the user's approval (item L39). Every approval, acceptance, exception, cap and permission is an entry of `docs/plan/approvals.jsonl`. The user gives it with one answer to the question that `python3 tools/approve.py ask` prints, which a hook records, or with a typed `yes` in a terminal of their own. The owner first chose signed entries and corrected that to the click on 2026-12-30; `diagnostics/approval-by-user/` holds the proposal with both decisions, the replay and the results | The replay shows 16 of 16 parts of the eight routes open on `dev` at 4ae1e12 and 0 of 16 with the change, and each route has a test in `template/tests/`. **In review (#59), not merged.** Three ways stay open by the owner's choice of the click, and the pull request names them: a script that sends the hook an answer that nobody gave, a script that calls the function that writes the entry, and a script that gives the terminal command a terminal. Each leaves a dated entry in the diff of the file. No live Claude Code session ran | — |
+| 5.4 | Let the user approve tasks and not rows, after the owner's request and decisions of 2026-12-30. A plan holds a table `## Tasks` with an endpoint, the folders, a budget and the checks of each task. Inside an approved task an agent adds, starts, rewords and drops rows, goes on after a result, and changes a frozen value, a committed check or a file outside the folders, and `tools/tasks.py` records each decision in `docs/plan/task-log.jsonl`. The agent stops the task when its budget is used up or its endpoint cannot be reached. The user accepts a task once, against a report of every result, dropped row and recorded change | `template/tests/test_tasks.py` holds 21 tests, and `diagnostics/approval-by-user/task-walk.txt` records one plan with two tasks from the approval to the acceptance, with two answers of the user. **In review (#59), built with 5.3 in one pull request as the owner chose, not merged; no live Claude Code session ran** | 5.3 |
 
 ## Upkeep of this repository
 
@@ -177,26 +178,33 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
 - `tickets.py end` asks for a review record of the committed work, with the lines `reviewed-state`
   and `reviewed-by`, from every ticket that is not marginal and not in a setup row. A ticket that had
   ended before the update and is not merged yet is asked for it too, and is reopened for it.
-- Approvals are signed (task 5.3). After the update, the user runs `python3 tools/approve.py setup`
-  once in a terminal of their own, which creates their approval key and asks for a passphrase.
-  Then `python3 tools/approve.py adopt` lists the approvals that the plan and the step records
-  state as text, and signs them once. Until then the plan reads as not approved, its step
-  records read as drafts, and no row starts. `adopt` leaves out a row whose text changed after
-  its line `Row approved` was written, and the user approves that row by itself.
+- Approvals are entries of `docs/plan/approvals.jsonl` (tasks 5.3 and 5.4). After the update,
+  `python3 tools/approve.py adopt` lists the approvals that the plan and the step records state
+  as text. The user confirms them once, with the agent's question or by running that command in
+  a terminal of their own. Until then the plan reads as not approved, its step records read as
+  drafts, and no row starts. `adopt` leaves out a row whose text changed after its line
+  `Row approved` was written, and the user approves that row by itself.
+- The user approves with one answer to the question that `python3 tools/approve.py ask` prints,
+  and the hook `record_approval.py` records it. The update changes `.claude/settings.json` for
+  that hook. The commands `step_record.py approve` and `accept` now need a terminal and a typed
+  `yes`, and the record guard denies them to an agent.
+- A plan from before the update has no `## Tasks` table, and it goes on working row by row. To
+  approve by task, a planning session adds the table and a column `Task` to the Steps table,
+  and the user approves the tasks. Inside an approved task no row and no record waits for the
+  user, and `docs/plan/task-log.jsonl` holds what the agents decided. `.gitattributes` merges
+  that file line by line.
 - The update changes committed tests, tools and hooks, which are locked checks. A row of the
-  decision log no longer opens them. The user signs an exception in the commit of the update:
-  `python3 tools/approve.py exception tests/ tools/ .claude/ contracts/ .github/ --reason
-  "template update"`. A change of a frozen value needs such an exception too, beside its row
-  of the decision log.
-- The question prompt no longer approves a plan, and the hook that recorded the answer is
-  gone. The lines `Row approved` and `Breakdown approved` are neither written nor counted.
-  `adopt` does not carry over the approval of marginal work, which nobody reviews:
-  `python3 tools/approve.py` lists each row that holds some, and the user signs it there. Until
-  then that work is reviewed like the rest.
-- The cap of rows in work and the answer on merging count as far as the user signed them. A
-  project that never signed runs one row at a time, and its lead does not merge.
-- Signing needs `ssh-keygen` and a terminal on the machine that holds the key. An approval
-  cannot be given from a chat or from a phone.
+  decision log no longer opens them. The user records the reason and approves it in the commit
+  of the update: `python3 tools/tasks.py note tests/ tools/ .claude/ contracts/ .github/
+  --reason "template update"`, and then the approval of what `python3 tools/approve.py` lists.
+  Outside every task, a change of a frozen value needs the same, beside its row of the decision
+  log.
+- The lines `Row approved` and `Breakdown approved` are neither written nor counted. `adopt`
+  does not carry over the approval of marginal work, which nobody reviews:
+  `python3 tools/approve.py` lists each row that holds some, and the user approves it there.
+  Until then that work is reviewed like the rest.
+- The cap of rows in work and the answer on merging count as far as the user approved them. A
+  project without such an approval runs one row at a time, and its lead does not merge.
 - The three guards that protect a result block the tool call when they cannot start, stop with
   an error or reach their timeout. This needs Claude Code 2.1.295 or later, and an older version
   lets the call go ahead as before. A project whose session opens in the folder around it runs
@@ -214,23 +222,27 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
   check that a claim is true, and an agent that leaves out both columns is not asked for a chain.
   The plan critic is.
 - A tool cannot tell whether a review took place.
-- An approval is as much the user's as the passphrase of their key is. Nothing checks that the
-  user read what they signed, that the passphrase is hard to find or guess, or that the key was
-  never loaded into `ssh-agent`.
-- In a project where nobody has signed yet, the first key that signs is taken on trust, so an
-  agent could name a key of its own before the user does. The user's own command then warns
-  that the file names a key that is not theirs, and `setup` refuses. `/onboard` asks the user
-  to run `setup` before the planning session.
+- Nothing proves that a person gave an approval. The owner chose the click over a signature, so
+  an agent that sets out to approve in the user's name can do it. A script can send the hook an
+  answer, call the function that writes the entry, or give the terminal command a terminal, and
+  a hook that the agent adds can fill in the answer. Each leaves a dated entry in the diff of `docs/plan/approvals.jsonl`, and no entry can
+  be changed or removed without the check failing. The entries keep the fields `key` and
+  `signature` empty, so a signature can be added later without a change of the format.
+- Nothing checks that the user read what they approved, or that a reason which an agent
+  recorded inside a task is a good one. The user judges the reasons when they accept the task.
+- Nothing measures the budget of a task. The agent declares that it is used up.
+- Inside an approved task an agent may change any frozen value or committed check with a
+  record, also one that another task relies on. The acceptance of the task shows the change.
 - An agent that can write files can change the tools that read the approvals. The change is in
   the diff, the tools are locked checks, and CI runs the committed ones.
-- A lost key or a forgotten passphrase means a new approvals file, which the user commits over
-  a failing check. A key cannot be withdrawn by itself.
 - An agent can put `Status: approved` back on a plan that the user approved and that was set
-  to draft, as long as no row changed. No row gains an approval in that way.
-- The status cell of a row in the Steps table is not signed. The maps and the report read the
+  to draft, as long as no task and no row outside the tasks changed. Nothing gains an approval
+  in that way.
+- The status cell of a row in the Steps table is no approval. The maps and the report read the
   step records.
-- Signed approvals were tested by script and by a replay of the review's routes. No live
-  Claude Code session has tried them, and the oldest OpenSSH that works was not looked up.
+- Approval by task and by click was tested by script, by a replay of the review's routes and by
+  a walk-through of one plan. No live Claude Code session has tried it, so it is not confirmed
+  that a real question prompt sends the hook the fields that the tests send.
 - The state of a review leaves out what closing writes, such as the handoff note and the step record.
   A result that stands only there may change after the review without being noticed.
 - Rows in work on another machine are not counted against the cap, and two starts at the same
@@ -290,7 +302,7 @@ that were already built are left out.
 | L36 | `tools/waiting.py` sorts by age alone. An item that blocks an open row and one that blocks nothing are the same to it, beyond the sentence that each line states | Task 5.2 |
 | L37 | A record that is accepted with an undecided verdict frees the next row, so an agent that writes "the run did not finish" and has it accepted carries on. Whether that is right is question 7 | Task 5.1 |
 | L38 | **The Python 3.9 part is built in #53 (task 4.3 there), which also fixes a third line, in `tools/memory.py`. Task 4.4 makes the three guards of a result block the call when they cannot run; a gate at `Stop` that cannot start still does not block.** Under Python 3.9 every hook stops at import and Claude Code lets the call go on, and the plan tools stop once a plan holds a ticket. `.claude/hooks/_shell.py` imports `pairwise` and `tools/plan_steps.py` calls `zip(..., strict=True)`, which both need Python 3.10, while the guides name 3.9 as the minimum. The hook tests run under the interpreter of the test run and not under `python3`. Section 1 of `diagnostics/independent-review/README.md` | Independent review: MEM-1, REG-2, MAP-1, GATE-1, SUB-8 |
-| L39 | **Built as task 5.3, in review (#59), not merged.** An agent could produce the user's approval. It could write an approved record with its own expectation, run `approve` and `accept` as `python3 -m step_record`, write `Status: approved` with `sed`, change the table cells of an approved row, reverse an accepted dead end with one Amendments line, and clear the frozen and lock checks with a decision-log row. The owner chose signed approvals on 2026-12-30: an approval counts only as an entry that the user signed with the passphrase of their key. What stays open is listed under **Known limits** of the release | Independent review: REG-1, REG-3, REG-4, REG-5, REG-6, REG-10, SUB-1, SUB-6, GATE-2, GATE-3 |
+| L39 | **Built as tasks 5.3 and 5.4, in review (#59), not merged.** An agent could produce the user's approval. It could write an approved record with its own expectation, run `approve` and `accept` as `python3 -m step_record`, write `Status: approved` with `sed`, change the table cells of an approved row, reverse an accepted dead end with one Amendments line, and clear the frozen and lock checks with a decision-log row. The eight routes are closed in the replay. On 2026-12-30 the owner corrected their first choice of signed approvals: the user approves tasks with one click, and an agent decides inside an approved task as long as it records what it did. Three ways to record an approval by script stay open by that choice, and they are listed under **Known limits** of the release | Independent review: REG-1, REG-3, REG-4, REG-5, REG-6, REG-10, SUB-1, SUB-6, GATE-2, GATE-3 |
 | L40 | The proof of success comes from the agent that did the work. The author writes the lines that show a review took place, no agent recomputes a reported number from the raw output, the dispatcher trusts files under `.local/` that every agent can write, and a row with the status `closed` counts as finished without a record. This widens question 6 and joins L1, L3 and L30. Section 3 | Independent review: SUB-2, SUB-3, SUB-4, SUB-10, REG-9, MAP-4 |
 | L41 | The plan reader takes a `Blocked by` cell that it cannot read as "no blocker", so the row is dispatched early, and it never names a circle of row dependencies. Sections 2 and 5 | Independent review: MAP-2, MAP-8 |
 | L42 | Files that parallel rows share, beyond L34. Feedback notes get the same id in two worktrees, the append-only check of `feedback.py` and `runs.py` fails falsely after a merge of the base branch, the Status cells and the generated map pages conflict at merge, a row gives up its folders when it ends and not when it is merged, and rows that each add an endpoint share one unit file. Section 4 | Independent review: MEM-2, MEM-5, REG-8, MAP-5, SUB-7, SUB-9 |

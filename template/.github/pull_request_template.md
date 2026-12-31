@@ -30,5 +30,6 @@
 - [ ] Attempt entries: `memory/attempts.jsonl` ids … (failed attempts included).
 - [ ] Step record: locked before the work (by the approved plan row, or by a person's approval), registration unchanged, analysis written; accepted, or `confirmed` and awaiting acceptance.
 - [ ] New lines of `python3 tools/baseline.py declared` are listed under Changes, each with its reason: an error that is ignored on purpose.
-- [ ] No frozen value changed, or the decision log has the entry and the user signed the exception.
+- [ ] No frozen value changed, or the decision log has the entry, and `tools/tasks.py note` recorded the reason inside an approved task or the user approved the change.
+- [ ] The diff of `docs/plan/approvals.jsonl` holds only approvals that the user gave, and `docs/plan/task-log.jsonl` lost no line.
 - [ ] No data file, run output or unrelated formatting.

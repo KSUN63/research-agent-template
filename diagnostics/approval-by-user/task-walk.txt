@@ -1,0 +1,106 @@
+== 1. The user approves the tasks, with one answer ==
+- the agent starts row 2 before any approval
+    -> ALLOWED, exit 1: FAIL row 2 cannot start now: task 1 is not approved as it now reads. The user approves a task, and a change of its text needs them again. Show the user what `python3 tools/approve.py` lists and ask them with the question that `python3 tools/approve.py ask` prints (sequencing.md 5.8).
+- the user reads what waits and answers `Approve`
+    -> exit 0: The user approved 2 item(s), and this hook recorded the approval as A. Author in docs/plan/approvals.jsonl. Commit that file with the files that it covers.
+       What the user read first:
+       exit 0: 2 item(s) wait for the user's approval.
+       
+         1. The plan: docs/plan/PLAN.md as it now reads, with 2 task(s), 1 row(s) outside the tasks, its settings and the answers that it states
+              task 1: new, never approved before
+        
+
+== 2. Inside task 1 the agent starts rows and goes on after a result ==
+- the agent starts row 2
+    -> ALLOWED, exit 0: docs/plan/steps/02-tried.md was created from row 2 of docs/plan/PLAN.md and is locked by the tool inside task 1, which the user approved. The work may start; no further approval is needed.
+- step_record.py check --staged
+    -> exit 0: 1 step records; 0 compared with an earlier version
+- the agent starts row 3, which waits for row 2
+    -> ALLOWED, exit 0: docs/plan/steps/03-table.md was created from row 3 of docs/plan/PLAN.md and is locked by the tool inside task 1, which the user approved. The work may start; no further approval is needed.
+
+== 3. The agent adds a row to the task, and drops it later with a reason ==
+- the agent starts the row that it added
+    -> ALLOWED, exit 0: docs/plan/steps/05-second.md was created from row 5 of docs/plan/PLAN.md and is locked by the tool inside task 1, which the user approved. The work may start; no further approval is needed.
+- the agent drops row 5 without a reason, by a command
+    -> ALLOWED, exit 1: FAIL --reason states why the row is dropped.
+- the agent drops row 5 with a reason
+    -> ALLOWED, exit 0: Row 5 is dropped, and docs/plan/task-log.jsonl holds the reason. The user reads it when they accept the task. Commit both files.
+
+== 4. The agent changes a frozen value and records why ==
+- the agent changes the tolerance
+    -> ALLOWED, exit 0: 
+- check_frozen.py --staged, before the record
+    -> exit 1: 6 changed files; frozen files changed: 1; decision log changed: yes; without a recorded reason that counts: 1
+         FAIL docs/plan/frozen/example.yaml changed, and nothing allows it. Record the change as the file now reads with `python3 tools/tasks.py note <path> --reason "<why>"`, and commit docs/plan/task-log.jsonl with it. Inside a task that the user approved, that entry is enough. Outside one, the user allows
+- the agent records the change
+    -> ALLOWED, exit 0: docs/plan/task-log.jsonl holds the change of docs/plan/frozen/example.yaml. It belongs to task 1, so the checks accept the change in the commit that also brings this entry.
+- check_frozen.py --staged, after the record
+    -> exit 0: 6 changed files; frozen files changed: 1; decision log changed: yes; without a recorded reason that counts: 0
+- step_record.py check --staged
+    -> exit 0: 3 step records; 1 compared with an earlier version
+
+== 5. A row of task 2 waits for the user after a contradicted result of task 1 ==
+- step_record.py check --staged
+    -> exit 0: 3 step records; 3 compared with an earlier version
+- the agent starts row 4 of task 2, which waits for rows 2 and 3
+    -> ALLOWED, exit 1: FAIL row 4 cannot start now:
+         row 4 waits for row 2 (row 2 · open · contradicted, to accept)
+
+== 6. The agent ends task 1, and the user accepts it once ==
+- the agent ends task 1 while row 1 has no record
+    -> ALLOWED, exit 1: FAIL a task is at its endpoint when every row of it is concluded or dropped: row 1 has no step record.
+- the agent starts the setup row
+    -> ALLOWED, exit 0: docs/plan/steps/01-ci.md was created from setup row 1 of docs/plan/PLAN.md. The work may start. When the done-condition passes, put its output in the Result and run `python3 tools/step_record.py done 1`.
+- the agent closes the setup row
+    -> ALLOWED, exit 0: 01-ci.md is done. Tell the user in one line that setup row 1 is finished and where its output is; nothing waits for their answer.
+- the agent ends task 1
+    -> ALLOWED, exit 0: Task 1 is at its endpoint and waits for the user's acceptance. `python3 tools/tasks.py report 1` prints what they read first.
+- step_record.py check --staged
+    -> exit 0: 4 step records; 3 compared with an earlier version
+exit 0: Task 1: The scorer is measured on the fixture
+  Endpoint: A table with the error of each of the 12 systems
+  State: at its endpoint
+  Rows:
+    row 1, done: CI exists (01-ci.md)
+      registration locked at 2026-12-31T05:31:40Z as 2193995643733f30
+    row 2, contradicted: The scorer is tried (02-tried.md)
+      registration locked at 2026-12-31T05:31:34Z as 83cac6539eb41583
+      expected: At least 6 of 12 systems are within 0.5.
+    row 3, confirmed: The scorer reproduces table 2 (03-table.md)
+      registration locked at 2026-12-31T05:31:35Z as 6caaa6db95750bf8
+      expected: At least 10 of 12 systems are within 0.5 units of the reference.
+    row 5, dropped: A second reference is compared
+      reason: The second reference has no values for 7 of the 12 systems
+  Rows added since your approval: row 5
+  Rows reworded since your approval: none
+  Rows removed since your approval: none
+  Changes of a frozen value, a committed check or a file outside the folders: 
+    docs/plan/frozen/example.yaml (429ecaef2a12992e -> a3cfb83e414883a1, row 3): The reference values carry an error of 0.8
+  Marginal work, which skipped its review: none
+- the user reads the report and answers `Approve`
+    -> exit 0: The user approved 1 item(s), and this hook recorded the approval as A. Author in docs/plan/approvals.jsonl. Commit that file with the files that it covers.
+       What the user read first:
+       exit 0: 1 item(s) wait for the user's approval.
+       
+         1. Task 1 at its endpoint: The scorer is measured on the fixture. 4 row(s), of which 1 dropped; results: 1 confirmed, 1 contradicted, 1 done; since your approval 1 row(s) were add
+- the agent starts row 4 of task 2
+    -> ALLOWED, exit 0: docs/plan/steps/04-applied.md was created from row 4 of docs/plan/PLAN.md and is locked by the tool inside task 2, which the user approved. The work may start; no further approval is needed.
+
+== 7. The agent stops task 2, and the user is asked ==
+- the agent stops task 2
+    -> ALLOWED, exit 0: Task 2 is stopped. No further row of it starts until the user has decided: show them what `python3 tools/approve.py` lists.
+- step_record.py check --staged
+    -> exit 0: 5 step records; 4 compared with an earlier version
+- what waits for the user
+    -> exit 0: 1 item(s) wait for the user's approval.
+       
+         1. Task 2 was stopped, because its budget is used up: The new set needs 6 hours, and the task allows 1. Your approval lets it go on as it now reads
+              task 2: reads as it was approved before
+       
+       The user reads each item first. An agent then asks with the question that `python3 tools/approve.py ask` prints, and the answer `Approve` records the approval. In a terminal
+
+== 8. The log of the task cannot lose a line ==
+- step_record.py check --staged, after the entry of the dropped row was removed
+    -> exit 1; the lines that name the log:
+       FAIL docs/plan/task-log.jsonl lacks 1 entry(ies) that the commit holds. The file only grows: restore the line(s), and state a correction as a new entry
+       FAIL docs/plan/PLAN.md: row 5 of task 1 is dropped, and docs/plan/task-log.jsonl holds no reason. Drop a row with `python3 tools/tasks.py drop <row> --reason "<why>"`, so that the user reads the reason when they accept the task
