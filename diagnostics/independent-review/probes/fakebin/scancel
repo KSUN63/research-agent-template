@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "scancel $*" >> "$FAKE_SLURM/calls.log"

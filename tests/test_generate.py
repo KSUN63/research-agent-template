@@ -7,6 +7,7 @@ Requires ``copier``, ``uv`` and ``git`` on PATH, and network access for ``uv syn
 """
 
 import ast
+import os
 import re
 import shlex
 import shutil
@@ -45,6 +46,8 @@ CHECKS = [
 ]
 SUITE = ["uv", "run", "pytest", "-q", "-m", "not compute and not local_data"]
 WORKERS = ["-n", "auto", "--maxprocesses", "8"]
+# The oldest python3 that the setup guides allow. It starts the hooks and the tools.
+OLDEST_PYTHON = "3.9"
 
 
 def copier(dst: Path, **answers: str) -> subprocess.CompletedProcess[str]:
@@ -57,21 +60,41 @@ def copier(dst: Path, **answers: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def run(project: Path, *command: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, cwd=project, capture_output=True, text=True, check=False)
+def run(project: Path, *command: str, **env: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        command,
+        cwd=project,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def oldest_python(folder: Path) -> str:
+    """Return the path of the oldest allowed Python, which uv installs when none is found."""
+    find = ["uv", "python", "find", OLDEST_PYTHON]
+    found = run(folder, *find)
+    if found.returncode != 0:
+        installed = run(folder, "uv", "python", "install", OLDEST_PYTHON)
+        assert installed.returncode == 0, installed.stderr
+        found = run(folder, *find)
+    assert found.returncode == 0, found.stderr
+    return found.stdout.strip()
 
 
 @pytest.mark.parametrize(
-    ("package", "domain", "python", "workers"),
+    ("package", "domain", "python", "workers", "old_tools"),
     [
         # One project runs its suite in one process, as a person who types `pytest` does.
-        ("verify_me", "computational-chemistry", "3.12", []),
-        ("ab", "machine-learning", "3.11", WORKERS),
-        ("a_rather_long_package_name_for_a_research_project", "general", "3.13", WORKERS),
+        ("verify_me", "computational-chemistry", "3.12", [], False),
+        # One project starts its hooks and tools under the oldest python3 that is allowed.
+        ("ab", "machine-learning", "3.11", WORKERS, True),
+        ("a_rather_long_package_name_for_a_research_project", "general", "3.13", WORKERS, False),
     ],
 )
 def test_generated_project_passes_its_own_checks(
-    package: str, domain: str, python: str, workers: list[str], tmp_path: Path
+    package: str, domain: str, python: str, workers: list[str], old_tools: bool, tmp_path: Path
 ) -> None:
     project = tmp_path / "project"
     done = copier(
@@ -97,10 +120,19 @@ def test_generated_project_passes_its_own_checks(
     assert run(project, *git, "add", ".").returncode == 0
     assert run(project, *git, "commit", "-qm", "init").returncode == 0
 
-    for command in [*CHECKS, [*SUITE, *workers]]:
+    for command in CHECKS:
         done = run(project, *command)
         assert done.returncode == 0, f"{' '.join(command)}\n{done.stdout}\n{done.stderr}"
+    tools = {"TOOLS_PYTHON": oldest_python(tmp_path)} if old_tools else {}
+    done = run(project, *SUITE, *workers, **tools)
+    assert done.returncode == 0, f"{tools}\n{done.stdout}\n{done.stderr}"
     assert run(project, "git", "status", "--porcelain").stdout == "", "the checks changed files"
+
+
+def test_the_guides_name_the_python_that_the_hooks_and_tools_are_tested_under() -> None:
+    for guide in ("SETUP.md", "SETUP-EXISTING.md"):
+        text = (ROOT / guide).read_text(encoding="utf-8")
+        assert f"`python3` of {OLDEST_PYTHON} or later" in text, guide
 
 
 def always_loaded_lines(project: Path) -> dict[str, int]:

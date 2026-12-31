@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tools_python import PYTHON
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
@@ -20,7 +22,7 @@ def rules(text: str, severity: str = "error") -> list[str]:
 
 
 def run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    command = [sys.executable, str(ROOT / "tools" / "unslop.py"), *args]
+    command = [PYTHON, str(ROOT / "tools" / "unslop.py"), *args]
     return subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False)
 
 

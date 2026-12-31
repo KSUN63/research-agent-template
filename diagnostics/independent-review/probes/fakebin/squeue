@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fake squeue for the review. It prints the content of $FAKE_SLURM/<job id>, or behaves as
+# the file "mode" in that folder says: "down" (controller unreachable) or "invalid".
+echo "squeue $*" >> "$FAKE_SLURM/calls.log"
+job=""
+while [ $# -gt 0 ]; do case "$1" in -j) job="$2"; shift;; esac; shift; done
+mode=$(cat "$FAKE_SLURM/mode" 2>/dev/null)
+if [ "$mode" = "down" ]; then echo "slurm_load_jobs error: Unable to contact slurm controller (connect failure)" >&2; exit 1; fi
+if [ ! -f "$FAKE_SLURM/$job" ]; then echo "slurm_load_jobs error: Invalid job id specified" >&2; exit 1; fi
+cat "$FAKE_SLURM/$job"

@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from tools_python import PYTHON
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
@@ -84,7 +86,7 @@ def ticket(
 ) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, **({"PATH": path} if path else {})}
     return subprocess.run(
-        [sys.executable, str((where or repo) / "tools" / "tickets.py"), *args],
+        [PYTHON, str((where or repo) / "tools" / "tickets.py"), *args],
         cwd=where or repo,
         env=env,
         capture_output=True,
@@ -144,7 +146,7 @@ def approved_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     )
     (root / ".local").mkdir()
     environment = subprocess.run(
-        [sys.executable, str(ROOT / "tools" / "environment.py"), "template"],
+        [PYTHON, str(ROOT / "tools" / "environment.py"), "template"],
         capture_output=True,
         text=True,
         check=True,
@@ -653,7 +655,7 @@ def test_a_ticket_may_pause_while_its_check_runs_in_the_background(repo: Path) -
     finish(repo, 1)
     (folder / ".scratchpad").mkdir()
     (folder / ".scratchpad" / "x").touch()
-    command = f"{sys.executable} tools/tickets.py end 1 > .scratchpad/end.txt 2>&1; touch {done}"
+    command = f"{PYTHON} tools/tickets.py end 1 > .scratchpad/end.txt 2>&1; touch {done}"
     with subprocess.Popen(["sh", "-c", command], cwd=folder) as background:
         for _ in range(400):
             if (repo / ".local" / "on").exists():
@@ -861,7 +863,7 @@ def judge(repo: Path, hook: str, event: Mapping[str, object]) -> str:
     skip = ("UNFREEZE", "SKIP_PHASE_GATE", "SKIP_STEP_GATE", "UNLOCK_CHECKS")
     env = {k: v for k, v in os.environ.items() if k not in skip}
     done = subprocess.run(
-        [sys.executable, str(repo / ".claude" / "hooks" / hook)],
+        [PYTHON, str(repo / ".claude" / "hooks" / hook)],
         input=json.dumps(event),
         env={**env, "CLAUDE_PROJECT_DIR": str(repo)},
         capture_output=True,
@@ -1008,7 +1010,7 @@ def test_a_reopened_ticket_keeps_its_lock_after_its_record_is_closed(repo: Path)
     record.write_text(
         record.read_text().replace("## Result\n", "## Result\n\n```\n$ pytest\n1 passed\n```\n", 1)
     )
-    step = [sys.executable, "tools/step_record.py", "done", "5"]
+    step = [PYTHON, "tools/step_record.py", "done", "5"]
     done = subprocess.run(step, cwd=held.folder, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
     write_note(held)
@@ -1051,7 +1053,7 @@ def test_a_session_in_the_worktree_of_a_ticket_leaves_its_commits_to_end(repo: P
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(folder)}
     for hook in ("stop_gate.py", "verify_gate.py"):
         done = subprocess.run(
-            [sys.executable, str(repo / ".claude" / "hooks" / hook)],
+            [PYTHON, str(repo / ".claude" / "hooks" / hook)],
             input=json.dumps({"hook_event_name": "Stop", "cwd": str(folder)}),
             env=env,
             capture_output=True,
@@ -1200,7 +1202,7 @@ def test_a_malformed_ticket_is_named_and_its_row_does_not_start(
     assert reason in ok(repo, "next") and "Dispatch now" not in ok(repo, "next")
     for ident in ("1.1", "1"):
         assert reason in refused(repo, "start", ident)
-    by_hand = [sys.executable, "tools/step_record.py", "new", "1", "x", "--from-plan"]
+    by_hand = [PYTHON, "tools/step_record.py", "new", "1", "x", "--from-plan"]
     done = subprocess.run(by_hand, cwd=repo, capture_output=True, text=True, check=False)
     assert done.returncode == 1 and reason in done.stdout
     assert not (repo / ".claude" / "worktrees").exists()
@@ -1974,7 +1976,7 @@ def test_a_setup_row_ends_without_a_review(repo: Path) -> None:
     record = held.folder / "docs" / "plan" / "steps" / held.stem
     block = "## Result\n\n```\nimported\n```\n"
     record.write_text(record.read_text().replace("## Result\n", block, 1))
-    done = [sys.executable, "tools/step_record.py", "done", "5"]
+    done = [PYTHON, "tools/step_record.py", "done", "5"]
     subprocess.run(done, cwd=held.folder, check=True, capture_output=True)
     commit_file(held, "src/read.py", "x = 1\n")
     write_note(held)
@@ -2001,7 +2003,7 @@ def test_a_follow_up_is_reviewed_when_it_changes_the_work(repo: Path) -> None:
 
 def shown_state(folder: Path) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
-    command = [sys.executable, ".claude/hooks/stop_gate.py", "--state"]
+    command = [PYTHON, ".claude/hooks/stop_gate.py", "--state"]
     return subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True, check=False)
 
 
@@ -2022,7 +2024,7 @@ def test_the_state_of_a_review_is_never_the_hash_of_nothing(repo: Path) -> None:
 @pytest.mark.adversarial
 def test_the_user_approves_the_breakdown_of_one_row(repo: Path) -> None:
     """The line holds the name, the date and what was approved, and it replaces an earlier one."""
-    tool = [sys.executable, "tools/step_record.py", "approve", "breakdown"]
+    tool = [PYTHON, "tools/step_record.py", "approve", "breakdown"]
 
     def said(*args: str) -> tuple[int, str]:
         done = subprocess.run([*tool, *args], cwd=repo, capture_output=True, text=True, check=False)
