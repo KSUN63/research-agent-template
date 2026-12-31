@@ -2,9 +2,9 @@
 
 The three guards of a generated project that protect a result now block the tool call when
 they cannot run. The owner asked for this on 2026-12-30, after the fix of the hooks under
-Python 3.9 (`diagnostics/python39/`). One thing remains for a person:
-no live Claude Code session has shown the block, and the last section gives a check of about
-two minutes.
+Python 3.9 (`diagnostics/python39/`). Live sessions of Claude Code 2.1.358 showed the block
+on 2026-12-30, and the section "What a live session showed" gives the runs and what they
+left open.
 
 ## What was wrong
 
@@ -41,8 +41,9 @@ reaches the settings of a folder around the project without a change to the tool
 ## How it was tested
 
 `failure_classes.py` breaks a copy of `guard_frozen.py` in six ways and starts it as Claude Code
-does. The first column of results is observed. The last two columns apply the documented rule
-and are not observed in a session.
+does. The first column of results is observed. The last two columns apply the documented rule.
+The live runs below observed the row of the module that cannot be imported, in both columns.
+No session observed the other rows of those two columns.
 
 | How the guard fails | Claude Code receives | `onFailure` not set | `onFailure` block |
 | --- | --- | --- | --- |
@@ -87,13 +88,85 @@ The settings file was also checked against the published schema of Claude Code s
 (<https://json.schemastore.org/claude-code-settings.json>) with `check-jsonschema`. The file
 passed, and a copy with the value `"stop"` in place of `"block"` was refused.
 
+## What a live session showed
+
+Claude Code 2.1.358, the program that the desktop app holds, ran six short sessions on
+2026-12-30 in a project generated from a clean clone of `dev`. Each session was
+non-interactive (`-p`), loaded the settings of the project only, allowed the single command
+`ls`, and used the model Claude Haiku 5.5. The prompt asked the session to run `ls` with the
+Bash tool and to report any hook message. The break was one line
+`import a_module_that_does_not_exist` at the end of `.claude/hooks/_common.py`. All 14 hooks
+of the project import that module, so no hook can load while the line is there.
+
+| Run | What was done | What was observed | Does it agree with the documentation? |
+| --- | --- | --- | --- |
+| 1 | The project was healthy. | The three guards ended with exit code 0, and `ls` listed the folder. | Yes. |
+| 2 | The break was added, and the settings were as generated. | The three guards ended with exit code 1, and `ls` did not run. The tool call returned the error that is quoted below. | Yes. The error holds the words `blocking because onFailure is "block"`. |
+| 3 | The break stayed, and the three lines `"onFailure": "block"` were removed. | The three guards ended with exit code 1, and `ls` listed the folder. The model received the listing and no word about the guards. The event stream gives each of the three the outcome `error`. | Yes. The documentation also names a notice in the terminal transcript, which a non-interactive run does not have. |
+| 4 | The break was removed, and the settings were restored. | The three guards ended with exit code 0, and `ls` listed the folder. | Yes. |
+| 5 | The break was added, the settings were as generated, and the four hooks at `Stop` also got `"onFailure": "block"`. | The four hooks at `Stop` ended with exit code 1, and the turn ended as a completed turn. The model was not sent back to work. The event stream holds the notice `stop hook problem · ctrl+o to see`. | Yes. The setting did not block at `Stop`. |
+
+The sixth session repeated run 1 to try the script `live_run.py`. The tool call of run 2
+returned this text, in which `<project>` stands for the folder of the project:
+
+```text
+PreToolUse:Bash hook error: [python3 ${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_step_record.py]: failed; blocking because onFailure is "block"
+Traceback (most recent call last):
+  File "<project>/.claude/hooks/guard_step_record.py", line 36, in <module>
+    from _common import (
+  File "<project>/.claude/hooks/_common.py", line 635, in <module>
+    import a_module_that_does_not_exist
+ModuleNotFoundError: No module named 'a_module_that_does_not_exist'
+```
+
+The same runs showed four more things.
+
+- The error names one guard, `guard_step_record.py`, although all three failed. It is the
+  last of the three in the settings, and runs 2 and 5 both named it. The documentation does
+  not say which hook the error names.
+- In runs 2 and 3 the four hooks at `Stop` failed without the setting. The turn ended in the
+  same way as in run 5, with the same notice.
+- The hooks at `SessionStart` and `UserPromptSubmit` carry no setting. In runs 2, 3 and 5 both
+  ended with exit code 1, the session started, and the prompt reached the model.
+- In run 5 the model tried a second shell command to look at the broken hook, and that call
+  was blocked with the same error. The `Read` tool worked in runs 2 and 5, because the guards
+  do not watch it. This agrees with the paragraph on repair below.
+
+The program needed a sign-in of its own, which the owner gave with `auth login` in a
+terminal. A program that a desktop session starts cannot use the sign-in of the desktop app,
+and Claude Code 2.1.358 says so in its message `Not logged in`. Three earlier starts ended
+there and made no tool call.
+
+`live_run.py` repeats one run and prints the exit code of each hook, the result of the tool
+call and the end of the turn. The project folder is a generated project that can be thrown
+away.
+
+```bash
+python3 diagnostics/guards-block-on-failure/live_run.py run <claude program> <project folder> <output file>
+```
+
+The live runs did not observe the following.
+
+- **What a person sees.** No run was interactive, and none was a session of the desktop app.
+  The notices come from the event stream of a non-interactive run.
+- **The other ways to fail.** Only a module that cannot be imported was tried. A guard with a
+  syntax error, a `python3` that is missing and a guard that reaches its timeout were not.
+- **The other tools.** Only the Bash tool was called. `Write`, `Edit` and `NotebookEdit` were
+  not.
+- **The folder around the project.** No run loaded the settings that `tools/outer_folder.py`
+  installs there.
+- **The settings of the user.** Each run loaded the settings of the project only.
+
 ## What this does not cover
 
-- **No live session.** The tests and the script apply the rule that the documentation gives.
-  Whether Claude Code 2.1.358 follows it was not observed.
+- **Most failures in a live session.** A live session showed the block for one failure, a
+  module that cannot be imported, under Claude Code 2.1.358. For the other failures the tests
+  and the script apply the rule that the documentation gives.
 - **Claude Code before 2.1.295.** The documentation gives the version in which the setting
   arrived. How an older version reads a settings file with this field was not tested.
-- **The gates at `Stop`.** A gate that cannot start does not block, and nothing tells the user.
+- **The gates at `Stop`.** A gate that cannot start does not block, and the model is not told.
+  A non-interactive run emits the notice `stop hook problem`. Whether a person sees it in an
+  interactive session was not observed.
 - **A slow file system.** A guard that needs more than its 15 seconds now blocks the call. Before
   the change the call went ahead without the guard. A project on such a file system can raise
   the `timeout` of the three guards in its settings.
@@ -103,10 +176,12 @@ passed, and a copy with the value `"stop"` in place of `"block"` was refused.
 
 ## The check that a person can run
 
+This check is still worth two minutes, because it shows what an interactive session displays.
+
 1. Generate a project, or use one that has this change, and open a Claude Code session in it.
 2. In a terminal, add one line with the text `import a_module_that_does_not_exist` at the end of
    `.claude/hooks/_common.py`.
-3. Ask the session to run `ls`. The call should be refused, and the documentation says that the
-   error holds the words `blocking because onFailure is "block"`.
+3. Ask the session to run `ls`. The call should be refused, and the error should hold the
+   words `blocking because onFailure is "block"`, as it did in the non-interactive runs.
 4. Remove the line again, for example with `git checkout -- .claude/hooks/_common.py`, and ask
    for `ls` once more. The call should run.
