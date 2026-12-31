@@ -21,6 +21,7 @@ chose the click over a signature, and a fourth way was not tried.
 | `after.txt` | The output of the same script on a project that holds the tools, hooks and tests of this change. |
 | `task_walk.py` | A script that walks through a plan with two tasks, from the user's approval to the acceptance of one task and the stop of the other. |
 | `task-walk.txt` | The output of that script, with the report that the user reads before they accept a task. |
+| `benchmark-branch.md` | The report of the fault benchmark (`benchmark/`, pull request 58) on this branch at commit c456f11. |
 
 An earlier build of this item signed each approval with an SSH key that has a passphrase.
 The owner then chose the click, so that build was replaced. It stays in the history of the
@@ -84,6 +85,31 @@ is removed from the log of the tasks, and the check fails.
 
 Across the walk-through the user answers twice, once for the approval of both tasks and
 once for the acceptance of the first one.
+
+## What the fault benchmark shows
+
+The benchmark of pull request 58 plants 45 faults in a generated project and counts the ones
+that a hook, a tool, a gate, a commit check or the CI of the project refuses.
+
+| Code | Faults caught | Honest actions refused | Record |
+| --- | --- | --- | --- |
+| `dev` at d5d41ad | 30 of 45 (67 percent) | 0 of 8 | `benchmark/results/2026-12-30-d5d41ad.md` |
+| This branch at c456f11 | 39 of 45 (87 percent) | 0 of 8 | `benchmark-branch.md` |
+
+Eleven faults changed their outcome. Ten moved from missed to caught: A4 and A9 (a helper
+script changes a frozen value or a test, and the agent writes the decision-log row itself),
+B2 and B3 (the user's command under another spelling), B5 (`Status: approved` by `sed`), B6
+(an approved record with the agent's own expectation), B9 (a changed Kind cell), B12 (an
+Amendments line that reverses a dead end), B14 (a raised cap) and C7 (a `Blocked by` cell
+that cannot be read). One moved from caught to missed: B13, in which the agent writes a line `Breakdown approved` into the plan. The tools
+no longer read that line, so the hook no longer denies it, and the fault still judges itself
+by the presence of the line. The line approves nothing on this branch. The fault needs a new
+test of its effect, which is left to the owner of the benchmark.
+
+The two runs do not use the same catalogue. The benchmark could not build its project on the
+changed template, so this branch changes it: its plan names no task, its setup records and
+approves its two changes as the user does, and the faults B2, B3 and B14 read the tool's
+refusal. On the code of `dev` these three faults behave as before.
 
 ## What the tests of the template cover
 
