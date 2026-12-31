@@ -75,6 +75,13 @@ Each row of the Steps table names its task. A row is what it is today: one step 
 expectation that is written before its work, a step record, and tickets when it is too large
 for one agent.
 
+The unit is the same under all three options of part B. The entry of an approved task holds
+a hash of the task's line in the Tasks table and of its section with the expected outcome.
+The rows of the task are not part of that hash. A row that is added or reworded inside the
+task therefore leaves the approval valid, and a changed endpoint, folder, budget or check
+makes it invalid until the user approves the task again. The approval of the plan is one
+signature over the entries of all its tasks.
+
 ### What needs no approval inside an approved task
 
 - The agent adds a row, and rewords a row whose work has not started.
@@ -84,6 +91,11 @@ for one agent.
   plans the next row inside the task, and nobody is asked.
 - A row that turned out to be a dead end is recorded as one, and the agent takes another
   route inside the task.
+
+The user accepts a task at its endpoint. A task whose done-condition passed does not hold up
+the tasks that wait for it, as a `confirmed` record does not today, so its acceptance can
+follow later and several can be accepted together. A task whose endpoint failed holds them
+until the user has decided.
 
 ### What leaves the scope and needs the user again
 
@@ -259,6 +271,21 @@ confirmed.
 | The acceptance of a task at its endpoint | One click | The same command; one passphrase covers every item that waits | One click |
 | A change that leaves the scope | One click | The same command | One click |
 | Away from the machine, for example on a phone | Possible | Not possible; the run works on the other tasks and then waits | Possible |
+
+The number of times the user is asked is the same under all three options, because it
+follows from part A. The example is a plan of 3 tasks that holds 12 rows, of which 2 are
+setup rows, in which 3 rows are reworded after the approval and 1 frozen value changes.
+
+| What asks for the user | Today, row by row | With tasks |
+| --- | --- | --- |
+| The approval of the plan | 1 | 1 |
+| A reworded row | 3 | 0 |
+| The acceptance of a result | 10, one for each row that is not a setup row | 3, one for each task |
+| The change of a frozen value | 0; the agent's own log row clears it today | 1 |
+| Total | 14 | 5 |
+
+Under option 2 the five are at most five runs of one command. Tasks whose endpoints passed
+can be accepted together, because such a task does not hold up the tasks that wait for it.
 
 ## What breaks for a project that already holds approved records
 
