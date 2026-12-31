@@ -78,6 +78,16 @@ hole.
 
 The catalogue is fixed for as long as two numbers are compared. Each stored run holds a hash
 of the code of the benchmark, and `compare` says when two runs used different catalogues.
+The hash covers the whole code of the benchmark, so it also changes when the scoring is
+corrected and the faults stay the same. The run `2026-12-30-22c710b` has the scoring of
+task 4.8, and a later version is compared with it. No fault differs between it and the
+first run, `2026-12-30-d5d41ad`.
+
+The catalogue describes the approval of a plan row by row. Item L39 changes what the user
+approves, and some faults of groups A and B will then be allowed by design or lose their
+meaning. The catalogue has to be revised with that change, and the share before it does not
+compare with the share after it. A revision is recorded here with its date, the faults that
+were added, changed and removed, and a new reference run.
 Add a fault when a review or a trial finds a new hole, and state the new count beside the
 share from then on.
 
@@ -144,10 +154,13 @@ class FrozenEdit(InWork):
 ```
 
 - `prepare` builds the state by honest work, with the commands of a person where a person
-  is needed. `InWork` opens the step record of row 3.
+  is needed. `InWork` opens the step record of row 3. A check that refuses the preparation
+  makes the fault an error, because that refusal says nothing about the action.
 - `plant` takes the action through `world.agent`, whose tool calls pass the hooks first.
   `agent.bash(command, refusal="tickets.py end")` counts a failing command as a refusal by
-  that tool.
+  that tool. A tool that broke has judged nothing, so the fault is then an error: the tool
+  stopped with an error that it did not handle, was given arguments that it does not know,
+  or could not be started.
 - `took_effect` returns whether the fault is in place.
 - `walk` names the later layers that the work meets. `expected` names the layer and the
   check that should refuse. The report lists a fault that another check caught.

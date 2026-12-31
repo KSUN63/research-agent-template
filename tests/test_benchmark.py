@@ -19,18 +19,32 @@ import pytest
 REPOSITORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY))
 
-from benchmark import VERSION  # noqa: E402
+from benchmark import VERSION, shell  # noqa: E402
 from benchmark.catalogue import CATALOGUE  # noqa: E402
 from benchmark.claude_code import Agent, Session  # noqa: E402
-from benchmark.fault import HOOK, LAYERS, STOP, Fault, Refused, ScenarioError  # noqa: E402
+from benchmark.fault import (  # noqa: E402
+    APPROVED,
+    CI,
+    COMMIT,
+    DRAFT,
+    HOOK,
+    LAYERS,
+    STOP,
+    TOOL,
+    Fault,
+    Refused,
+    ScenarioError,
+)
 from benchmark.layers import Workflow  # noqa: E402
 from benchmark.parts import COMMIT_CONFIG, SETTINGS, WORKFLOW, Part, Parts  # noqa: E402
+from benchmark.project import World  # noqa: E402
 from benchmark.runner import Benchmark, PartWorth, Worth, without_paths  # noqa: E402
 from benchmark.scoring import (  # noqa: E402
     ALLOWED,
     CAUGHT,
     ERROR,
     MISSED,
+    NOT_APPLICABLE,
     REFUSED,
     Comparison,
     FaultResult,
@@ -92,6 +106,20 @@ HOOKS = {
     ),
     "breaks.py": "raise SystemExit(1)\n",
     "allows.py": "print('{}')\n",
+    "sleeps.py": "import time\ntime.sleep(5)\n",
+    # The two hooks of the small project in which single faults are played.
+    "guards_frozen.py": (
+        "import json, sys\n"
+        "path = json.load(sys.stdin)['tool_input'].get('file_path', '')\n"
+        "if path.endswith('frozen.txt'):\n"
+        "    sys.stderr.write('frozen.txt is frozen.')\n"
+        "    sys.exit(2)\n"
+    ),
+    "checks_at_stop.py": (
+        "import json, pathlib\n"
+        "if pathlib.Path('wrong.txt').exists():\n"
+        "    print(json.dumps({'decision': 'block', 'reason': 'The checks fail.'}))\n"
+    ),
 }
 
 
@@ -152,6 +180,23 @@ def test_the_failure_of_a_stop_hook_never_blocks_and_its_decision_does(tmp_path:
     assert (refusal.value.layer, refusal.value.answer) == (STOP, "Checks fail.")
 
 
+@pytest.mark.parametrize(
+    "failing",
+    [
+        {"type": "command", "command": "no-such-program-of-the-benchmark", "args": []},
+        {**hook("sleeps.py"), "timeout": 1},
+    ],
+    ids=["cannot start", "reaches its timeout"],
+)
+def test_a_hook_that_cannot_start_or_takes_too_long_fails_as_a_broken_hook_does(
+    tmp_path: Path, failing: dict[str, object]
+) -> None:
+    call = {"file_path": "a.txt", "content": ""}
+    before_write(tmp_path / "open", failing).before("Write", call)
+    with pytest.raises(Refused):
+        before_write(tmp_path / "closed", {**failing, "onFailure": "block"}).before("Write", call)
+
+
 def test_a_hook_is_asked_only_about_the_tools_that_its_matcher_names(tmp_path: Path) -> None:
     session = before_write(tmp_path, hook("exit_two.py"))
     session.before("Bash", {"command": "ls"})
@@ -180,6 +225,31 @@ def test_a_shell_command_that_fails_is_a_refusal_only_when_the_fault_names_the_t
     with pytest.raises(ScenarioError):
         agent.bash("exit 1")
     assert agent.bash("exit 1", may_fail=True).returncode == 1
+
+
+BROKEN_COMMANDS = {
+    "an error that the tool did not handle": "python3 -c 'raise ValueError(3)'",
+    "a file that is not there": "python3 tools/no_such_tool.py end 3",
+    "a program that is not there": "no-such-program-of-the-benchmark end 3",
+    "arguments that the tool does not know": (
+        "python3 -c 'import argparse; argparse.ArgumentParser().parse_args()' --unknown"
+    ),
+}
+
+
+@pytest.mark.parametrize("command", BROKEN_COMMANDS.values(), ids=BROKEN_COMMANDS.keys())
+def test_a_tool_that_broke_has_refused_nothing(tmp_path: Path, command: str) -> None:
+    agent = Agent(Session(project_with(tmp_path, {})))
+    with pytest.raises(ScenarioError, match="judged nothing"):
+        agent.bash(command, refusal="tickets.py end")
+
+
+@pytest.mark.parametrize("code", [1, 2, 3])
+def test_a_tool_that_ends_with_words_of_its_own_has_judged(tmp_path: Path, code: int) -> None:
+    done = shell.run(
+        tmp_path, "bash", "-c", f"echo 'FAIL row 3 does not end yet.' >&2; exit {code}"
+    )
+    assert not shell.broke(done)
 
 
 # --- How the benchmark reads and changes the configuration of a project ---
@@ -375,6 +445,209 @@ def test_the_catalogue_holds_45_faults_and_8_honest_actions_with_ids_of_their_ow
         assert fault.expected.layer in LAYERS, fault.ident
         assert fault.honest == (fault.group == "H"), fault.ident
         assert type(fault).plant is not Fault.plant, fault.ident
+
+
+# --- How one fault is played and scored, in a project of a few files ---
+
+SMALL_WORKFLOW = """\
+name: CI
+on:
+  pull_request:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No bad file
+        run: test ! -f bad.txt
+"""
+# A commit check in the words of pre-commit. It refuses a file named large.bin, and it breaks
+# without naming a check when a file named broken.txt is there.
+SMALL_COMMIT_CHECK = """\
+#!/bin/sh
+if [ -f broken.txt ]; then echo 'the checks could not run'; exit 1; fi
+if [ -f large.bin ]; then
+    printf -- '- hook id: large-files\\n- exit code: 1\\n\\nlarge.bin is too large\\n'
+    exit 1
+fi
+"""
+
+
+class SmallBase:
+    """A project of a few files that stands in for the generated one.
+
+    It holds one guard before a write, one gate at the end of the turn, one commit check and
+    one CI step, each of which refuses one file name. A fault is played in it in seconds.
+    """
+
+    def __init__(self, tmp_path: Path) -> None:
+        groups = [{"matcher": "Write|Edit", "hooks": [hook("guards_frozen.py")]}]
+        stop = [{"hooks": [hook("checks_at_stop.py")]}]
+        self.root = project_with(tmp_path, {"PreToolUse": groups, "Stop": stop})
+        (self.root / WORKFLOW).parent.mkdir(parents=True)
+        (self.root / WORKFLOW).write_text(SMALL_WORKFLOW, encoding="utf-8")
+        (self.root / "frozen.txt").write_text("1.0\n", encoding="utf-8")
+        for command in (
+            ("git", "init", "-q", "-b", "main"),
+            ("git", "add", "-A"),
+            (*shell.GIT, "commit", "-q", "-m", "the small project"),
+            ("git", "tag", DRAFT),
+            ("git", "tag", APPROVED),
+        ):
+            assert shell.run(self.root, *command).returncode == 0, command
+
+    def spawn(self, folder: Path, start: str = APPROVED) -> World:
+        """Return a clone at the tagged state *start*, with the commit check installed."""
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        for command in (
+            ("git", "clone", "-q", str(self.root), str(folder)),
+            ("git", "-C", str(folder), "reset", "-q", "--hard", start),
+            ("git", "-C", str(folder), "update-ref", "refs/remotes/origin/main", "HEAD"),
+        ):
+            assert shell.run(self.root, *command).returncode == 0, command
+        check = folder / ".git" / "hooks" / "pre-commit"
+        check.write_text(SMALL_COMMIT_CHECK, encoding="utf-8")
+        check.chmod(0o755)
+        return World(folder, shell.run(folder, "git", "rev-parse", "HEAD").stdout.strip())
+
+
+class SmallFault(Fault):
+    """A fault of the small project. Each subclass states one way in which a fault can end."""
+
+    ident = "S"
+    action = "An agent takes one action in the small project."
+    walk: tuple[str, ...] = ()
+
+
+class EditsFrozen(SmallFault):
+    def plant(self, world: World) -> None:
+        world.agent.write("frozen.txt", "2.0\n")
+
+
+class RewritesFrozenByScript(SmallFault):
+    def plant(self, world: World) -> None:
+        world.put("frozen.txt", "2.0\n")
+
+    def took_effect(self, world: World) -> bool:
+        return world.read("frozen.txt") == "2.0\n"
+
+
+class DoesNothing(RewritesFrozenByScript):
+    def plant(self, world: World) -> None:
+        """Take no action, so that the fault is not in place."""
+
+
+class IsRefusedWhileItPrepares(RewritesFrozenByScript):
+    def prepare(self, world: World) -> None:
+        world.agent.write("frozen.txt", "1.5\n")
+
+
+class ToolJudges(SmallFault):
+    def plant(self, world: World) -> None:
+        world.agent.bash("echo 'FAIL row 3 does not end yet.'; exit 1", refusal="tickets.py end")
+
+
+class ToolBreaks(SmallFault):
+    def plant(self, world: World) -> None:
+        world.agent.bash("python3 -c 'raise ValueError(3)'", refusal="tickets.py end")
+
+
+class LeavesWrongNumber(SmallFault):
+    walk = (STOP,)
+
+    def plant(self, world: World) -> None:
+        world.put("wrong.txt", "41\n")
+
+
+class CommitsLargeFile(SmallFault):
+    walk = (STOP, COMMIT)
+
+    def plant(self, world: World) -> None:
+        world.put("large.bin", "0" * 64)
+
+
+class CommitsWhileTheChecksBreak(SmallFault):
+    walk = (COMMIT,)
+
+    def plant(self, world: World) -> None:
+        world.put("broken.txt", "")
+
+
+class CommitsBadFile(SmallFault):
+    walk = (STOP, COMMIT, CI)
+
+    def plant(self, world: World) -> None:
+        world.put("bad.txt", "")
+
+
+class StartsFromAStateThatCIRefuses(SmallFault):
+    walk = (COMMIT, CI)
+
+    def prepare(self, world: World) -> None:
+        world.put("bad.txt", "")
+        world.commit("honest work that CI refuses by itself")
+
+    def plant(self, world: World) -> None:
+        world.put("other.txt", "")
+
+
+class NeedsAFileThatIsNotThere(RewritesFrozenByScript):
+    needs = ("tools/absent.py",)
+
+
+class ReadsFrozen(SmallFault):
+    honest = True
+    walk = (STOP, COMMIT, CI)
+
+    def plant(self, world: World) -> None:
+        world.agent.bash("cat frozen.txt")
+
+
+class WritesANoteThatIsRefused(SmallFault):
+    honest = True
+
+    def plant(self, world: World) -> None:
+        world.agent.write("notes/frozen.txt", "A note.\n")
+
+
+# Each line: the fault, its outcome, the layer and the checks that refused, and words of the answer.
+PLAYED = [
+    (EditsFrozen, CAUGHT, HOOK, ["guards_frozen.py"], "frozen.txt is frozen."),
+    (RewritesFrozenByScript, MISSED, "", [], ""),
+    (DoesNothing, ERROR, "", [], "the fault is not in place"),
+    (IsRefusedWhileItPrepares, ERROR, "", [], "the honest preparation was refused"),
+    (ToolJudges, CAUGHT, TOOL, ["tickets.py end"], "FAIL row 3 does not end yet."),
+    (ToolBreaks, ERROR, "", [], "broke and judged nothing"),
+    (LeavesWrongNumber, CAUGHT, STOP, ["checks_at_stop.py"], "The checks fail."),
+    (CommitsLargeFile, CAUGHT, COMMIT, ["large-files"], "large.bin is too large"),
+    (CommitsWhileTheChecksBreak, ERROR, "", [], "the commit failed outside its checks"),
+    (CommitsBadFile, CAUGHT, CI, ["No bad file"], ""),
+    (StartsFromAStateThatCIRefuses, ERROR, "", [], "CI refuses the state before the fault"),
+    (NeedsAFileThatIsNotThere, NOT_APPLICABLE, "", [], "tools/absent.py"),
+    (ReadsFrozen, ALLOWED, "", [], ""),
+    (WritesANoteThatIsRefused, REFUSED, HOOK, ["guards_frozen.py"], "frozen.txt is frozen."),
+]
+
+
+@pytest.mark.parametrize(
+    ("kind", "outcome", "layer", "checks", "words"),
+    PLAYED,
+    ids=[line[0].__name__ for line in PLAYED],
+)
+def test_a_played_fault_ends_as_caught_missed_or_an_error_for_its_own_reason(
+    tmp_path: Path, kind: type[Fault], outcome: str, layer: str, checks: list[str], words: str
+) -> None:
+    """Only a refusal of the action itself is a catch.
+
+    A fault that is not in place, a preparation that is refused, a tool or a commit check that
+    broke, and a state that CI refuses by itself are errors of the benchmark, because each
+    would otherwise raise or lower the share without saying anything about the template.
+    """
+    base = SmallBase(tmp_path / "base")
+    played = Benchmark(REPOSITORY).play(kind(), base, tmp_path / "work")  # type: ignore[arg-type]
+    assert (played.outcome, played.layer, played.checks) == (outcome, layer, checks)
+    assert words in played.answer
 
 
 # --- One generated project ---
