@@ -1,0 +1,2 @@
+tickets.py next   old  205 ms, 19 git runs   new   68 ms,  2 git runs
+tickets.py check  old   51 ms,  1 git runs   new   46 ms,  0 git runs

@@ -1,0 +1,94 @@
+# Where the time of the ticket tests goes
+
+`diagnostics/ci-time/` found that the test suite of a generated project sets the length of the
+CI run, and gave that suite several worker processes. This folder looks inside the suite. The
+tests of the ticket tool are 171 of its 790 tests and about 60 percent of its work, and the
+time is spread over many of them, so there is no single slow test to repair.
+
+| Script | What it does |
+| --- | --- |
+| `profile_tests.py` | A pytest plugin that sorts the time by the processes that the tests start. |
+| `compare.py` | It runs the same tests in two generated projects, in turns. |
+| `time_commands.py` | It times single commands of the ticket tool in two projects, in turns. Its output is `commands.txt`. |
+| `break_the_tool.py` | It breaks the ticket tool on purpose and shows which tests notice. Its output is `broken.txt`. |
+
+The old version is `dev` at `6b66af4`, before the Python 3.9 fix (#53) was merged, and the new
+version is that commit with this change. The figures come from a machine with twelve cores that
+other work was using too. For that reason they include the number of git processes, which does
+not depend on the load.
+
+## What the time went into
+
+| Finding | What it cost |
+| --- | --- |
+| Each test built the same repository from nothing: a copy of the tools, one start of Python and five git commands | 126 ms for each of the 171 tests, one after another |
+| `tickets.py next` asked git for the list of worktrees once for each question about each row | 19 git processes in a plan of five rows and 205 ms, against 2 and 68 ms now |
+| Each command of `tickets.py` asked git which checkout is the main one | one call of git for each command |
+| After each commit, git started a second process that looks whether its store needs packing | 5 of the 18 ms of a commit, timed on its own |
+| The workflow ran the tests marked `adversarial` inside the whole suite, and then again as a step of their own | 507 of the 790 tests ran twice in CI, in `tools/verify.py` and in `tools/local_ci.py` |
+
+The rest is Python starting and loading the tool, about 45 ms for each command, and the work
+that the commands exist to do.
+
+## The change
+
+- **The tool.** One reading of the step records keeps the list of worktrees. `start` makes a
+  new reading for each row, so a row that started a moment ago is seen, and a test holds that.
+  A checkout whose `.git` is a folder is the main one, which the hooks of the template already
+  read in the same way. An agent that calls `next` in each turn waits less too.
+- **The tests.** A worker process builds the repository once, and each test works on a copy.
+  Every test still runs the real commands as separate processes, as an agent does.
+- **The workflow.** The second test step now counts the adversarial tests instead of running
+  them. pytest exits with 5 when it finds none, so a project whose battery is gone still fails.
+  The first step is as it was, so one run still shows every test that fails.
+- **This repository's own CI.** The slowest job held one test that runs the full `verify` three
+  times: on broken code, on the corrected code, and after the merge. It is now two tests in two
+  jobs, and each test of `test_generate.py` runs in exactly one job.
+
+## What it saves on one machine
+
+| Measured in turns, old and new | Old | New |
+| --- | --- | --- |
+| 29 of the ticket tests, one after another (`compare.py --every 6`) | 27.9 s | 18.7 s |
+| git processes in those 29 tests | 1,520 | 925 |
+| the whole suite, one test after another | 241.4 s | 184.4 s |
+| git processes in the whole suite | 10,155 | 6,702 |
+| the full `tools/verify.py`, all 25 checks, first round | 62.4 s | 36.7 s |
+| the same, second round | 66.0 s | 36.2 s |
+
+The old suite holds 790 tests. The new one held 792 when the whole suite and `verify` were
+timed, and one more test came after that. With the tests of #53 it holds 832, and `verify`
+passes all 25 checks on it. The ticket tests also pass with the tools started under the Python
+3.9.6 of macOS.
+
+## Whether the tests still notice what they should
+
+`break_the_tool.py` breaks the ticket tool in six ways, runs the ticket tests on each, and
+restores it. Its output is `broken.txt`. Each defect is noticed, and no test had changed the
+repository that all of them copy.
+
+In the first run one defect passed every test: a linked worktree that is taken for the main
+checkout, so that a command there reads the plan as it was when the row started. The older
+tests did not notice it either. The new test changes the plan of the lead after the start and
+runs `next` in the worktree.
+
+## What was tried and dropped
+
+- **Running the tool inside the test process** would save the start of Python for each command,
+  which is most of what is left. The tests would then no longer run the command as an agent
+  does, with its own arguments, working folder and exit code, so they stay as they are.
+- **Compiled files in the copied repository** would save about 11 ms for the first command of
+  each test, which is between one and two percent of the time of a test.
+- **Two disjoint test steps**, one without and one with the adversarial tests, would run each
+  test once as well. A CI service stops at the first step that fails, so a failure in the first
+  half would hide those of the second.
+
+## Three measurements that misled
+
+- `PYTHONDONTWRITEBYTECODE=1` was set in the shell of the first profile. Python then compiles
+  every tool again in each command, which GitHub does not do. `compare.py` removes the setting.
+- With eight workers the same version took 25 s in one run and 42 s in another, because other
+  work was running. The figures above for the tests come from one process at a time.
+- Even then the load can turn the result around. In one pair of profiles the new version came
+  out slower, and so did commands that this change does not touch. Such a pair is of no use,
+  so a comparison needs a command that did not change as its control.
