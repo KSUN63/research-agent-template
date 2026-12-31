@@ -367,18 +367,11 @@ Answers that hold for every machine go into the tracked file `docs/plan/README.m
 rules, who else works in the repository, and the literature tools. Ask only the questions
 that parts 1 and 2 left open. `docs/plan/00-session-zero.md` lists them.
 
-**The approval key.** Tell the user, in a block of its own, to run this once in a terminal of
-their own before the planning session:
-
-```bash
-python3 tools/approve.py setup
-```
-
-It creates the key with which the user signs every approval of the project, asks for its
-passphrase, and names the key in `docs/plan/approvals.jsonl` (`docs/rules/sequencing.md` 5.8).
-The agent does not run it, and it never asks for the passphrase or reads the key. The first
-key that signs in a project is taken on trust, which is why the user names theirs now.
-Commit the file with the rest.
+**How the user will approve.** Tell the user in two sentences what the planning session
+will ask of them (`docs/rules/sequencing.md` 5.8). They approve tasks, each with an endpoint
+that they can check, with one answer in the question prompt, and inside an approved task the
+agent decides and records what it decided. It comes back when the text of a task changes,
+when a budget is used up, when an endpoint cannot be reached, and at each endpoint.
 
 ## Done when
 

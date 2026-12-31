@@ -1,12 +1,16 @@
-"""Tests of the file of signed approvals: what counts, and what an agent cannot make count.
+"""Tests of the two entries files: which entries count, and what shows when one is changed.
 
-An approval is an entry of ``docs/plan/approvals.jsonl`` that the user signed with a key of
-their own (``tools/approvals.py``). These tests write entries as an agent could, with a key of
-its own, with a copied signature, or over the committed file, and check that none counts.
+``docs/plan/approvals.jsonl`` holds what the user approved and ``docs/plan/task-log.jsonl``
+what agents decided inside approved tasks (``tools/approvals.py``). Both only grow. These
+tests change, remove and reorder entries as a careless or a dishonest edit would, and check
+that the tools then count nothing of the file and that the check names the loss.
+
+Nothing in the files proves who wrote an entry, and no test here claims that it does.
+``tests/test_hooks.py`` covers the question prompt, which is where the user's entries come
+from, and ``tests/test_tools.py`` covers the commands that an agent can run.
 """
 
 import json
-import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -18,7 +22,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import approvals  # noqa: E402
 
-PASSPHRASE = "a passphrase that only the user knows"
+USER = "A. Author"
 ROW = {"what": "row", "lock": "0" * 16}
 
 
@@ -33,266 +37,143 @@ def git(repo: Path, *args: str) -> str:
     return done.stdout
 
 
-def new_key(folder: Path, name: str, passphrase: str = "") -> approvals.Signer:
-    path = folder / name
-    made = ["ssh-keygen", "-q", "-t", "ed25519", "-N", passphrase, "-C", name, "-f", str(path)]
-    subprocess.run(made, check=True, capture_output=True)
-    return approvals.Signer(path)
-
-
-@pytest.fixture(scope="module")
-def keys(tmp_path_factory: pytest.TempPathFactory) -> dict[str, approvals.Signer]:
-    """The key of the user, a key that an agent made, and a key with a passphrase."""
-    folder = tmp_path_factory.mktemp("keys")
-    return {
-        "user": new_key(folder, "user"),
-        "agent": new_key(folder, "agent"),
-        "second": new_key(folder, "second"),
-        "locked": new_key(folder, "locked", PASSPHRASE),
-    }
-
-
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     (tmp_path / "docs" / "plan").mkdir(parents=True)
     git(tmp_path, "init", "-q", "-b", "main")
-    (tmp_path / ".gitattributes").write_text(f"{approvals.FILE} merge=union\n")
+    (tmp_path / ".gitattributes").write_text(
+        f"{approvals.FILE} merge=union\n{approvals.LOG} merge=union\n"
+    )
     git(tmp_path, "add", ".gitattributes")
     git(tmp_path, "commit", "-qm", "init")
     return tmp_path
 
 
-@pytest.fixture
-def held(repo: Path, keys: dict[str, approvals.Signer]) -> approvals.Approvals:
-    """A file that the user began, with the plan and row 1 approved."""
-    file = approvals.Approvals(repo)
-    file.sign([{"what": "plan"}, {**ROW, "row": 1}], by="A. Author", signer=keys["user"])
-    return file
+def held(repo: Path, file: str = approvals.FILE) -> approvals.Entries:
+    """Return the file as a tool reads it now."""
+    return approvals.Entries(repo, file)
 
 
-def lines(repo: Path) -> list[str]:
-    return (repo / approvals.FILE).read_text().splitlines()
+def add(repo: Path, *items: approvals.Item, file: str = approvals.FILE) -> approvals.Entry:
+    return held(repo, file).append(list(items), USER)
 
 
-def put(repo: Path, entries: list[str]) -> approvals.Approvals:
+def lines(repo: Path, file: str = approvals.FILE) -> list[str]:
+    return (repo / file).read_text().splitlines()
+
+
+def put(repo: Path, entries: list[str], file: str = approvals.FILE) -> approvals.Entries:
     """Write *entries* as the whole file, and return what a tool then reads."""
-    (repo / approvals.FILE).write_text("\n".join(entries) + "\n")
-    return approvals.Approvals(repo)
+    (repo / file).write_text("\n".join(entries) + "\n")
+    return held(repo, file)
 
 
-def forged(
-    file: approvals.Approvals,
-    signer: approvals.Signer,
-    items: tuple[approvals.Item, ...],
-    key: str = "",
-    signature: str = "",
-) -> str:
-    """Return the line of an entry that *signer* signed, or that carries *signature*."""
-    at, by, prev = "2026-01-01T00:00:00Z", "A. Author", tuple(file.heads())
-    draft = approvals.Entry(at, by, key or signer.public, items, prev, "", "")
-    signed = signature or signer.sign(draft.message)
-    return approvals.Entry(at, by, draft.key, items, prev, signed, "").text()
+def test_an_entry_states_when_by_whom_what_and_the_entries_before_it(repo: Path) -> None:
+    first = add(repo, {"what": "plan"}, {**ROW, "row": 1})
+    second = add(repo, {**ROW, "row": 2})
+    stored = [json.loads(line) for line in lines(repo)]
+    assert [entry["by"] for entry in stored] == [USER, USER]
+    assert stored[0]["prev"] == [] and stored[1]["prev"] == [first.id]
+    assert [item["what"] for item in stored[0]["items"]] == ["plan", "row"]
+    file = held(repo)
+    assert [entry.id for entry in file.entries] == [first.id, second.id]
+    assert file.latest("row", row=2) is not None and file.latest("row", row=3) is None
+    assert file.heads() == [second.id] and not file.problems()
 
 
-def test_the_first_signature_names_its_key_and_later_entries_take_its_name(
-    repo: Path, held: approvals.Approvals, keys: dict[str, approvals.Signer]
-) -> None:
-    held.sign([{**ROW, "row": 2}], signer=keys["user"])
-    file = approvals.Approvals(repo)
-    assert [entry.by for entry in file.entries] == ["A. Author", "A. Author"]
-    assert file.approvers() == {keys["user"].public: "A. Author"}
-    assert file.latest("row", row=1) is not None and file.latest("row", row=3) is None
-    assert file.latest("plan") is not None and not file.problems()
-    assert [item["row"] for _, item in file.find("row")] == [2, 1], "the newest comes first"
-
-
-def test_a_long_file_is_read_with_one_verification(
-    repo: Path,
-    held: approvals.Approvals,
-    keys: dict[str, approvals.Signer],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Each entry names the ones before it, so the newest signature covers the whole file."""
-    for number in range(2, 30):
-        held.sign([{**ROW, "row": number}], signer=keys["user"])
-    calls: list[str] = []
-    real = approvals.verifies
-
-    def counted(entry: approvals.Entry) -> bool:
-        calls.append(entry.id)
-        return real(entry)
-
-    monkeypatch.setattr(approvals, "verifies", counted)
-    assert len(approvals.Approvals(repo).entries) == 29 and len(calls) == 1
+def test_the_format_keeps_the_place_of_a_signature(repo: Path) -> None:
+    """A later version can sign an entry without a second format: the two fields exist."""
+    add(repo, {"what": "plan"})
+    stored = json.loads(lines(repo)[0])
+    assert sorted(stored) == ["at", "by", "items", "key", "prev", "signature"]
+    assert stored["key"] == "" and stored["signature"] == ""
+    signed = {**stored, "signature": "abc"}
+    file = put(repo, [json.dumps(signed)])
+    assert len(file.entries) == 1, "the signature is no part of what the id covers"
+    assert file.entries[0].id == held(put(repo, [json.dumps(stored)]).root).entries[0].id
 
 
 @pytest.mark.adversarial
-def test_a_changed_entry_and_the_entries_after_it_do_not_count(
-    repo: Path, held: approvals.Approvals, keys: dict[str, approvals.Signer]
-) -> None:
+def test_an_entry_needs_items_and_a_name(repo: Path) -> None:
+    for items, by in (([], USER), ([{"what": "plan"}], " ")):
+        with pytest.raises(approvals.ApprovalError):
+            held(repo).append(items, by)
+    assert not (repo / approvals.FILE).exists()
+
+
+@pytest.mark.adversarial
+def test_a_changed_entry_takes_the_entries_after_it_with_it(repo: Path) -> None:
+    """Each entry names the ones before it, so a changed line breaks every later one."""
+    add(repo, {"what": "plan"}, {**ROW, "row": 1})
     for number in range(2, 6):
-        held.sign([{**ROW, "row": number}], signer=keys["user"])
+        add(repo, {**ROW, "row": number})
     before = lines(repo)
     changed = json.loads(before[2])
     changed["items"][0]["row"] = 999
     file = put(repo, [*before[:2], json.dumps(changed), *before[3:]])
-    assert len(file.entries) == 2 and file.latest("row", row=999) is None
-    assert file.problems(), "the tool says that entries do not count"
+    assert file.latest("row", row=3) is None, "the entry that was changed is gone"
+    assert file.latest("row", row=4) is None and file.latest("row", row=5) is None
+    assert len(file.problems()) == 2, "the tool names the lines that do not count"
     assert len(put(repo, before).entries) == 5
 
-
-@pytest.mark.adversarial
-def test_an_entry_that_an_agent_signs_with_its_own_key_does_not_count(
-    repo: Path, held: approvals.Approvals, keys: dict[str, approvals.Signer]
-) -> None:
-    """The agent's entry names its own key as an approver, and no approver signed that."""
-    agent = keys["agent"]
-    items = ({"what": "approver", "key": agent.public, "name": "A. Author"}, {**ROW, "row": 500})
-    file = put(repo, [*lines(repo), forged(held, agent, items)])
-    assert len(file.entries) == 1 and file.latest("row", row=500) is None
-    assert agent.public not in file.approvers() and file.problems()
-    with pytest.raises(approvals.ApprovalError, match="not the key of an approver"):
-        approvals.Approvals(repo).sign([{**ROW, "row": 501}], signer=agent)
+    reordered = put(repo, [before[1], before[0], *before[2:]])
+    assert reordered.latest("row", row=2) is None and reordered.problems()
+    assert put(repo, [*before, "not an entry"]).problems()
 
 
 @pytest.mark.adversarial
-def test_the_users_key_with_another_signature_does_not_count(
-    repo: Path, held: approvals.Approvals, keys: dict[str, approvals.Signer]
-) -> None:
-    user, agent = keys["user"], keys["agent"]
-    before = lines(repo)
-    item = ({**ROW, "row": 501},)
-    foreign = forged(held, agent, item, key=user.public)
-    assert put(repo, [*before, foreign]).latest("row", row=501) is None
-    copied = forged(held, agent, item, key=user.public, signature=held.entries[0].signature)
-    assert put(repo, [*before, copied]).latest("row", row=501) is None
-
-
-@pytest.mark.adversarial
-def test_a_file_written_anew_over_a_committed_one_does_not_count(
-    repo: Path,
-    held: approvals.Approvals,
-    keys: dict[str, approvals.Signer],
-    tmp_path_factory: pytest.TempPathFactory,
-) -> None:
-    """Git holds the entries of the last commit, and a file that lost one of them is refused."""
-    held.sign([{**ROW, "row": 2}], signer=keys["user"])
+def test_a_file_that_lost_a_committed_entry_counts_for_nothing(repo: Path) -> None:
+    """Git holds the entries of the last commit, so a removed or rewritten line shows."""
+    add(repo, {"what": "plan"}, {**ROW, "row": 1})
+    add(repo, {**ROW, "row": 2})
     git(repo, "add", approvals.FILE)
     git(repo, "commit", "-qm", "approvals")
     before = lines(repo)
 
-    (repo / approvals.FILE).unlink()
-    with pytest.raises(approvals.ApprovalError):
-        approvals.Approvals(repo).sign([{"what": "plan"}], by="A. Author", signer=keys["agent"])
-
-    other = tmp_path_factory.mktemp("forge")
-    (other / "docs" / "plan").mkdir(parents=True)
-    git(other, "init", "-q")
-    approvals.Approvals(other).sign([{"what": "plan"}], by="A. Author", signer=keys["agent"])
-    anew = put(repo, lines(other))
-    assert not anew.entries and anew.damage and anew.latest("plan") is None
-
     shortened = put(repo, before[:-1])
-    assert not shortened.entries and shortened.damage, "a committed entry is missing"
+    assert not shortened.entries and shortened.damage and shortened.latest("plan") is None
+    with pytest.raises(approvals.ApprovalError):
+        shortened.append([{"what": "plan"}], USER)
+
+    (repo / approvals.FILE).unlink()
+    assert not held(repo).entries and held(repo).damage, "a deleted file lost every entry"
+
+    anew = held(put(repo, []).root)
+    (repo / approvals.FILE).write_text("")
+    draft = approvals.Entry("2026-01-01T00:00:00Z", USER, ({"what": "plan"},), ())
+    anew = put(repo, [draft.text()])
+    assert not anew.entries and anew.damage, "a file written anew is not the committed one"
+
     assert len(put(repo, before).entries) == 2, "the committed file counts again when it is back"
+    assert held(repo).lost(before, before[:-1]), "the check compares two commits the same way"
+    assert not held(repo).lost(before, [*before, draft.text()])
 
 
-@pytest.mark.adversarial
-def test_the_users_key_refuses_a_file_that_another_key_began(
-    repo: Path, keys: dict[str, approvals.Signer]
-) -> None:
-    """Before the first commit an agent can begin the file, and the user's signature shows it."""
-    approvals.Approvals(repo).sign([{"what": "plan"}], by="A. Author", signer=keys["agent"])
-    with pytest.raises(approvals.ApprovalError, match="not the key of an approver"):
-        approvals.Approvals(repo).sign([{"what": "plan"}], signer=keys["user"])
-
-
-@pytest.mark.adversarial
-def test_a_key_without_a_passphrase_signs_only_where_the_tests_say_so(
-    repo: Path, keys: dict[str, approvals.Signer], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Every program of the machine can read such a key, an agent included."""
-    monkeypatch.delenv(approvals.UNPROTECTED_ENV)
-    with pytest.raises(approvals.ApprovalError, match="has no passphrase"):
-        approvals.Approvals(repo).sign([{"what": "plan"}], by="A. Author", signer=keys["user"])
-    assert not (repo / approvals.FILE).exists()
-
-
-@pytest.mark.adversarial
-def test_a_protected_key_signs_only_with_its_passphrase(
-    repo: Path,
-    keys: dict[str, approvals.Signer],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path_factory: pytest.TempPathFactory,
-) -> None:
-    """Without a terminal nobody can type it, and a guess does not sign."""
-    locked = keys["locked"]
-    assert locked.protected() and not keys["user"].protected()
-    monkeypatch.delenv(approvals.UNPROTECTED_ENV)
-    monkeypatch.delenv("SSH_ASKPASS", raising=False)
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
-    file = approvals.Approvals(repo)
-    with pytest.raises(approvals.ApprovalError, match="no terminal"):
-        file.sign([{"what": "plan"}], by="A. Author", signer=locked)
-
-    folder = tmp_path_factory.mktemp("askpass")
-    for name, said in (("wrong.sh", "a guess"), ("right.sh", PASSPHRASE)):
-        script = folder / name
-        script.write_text(f"#!/bin/sh\necho '{said}'\n")
-        script.chmod(script.stat().st_mode | stat.S_IXUSR)
-    monkeypatch.setenv("SSH_ASKPASS_REQUIRE", "force")
-    monkeypatch.setenv("SSH_ASKPASS", str(folder / "wrong.sh"))
-    with pytest.raises(approvals.ApprovalError, match="did not sign"):
-        file.sign([{"what": "plan"}], by="A. Author", signer=locked)
-    assert not (repo / approvals.FILE).exists()
-    monkeypatch.setenv("SSH_ASKPASS", str(folder / "right.sh"))
-    file.sign([{"what": "plan"}], by="A. Author", signer=locked)
-    assert approvals.Approvals(repo).latest("plan") is not None
-
-
-def test_a_key_that_an_approver_added_signs_entries_that_count(
-    repo: Path, held: approvals.Approvals, keys: dict[str, approvals.Signer]
-) -> None:
-    second = keys["second"]
-    added = {"what": "approver", "key": second.public, "name": "B. Reader"}
-    held.sign([added], signer=keys["user"])
-    approvals.Approvals(repo).sign([{**ROW, "row": 600}], signer=second)
-    entry = next(entry for entry, _ in approvals.Approvals(repo).find("row", row=600))
-    assert entry.by == "B. Reader"
-
-
-def test_entries_of_two_merged_branches_count_and_the_next_entry_names_both(
-    repo: Path, held: approvals.Approvals, keys: dict[str, approvals.Signer]
-) -> None:
-    """The file merges as a union of lines, so two worktrees can each hold a signature."""
-    user = keys["user"]
+def test_entries_of_two_merged_branches_count_and_the_next_entry_names_both(repo: Path) -> None:
+    """The file merges as a union of lines, so two worktrees can each add an entry."""
+    add(repo, {"what": "plan"})
     git(repo, "add", approvals.FILE)
     git(repo, "commit", "-qm", "approvals")
     git(repo, "checkout", "-qb", "side")
-    approvals.Approvals(repo).sign([{**ROW, "row": 701}], signer=user)
+    add(repo, {**ROW, "row": 701})
     git(repo, "commit", "-qam", "side")
     git(repo, "checkout", "-q", "main")
-    approvals.Approvals(repo).sign([{**ROW, "row": 702}], signer=user)
+    add(repo, {**ROW, "row": 702})
     git(repo, "commit", "-qam", "main")
     git(repo, "merge", "-q", "--no-edit", "side")
-    file = approvals.Approvals(repo)
+    file = held(repo)
     assert file.latest("row", row=701) is not None and file.latest("row", row=702) is not None
-    merged = file.sign([{**ROW, "row": 703}], signer=user)
-    assert len(merged.prev) == 2 and not approvals.Approvals(repo).problems()
-    assert [entry.id for entry in approvals.Approvals(repo).added_since("HEAD")] == [merged.id]
+    merged = add(repo, {**ROW, "row": 703})
+    assert len(merged.prev) == 2 and not held(repo).problems()
+    assert [entry.id for entry in held(repo).added_since("HEAD")] == [merged.id]
 
 
-def test_a_signed_exception_counts_for_the_change_that_brings_it(
-    repo: Path, held: approvals.Approvals, keys: dict[str, approvals.Signer]
-) -> None:
+def test_an_exception_counts_for_the_change_that_brings_it(repo: Path) -> None:
+    add(repo, {"what": "plan"})
     git(repo, "add", approvals.FILE)
     git(repo, "commit", "-qm", "approvals")
-    item = {
-        "what": approvals.EXCEPTION,
-        "paths": ["tests/", "docs/plan/frozen/x.yaml"],
-        "reason": "r",
-    }
-    approvals.Approvals(repo).sign([item], signer=keys["user"])
+    paths = ["tests/", "docs/plan/frozen/x.yaml"]
+    add(repo, {"what": approvals.EXCEPTION, "paths": paths, "reason": "r"})
     allowed = approvals.exceptions_since(repo, "HEAD")
     assert approvals.excepted("tests/test_a.py", allowed)
     assert approvals.excepted("docs/plan/frozen/x.yaml", allowed)
@@ -302,3 +183,15 @@ def test_a_signed_exception_counts_for_the_change_that_brings_it(
     assert approvals.exceptions_since(repo, "HEAD", within="") == allowed
     git(repo, "commit", "-qm", "the exception")
     assert approvals.exceptions_since(repo, "HEAD") == set(), "the commit used it up"
+
+
+def test_the_log_of_the_tasks_is_a_second_file_with_the_same_rules(repo: Path) -> None:
+    drop = {"what": "drop", "task": 1, "row": 4, "reason": "r"}
+    held(repo, approvals.LOG).append([drop], approvals.TOOL)
+    assert approvals.log(repo).latest("drop", row=4) is not None
+    assert approvals.of(repo).latest("drop") is None, "an entry of the log approves nothing"
+    assert json.loads(lines(repo, approvals.LOG)[0])["by"] == approvals.TOOL
+    git(repo, "add", approvals.LOG)
+    git(repo, "commit", "-qm", "the log")
+    (repo / approvals.LOG).write_text("")
+    assert approvals.log(repo).damage and not approvals.log(repo).entries

@@ -155,24 +155,34 @@ python3 tools/step_record.py effect <plan row>
 Also give the line that `python3 tools/task_queue.py summary` prints, the link or path of
 the map, and everything that waits on the user, which `python3 tools/waiting.py` lists with
 the age of each item, oldest first (5.8). Name the items that are older than this run, with
-their age, and not only the record that this step produced. Then give this command:
+their age, and not only the record that this step produced.
 
-```text
-python3 tools/step_record.py accept <plan row>
-```
+**The row belongs to a task that the user approved.** Nothing waits for the user after one
+row. Go on to `/ship-slice` whatever the verdict, and decide what the result means for the
+other rows of the task: add a row, reword one that has not started, or drop one with
+`python3 tools/tasks.py drop <row> --reason "<why>"`. A dead end is the one result that the
+rows behind it cannot pass: drop them, or add a row that does not wait for it. Then check the
+task:
 
-The command asks for the passphrase of the user's approval key. When several items wait, name
-`python3 tools/approve.py sign all` instead, which signs them with one passphrase.
+- Its budget is used up: `python3 tools/tasks.py stop <task> --because budget --reason "<what was found>"`.
+- Its endpoint cannot be reached: the same command with `--because endpoint`.
+- Every row has a result or is dropped: `python3 tools/tasks.py end <task>`.
 
-For a `contradicted` or `undecided` verdict, end the turn: the user accepts the record, or
-asks for a change to the analysis or the proposals, before the next step. A `confirmed`
-record goes on to `/ship-slice`, and the user accepts it with the others at the end of the
-run (5.8). The agent does not run the command, and it could not sign. A change of the plan rows themselves is a
-planning session (5.0).
+After a stop or an end, show the user what `python3 tools/tasks.py report <task>` prints, and
+ask them with the question that `python3 tools/approve.py ask` prints (5.8).
+
+**The row belongs to no task.** For a `contradicted` or `undecided` verdict, end the turn:
+the user accepts the record, or asks for a change to the analysis or the proposals, before
+the next step. A `confirmed` record goes on to `/ship-slice`, and the user accepts it with
+the others at the end of the run (5.8). `python3 tools/approve.py` lists what waits, and the
+question of `python3 tools/approve.py ask` asks for it. A change of the plan rows of another
+task, or of rows outside the tasks, is a planning session (5.0).
 
 ## Done when
 
 The record holds the result, the verdict, the line `Reaches the end goal:` and the
 consequence for the plan, and
 `python3 tools/step_record.py status` reports it as `awaiting acceptance` or `closed`. The
-next step may start before the acceptance only when the verdict is `confirmed` (5.8).
+next step of a row outside the tasks may start before the acceptance only when the verdict is
+`confirmed`; inside an approved task it starts whatever the verdict, unless the result is a
+dead end (5.8).

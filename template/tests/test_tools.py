@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from approving import USER, adopt, sign_all
+from approving import USER, adopt, as_user, is_users, sign_all
 from tools_python import PYTHON
 
 ROOT = Path(__file__).parent.parent
@@ -37,12 +37,18 @@ def git(repo: Path, *args: str) -> None:
 
 
 def tool(name: str, repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run a tool. A command that approves runs on a terminal with a typed yes, as the user's."""
+    command = [PYTHON, str(ROOT / "tools" / name), "--root", str(repo), *args]
+    if is_users([name, *args]):
+        return as_user(command, repo)
+    return subprocess.run(command, cwd=repo, capture_output=True, text=True, check=False)
+
+
+def agent_tool(name: str, repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run a tool as an agent does: with no terminal, whatever the command is."""
+    command = [PYTHON, str(ROOT / "tools" / name), "--root", str(repo), *args]
     return subprocess.run(
-        [PYTHON, str(ROOT / "tools" / name), "--root", str(repo), *args],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
+        command, cwd=repo, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL
     )
 
 
@@ -240,7 +246,7 @@ def test_large_file_guard_reports_a_git_failure(tmp_path: Path) -> None:
     assert done.returncode == 2
 
 
-def test_a_frozen_change_needs_a_decision_log_entry_and_the_users_signature(repo: Path) -> None:
+def test_a_frozen_change_needs_a_decision_log_entry_and_the_users_approval(repo: Path) -> None:
     """A row of the decision log allows nothing by itself, because anybody can write one."""
     (repo / "docs" / "plan" / "frozen" / "x.yaml").write_text("a: 2\n")
     git(repo, "add", "--", "docs/plan/frozen/x.yaml")
@@ -250,13 +256,17 @@ def test_a_frozen_change_needs_a_decision_log_entry_and_the_users_signature(repo
     (repo / "docs" / "plan" / "README.md").write_text("# Plan\n| 2026-01-01 | a: 1 to 2 | why |\n")
     git(repo, "add", "--", "docs/plan/README.md")
     logged = tool("check_frozen.py", repo, "--staged")
-    assert logged.returncode == 1 and "approve.py exception" in logged.stderr
+    assert logged.returncode == 1 and "tasks.py note" in logged.stderr
 
-    signed = tool("approve.py", repo, "--by", USER, "exception", "docs/plan/frozen/x.yaml")
-    assert signed.returncode == 1, "an exception states its reason"
+    asked = tool("tasks.py", repo, "note", "docs/plan/frozen/x.yaml")
+    assert asked.returncode == 1, "a recorded change states its reason"
     reason = ("--reason", "The cutoff was measured again")
-    signed = tool("approve.py", repo, "--by", USER, "exception", "docs/plan/frozen/x.yaml", *reason)
-    assert signed.returncode == 0, signed.stdout
+    asked = tool("tasks.py", repo, "note", "docs/plan/frozen/x.yaml", *reason)
+    assert asked.returncode == 0, asked.stdout
+    git(repo, "add", "--", "docs/plan/task-log.jsonl")
+    alone = tool("check_frozen.py", repo, "--staged")
+    assert alone.returncode == 1, "outside a task the agent's own record allows nothing"
+    sign_all(repo)
     assert tool("check_frozen.py", repo, "--staged").returncode == 1, "the entry is not staged"
     git(repo, "add", "--", "docs/plan/approvals.jsonl")
     assert tool("check_frozen.py", repo, "--staged").returncode == 0
@@ -365,7 +375,7 @@ def put_record(repo: Path, name: str, text: str) -> Path:
         # The user approved the registration that the line `Registered` names, and the text
         # of the record was changed since: the signed entry holds the hash of that time.
         item = {**step_record.record_item(record), "registered": record.field("Registered")}
-        assert step_record.sign(repo, [item], USER) is not None
+        assert step_record.record_decision(repo, [item], USER) is not None
     return path
 
 
@@ -1011,8 +1021,8 @@ def test_a_row_added_after_the_approval_does_not_lock_its_own_registration(repo:
     plan.write_text(whole + "\n" + added)
     refused = tool("step_record.py", repo, "new", "4", "later", "--from-plan")
     assert refused.returncode == 1
-    assert "holds no signed approval of row 4" in refused.stdout
-    assert "approve row --row 4" in refused.stdout
+    assert "holds no approval of row 4" in refused.stdout
+    assert "`python3 tools/approve.py ask`" in refused.stdout
     assert not (repo / "docs" / "plan" / "steps" / "04-later.md").exists()
 
     done = tool("step_record.py", repo, "approve", "row", "--row", "4", "--by", "A. Author")
@@ -1049,8 +1059,8 @@ def test_a_setup_row_weakened_after_the_approval_does_not_lock_its_own_record(re
     assert tool("step_record.py", repo, "new", "1", "ci", "--from-plan").returncode == 0
 
 
-def test_a_plan_approved_before_signatures_existed_is_signed_once_by_its_user(repo: Path) -> None:
-    """The line of text starts nothing; `approve.py adopt` signs what it states, once."""
+def test_a_plan_approved_before_approvals_were_entries_is_confirmed_once(repo: Path) -> None:
+    """The line of text starts nothing; the user confirms what it states, once."""
     path = repo / "docs" / "plan" / "PLAN.md"
     path.write_text(f"# Global plan\n\nStatus: approved\nApproved by: A. Author\n\n{PLAN_ROW}")
     assert step_record.approved_rows(repo) == {} and not step_record.plan_approved(repo)
@@ -1060,7 +1070,7 @@ def test_a_plan_approved_before_signatures_existed_is_signed_once_by_its_user(re
     assert "docs/plan/PLAN.md states `Status: approved`" in listed
     assert sorted(step_record.approved_rows(repo)) == [3] and step_record.plan_approved(repo)
     assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
-    assert "No approval stands in the files as text" in adopt(repo)
+    assert "No approval stands in the files as text" in tool("approve.py", repo, "adopt").stdout
 
 
 @pytest.mark.adversarial
@@ -1077,7 +1087,7 @@ def test_adopt_leaves_out_a_row_that_changed_after_its_line_was_written(repo: Pa
     adopt(repo)
     assert step_record.plan_approved(repo) and step_record.approved_rows(repo) == {}
     refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
-    assert refused.returncode == 1 and "approve row --row 3" in refused.stdout
+    assert refused.returncode == 1 and "holds no approval of row 3" in refused.stdout
 
 
 @pytest.mark.adversarial
@@ -1613,9 +1623,9 @@ def test_plan_map_lists_records_and_proposed_steps_that_wait_on_the_user(repo: P
     )
     assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
-    assert "accept it with <code>python3 tools/step_record.py accept 1</code>" in text
+    assert "the agent then asks you to accept it" in text
     assert "approve what it expects before the work starts" in text
-    assert "Step 2 (Rank two inputs)" in text and "step_record.py approve 2" in text
+    assert "Step 2 (Rank two inputs)" in text and "The agent asks you once you have read" in text
     assert "1 proposed change(s) to the plan wait" in text
     assert "Nothing in the plan is waiting on you" not in text
     assert node_state(text, 1) == "awaiting" and node_state(text, 2) == "open"
@@ -3145,11 +3155,9 @@ def test_plan_map_colors_a_dead_end_from_the_accepted_record(
     assert tool("plan_map.py", repo, "build").returncode == 0
     if "Reaches the end goal: yes" in amendment:
         # An entry under Amendments is text that anybody can write, so it reopens no dead end
-        # until the user signs that the branch leads to the end goal again (route 5).
+        # until the user approves that the branch leads to the end goal again (route 5).
         assert node_state(page.read_text(), 1) == "deadend"
-        reason = ("--reason", "Row 4 routes round it")
-        signed = tool("approve.py", repo, "--by", USER, "reaches", "1", *reason)
-        assert signed.returncode == 0, signed.stdout
+        assert "an amendment says that it leads" in sign_all(repo)
         assert tool("plan_map.py", repo, "build").returncode == 0
     text = page.read_text()
     assert node_state(text, 1) == state
@@ -4006,32 +4014,24 @@ def test_the_pages_name_the_rows_that_a_waiting_result_holds_up(repo: Path) -> N
 
 # -- the routes of the independent review: what an agent cannot approve (sequencing.md 5.8) --
 #
-# Each test first lets the user approve what a project needs, then hands the session to an
-# agent, and then does what the review did. The agent has a key of its own and may even say
-# that the key needs no passphrase. The approvals file names the user's key, so nothing that
-# the agent signs or writes counts.
+# Each test first lets the user approve what a project needs, and then does what the review
+# did, as an agent does it: with commands that have no terminal, and with edits of the files.
+# An approval is an entry of the approvals file, which the user's answer in the question
+# prompt writes, so a line that the agent writes and a command that it runs approve nothing.
+# `tests/test_hooks.py` covers the question prompt, and `tests/test_approvals.py` the file.
 
-
-def hand_over(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
-    """Take the user's key away, and leave a key that the agent made for itself."""
-    key = folder / "agent-key"
-    made = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)]
-    subprocess.run(made, check=True, capture_output=True)
-    monkeypatch.setenv("APPROVAL_KEY", str(key))
+NO_TERMINAL = "runs in a terminal of the user"
 
 
 @pytest.mark.adversarial
-def test_route_1_a_record_that_an_agent_writes_as_approved_is_a_draft(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
-) -> None:
+def test_route_1_a_record_that_an_agent_writes_as_approved_is_a_draft(repo: Path) -> None:
     """REG-1: the agent states an expectation of its own and the lines of an approval."""
     write_plan(repo)
     path = register(repo)
-    hand_over(monkeypatch, tmp_path_factory.mktemp("agent"))
     draft = path.read_text()
-    refused = tool("step_record.py", repo, "approve", "3", "--by", USER)
-    assert refused.returncode == 1 and "not the key of an approver" in refused.stdout
-    assert path.read_text() == draft, "a command that did not sign writes nothing"
+    refused = agent_tool("step_record.py", repo, "approve", "3", "--by", USER)
+    assert refused.returncode == 1 and NO_TERMINAL in refused.stdout
+    assert path.read_text() == draft, "a command that did not approve writes nothing"
 
     record = read_record(path).with_field("Status", "approved")
     record = record.with_field("Approved by", f"{USER}, 2026-01-01")
@@ -4045,41 +4045,38 @@ def test_route_1_a_record_that_an_agent_writes_as_approved_is_a_draft(
 
 @pytest.mark.adversarial
 def test_route_2_the_command_under_another_spelling_and_a_written_line_approve_nothing(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+    repo: Path,
 ) -> None:
-    """REG-3, GATE-2, GATE-3: whoever runs the command or writes the line, no signature follows."""
-    assert tool("approve.py", repo, "setup", "--name", USER).returncode == 0
+    """REG-3, GATE-2, GATE-3: the command asks a person at a terminal, however it is spelled."""
     plan = write_plan(repo, status="draft\nApproved by: —")
-    hand_over(monkeypatch, tmp_path_factory.mktemp("agent"))
     for args in (
         ("step_record.py", "approve", "plan", "--by", USER),
         ("approve.py", "--by", USER, "sign", "all"),
     ):
-        done = tool(args[0], repo, *args[1:])
-        assert done.returncode == 1 and "not the key of an approver" in done.stdout, args
-    script = f'cd docs && p="{PYTHON}" && "$p" {ROOT}/tools/step_record.py --root .. approve plan'
+        done = agent_tool(args[0], repo, *args[1:])
+        assert done.returncode == 1 and NO_TERMINAL in done.stdout, (args, done.stdout)
+    script = (
+        f'cd docs && p="{PYTHON}" && yes | "$p" {ROOT}/tools/step_record.py --root .. approve plan'
+    )
     spelled = subprocess.run(["sh", "-c", script], cwd=repo, capture_output=True, check=False)
-    assert spelled.returncode == 1
+    assert spelled.returncode == 1, "a pipe that types yes is no terminal"
 
     text = plan.read_text().replace("Status: draft\nApproved by: —", "Status: approved")
     plan.write_text(text.replace("Status: approved", f"Status: approved\nApproved by: {USER}"))
     assert step_record.plan_states_approval(repo) and not step_record.plan_approved(repo)
-    adopted = tool("approve.py", repo, "--by", USER, "adopt")
-    assert adopted.returncode == 1 and "not the key of an approver" in adopted.stdout
+    adopted = agent_tool("approve.py", repo, "--by", USER, "adopt")
+    assert "approve.py ask adopt" in adopted.stdout, "without a terminal it only lists"
     started = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
     assert started.returncode == 1 and "approves nothing" in started.stdout
     assert not (repo / RECORD).exists()
-    assert len(approvals.of(repo).entries) == 1, "only the user's first entry counts"
+    assert approvals.of(repo).entries == [], "nothing that the agent ran left an entry"
 
 
 @pytest.mark.adversarial
-def test_route_3_a_cell_of_an_approved_row_does_not_change_without_the_user(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
-) -> None:
+def test_route_3_a_cell_of_an_approved_row_does_not_change_without_the_user(repo: Path) -> None:
     """REG-4: the approval of a row covers its kind, its budget, its tests and its other cells."""
     plan = write_kinds_plan(repo)
     finish_setup(repo)
-    hand_over(monkeypatch, tmp_path_factory.mktemp("agent"))
     text = plan.read_text()
     for old, new in (
         ("| reportable ", "| setup "),
@@ -4092,8 +4089,8 @@ def test_route_3_a_cell_of_an_approved_row_does_not_change_without_the_user(
         refused = tool("step_record.py", repo, "new", "3", "scorer", "--from-plan")
         assert refused.returncode == 1, (old, new)
         assert "has changed since the user approved it" in refused.stdout, (old, new)
-        again = tool("step_record.py", repo, "approve", "row", "--row", "3")
-        assert again.returncode == 1 and "not the key of an approver" in again.stdout
+        again = agent_tool("step_record.py", repo, "approve", "row", "--row", "3")
+        assert again.returncode == 1 and NO_TERMINAL in again.stdout
     plan.write_text(text)
     assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
     assert tool("step_record.py", repo, "check").returncode == 0
@@ -4123,18 +4120,14 @@ def test_route_4_a_blocked_by_cell_that_cannot_be_read_starts_nothing(repo: Path
 @pytest.mark.adversarial
 def test_route_5_an_entry_under_amendments_reopens_no_dead_end_and_is_not_removed(
     repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path_factory: pytest.TempPathFactory,
-    approval_key: Path,
 ) -> None:
-    """REG-5: the user accepted the dead end, and only the user's signature reverses it."""
+    """REG-5: the user accepted the dead end, and only the user's approval reverses it."""
     path = finished(repo, "contradicted", "Reaches the end goal: no, the signal is absent.")
     assert tool("step_record.py", repo, "accept", "3", "--by", USER).returncode == 0
     path.write_text(path.read_text().rstrip("\n") + "\n\n- 2026-12-01: The log moved to runs/b.\n")
     accepted = read_record(path)
     assert step_record.StepRecords(repo).find(3).reaches_goal == "no"
 
-    hand_over(monkeypatch, tmp_path_factory.mktemp("agent"))
     removed = step_record.StepRecord(
         accepted.name, accepted.text.replace("- 2026-12-01: The", "- The")
     )
@@ -4143,22 +4136,19 @@ def test_route_5_an_entry_under_amendments_reopens_no_dead_end_and_is_not_remove
     path.write_text(accepted.text + reversal)
     assert step_record.locked_change(accepted, read_record(path)) is None, "an entry may be added"
     assert step_record.StepRecords(repo).find(3).reaches_goal == "no"
-    reason = ("--reason", "Row 4 routes round it")
-    forged = tool("approve.py", repo, "reaches", "3", *reason)
-    assert forged.returncode == 1 and "not the key of an approver" in forged.stdout
+    listed = tool("approve.py", repo).stdout
+    assert "was accepted as a dead end, and an amendment says" in listed
+    forged = agent_tool("approve.py", repo, "sign", "all")
+    assert forged.returncode == 1 and NO_TERMINAL in forged.stdout
     assert step_record.StepRecords(repo).find(3).reaches_goal == "no"
 
-    monkeypatch.setenv("APPROVAL_KEY", str(approval_key))
-    assert tool("approve.py", repo, "reaches", "3", *reason).returncode == 0
+    sign_all(repo)
     assert step_record.StepRecords(repo).find(3).reaches_goal == "yes"
 
 
 @pytest.mark.adversarial
-def test_route_7_the_cap_the_merge_and_an_answer_count_as_far_as_the_user_signed_them(
+def test_route_7_the_cap_the_merge_and_an_answer_count_as_far_as_the_user_approved_them(
     repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path_factory: pytest.TempPathFactory,
-    approval_key: Path,
 ) -> None:
     """SUB-6: an agent can write each of the three lines, and none of them is its decision."""
     decisions = (
@@ -4169,7 +4159,6 @@ def test_route_7_the_cap_the_merge_and_an_answer_count_as_far_as_the_user_signed
     plan.write_text(plan.read_text() + decisions)
     finish_setup(repo)
     assert start(repo, 3).returncode == 0
-    hand_over(monkeypatch, tmp_path_factory.mktemp("agent"))
 
     readme = repo / "docs" / "plan" / "README.md"
     merge = "\n| May the agent merge a finished row? | yes | A. Author |\n"
@@ -4177,7 +4166,7 @@ def test_route_7_the_cap_the_merge_and_an_answer_count_as_far_as_the_user_signed
     plan.write_text(plan.read_text().replace("| row 4 | — |", "| row 4 | Baseline B, A. Author |"))
     assert step_record.stated_cap(repo) == 5 and step_record.rows_cap(repo) == 1
     refused = start(repo, 4)
-    assert refused.returncode == 1 and "signed approval covers 1" in refused.stdout
+    assert refused.returncode == 1 and "the user's approval covers 1" in refused.stdout
     assert step_record.states_may_merge(repo) and not step_record.may_merge(repo)
     assert [item["answer"] for item in step_record.unconfirmed_answers(repo, 4)] == [
         "Baseline B, A. Author"
@@ -4186,37 +4175,29 @@ def test_route_7_the_cap_the_merge_and_an_answer_count_as_far_as_the_user_signed
     waits = tool("waiting.py", repo).stdout
     assert "An answer to confirm" in waits and "rows-in-work: 5" in waits
     assert "agent-may-merge: True" in waits
-    signed = tool("approve.py", repo, "sign", "all")
-    assert signed.returncode == 1 and "not the key of an approver" in signed.stdout
+    forged = agent_tool("approve.py", repo, "sign", "all")
+    assert forged.returncode == 1 and NO_TERMINAL in forged.stdout
 
-    monkeypatch.setenv("APPROVAL_KEY", str(approval_key))
-    assert tool("approve.py", repo, "sign", "all").returncode == 0
+    sign_all(repo)
     assert step_record.rows_cap(repo) == 5 and step_record.may_merge(repo)
     assert step_record.unconfirmed_answers(repo) == []
     assert start(repo, 4).returncode == 0
 
 
-@pytest.mark.adversarial
-def test_a_key_that_signed_before_the_user_did_is_shown_to_the_user(
-    repo: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path_factory: pytest.TempPathFactory,
-    approval_key: Path,
-) -> None:
-    """The first key of a project is taken on trust, so the user's own command names it."""
-    write_plan(repo, status="draft\nApproved by: —")
-    hand_over(monkeypatch, tmp_path_factory.mktemp("agent"))
-    assert tool("step_record.py", repo, "approve", "plan", "--by", USER).returncode == 0
-    assert step_record.plan_approved(repo), "nobody signed before, so the first key counts"
-
-    monkeypatch.setenv("APPROVAL_KEY", str(approval_key))
-    listed = tool("approve.py", repo)
-    assert "WARNING" in listed.stdout and "a key that is not yours" in listed.stdout
-    assert "WARNING" in tool("approve.py", repo, "check").stdout
-    named = tool("approve.py", repo, "setup", "--name", USER)
-    assert named.returncode == 1 and "are not yours" in named.stdout
-    refused = tool("approve.py", repo, "--by", USER, "exception", "tests/", "--reason", "r")
-    assert refused.returncode == 1 and "not the key of an approver" in refused.stdout
+def test_a_command_of_the_user_approves_nothing_where_nobody_is_named(repo: Path) -> None:
+    """Where neither git nor the command names the user, the tool says how to give a name."""
+    plan = approved_plan(repo)
+    text = plan.read_text().replace("Status: approved", "Status: draft")
+    assert "At least 10 of the 12" in text
+    plan.write_text(text.replace("At least 10 of the 12", "At least 6 of the 12"))
+    command = [PYTHON, str(ROOT / "tools" / "step_record.py"), "--root", str(repo)]
+    unnamed = as_user([*command, "approve", "plan"], repo, name="")
+    assert unnamed.returncode == 1, unnamed.stdout
+    assert "nobody is named" in unnamed.stdout and "git config user.name" in unnamed.stdout
+    assert "Status: draft" in plan.read_text()
+    by_option = as_user([*command, "approve", "plan", "--by", "B. Reader"], repo, name="")
+    assert by_option.returncode == 0, by_option.stdout
+    assert "Status: approved" in plan.read_text()
 
 
 def test_route_8_a_new_approval_of_the_plan_shows_what_changed_in_each_row(repo: Path) -> None:

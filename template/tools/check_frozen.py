@@ -6,10 +6,14 @@ person's editor, another agent, or every shell command. This check reads the dif
 so it holds for every author.
 
 Two things are needed for a change of a committed frozen file. The decision log in
-``docs/plan/README.md`` records the decision in the same change, for the reader. The user
-signs an exception that names the file or its folder (``python3 tools/approve.py exception
-<path> --reason "<why>"``), because every author can write a row of the decision log and
-only the user can sign. A frozen file that is new needs the decision log alone.
+``docs/plan/README.md`` records the decision in the same change, for the reader. And
+``docs/plan/task-log.jsonl`` holds the change with its reason, written by ``python3
+tools/tasks.py note <path> --reason "<why>"``. Inside a task that the user approved and that
+names the file among its frozen files, that entry is enough, and the acceptance of the task
+shows it to the user. For any other frozen file, and without such a task, the entry is a
+request, and the change counts once the user has allowed it (``tools/approve.py``). A row
+of the decision log allows nothing by itself, because every author can write one. A frozen
+file that is new needs the decision log alone.
 
 Usage
 -----
@@ -30,6 +34,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import approvals
+import tasks
+
+GUARDED = '`python3 tools/tasks.py note <path> --reason "<why>"`'
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 FROZEN = "docs/plan/frozen/"
@@ -68,12 +75,12 @@ def main() -> int:
         )
         since = shared.stdout.strip() or args.base
     within = "" if args.staged else None if args.worktree else "HEAD"
-    allowed = approvals.exceptions_since(root, since, within) if held_before else set()
+    allowed = tasks.allowed_since(root, since, within) if held_before else set()
     unsigned = [name for name in held_before if not approvals.excepted(name, allowed)]
     print(
         f"{len(names)} changed files; frozen files changed: {len(frozen)}; "
         f"decision log changed: {'yes' if logged else 'no'}; "
-        f"without a signed exception: {len(unsigned)}"
+        f"without a recorded reason that counts: {len(unsigned)}"
     )
     if frozen and not logged:
         print(
@@ -83,10 +90,13 @@ def main() -> int:
         )
     if unsigned:
         print(
-            f"  FAIL {', '.join(unsigned)} changed, and {approvals.FILE} holds no new exception "
-            "that the user signed for it. A row of the decision log does not allow the change, "
-            "because every author can write one. The user runs `python3 tools/approve.py "
-            'exception <path> --reason "<why>"`. Otherwise restore the file.',
+            f"  FAIL {', '.join(unsigned)} changed, and nothing allows it. Record the change as "
+            f"the file now reads with {GUARDED}, and commit "
+            f"{approvals.LOG} with it. Inside a task that the user approved and that names "
+            "the file among its frozen files, that entry is enough. For any other frozen file "
+            "the user allows the change first: `python3 tools/approve.py` lists it. A row of "
+            "the decision log allows nothing, because every author can write one. Otherwise "
+            "restore the file.",
             file=sys.stderr,
         )
     return 1 if (frozen and not logged) or unsigned else 0

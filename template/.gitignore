@@ -31,6 +31,7 @@ tests/data_local/*
 !.scratchpad/.gitkeep
 
 # Per-machine Claude Code state.
+.claude/.approval_question
 .claude/.stop_gate_state
 .claude/.verify_gate_state
 .claude/.reevaluate_gate_state

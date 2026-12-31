@@ -403,10 +403,16 @@ question in short and the answer that the owner selected, as the lead relayed th
 The answers decide the design. They do not approve a merge, and the pull request waits for
 the owner's word.
 
+Later on the same day the lead put the open point of C.5 to the owner. The question that
+the owner saw, as the lead relayed it, was "Inside an approved task, which frozen values and
+locked checks may an agent change?", with the choices "Only the task's own" and "Any, with a
+record". The owner's answer, word for word: "Only the task's own". Sections C.2, C.3 and C.5
+below are written for that answer.
+
 | # | First answer | Corrected answer |
 | --- | --- | --- |
 | 1 | Signed, with a passphrase (option 2) | A click (option 1), with no setup |
-| 2 | The list "What leaves the scope" as it stood | Five events need the user, and the rest is the agent's decision with a record (C.3) |
+| 2 | The list "What leaves the scope" as it stood | Six events need the user, and the rest is the agent's decision with a record (C.3) |
 | 3 | "Always holds" | The same |
 | 4 | An agent may drop a row that it added itself | An agent may drop any row of the task |
 | 5 | Two pull requests | One pull request |
@@ -420,7 +426,7 @@ names its task, as part A describes. The user is asked in four situations only.
 
 | When | What the user is shown | How often |
 | --- | --- | --- |
-| The plan is ready | Every task with its endpoint, folders, budget and checks | Once, and again after a planning session that changes a task |
+| The plan is ready | Every task with its endpoint, folders, budget, checks and frozen files | Once, and again after a planning session that changes a task |
 | A task reaches its endpoint | The record of the task (C.4) | Once for each task |
 | A task stops: its budget is used up, or its endpoint cannot be reached | The reason, and what was done so far | When it happens |
 | A decision for the whole project: the permission to merge, a higher cap of rows in work | The new value | When it changes |
@@ -441,7 +447,8 @@ entry exists.
 | A row is registered and started, also one that reports a number for the end goal | The registration, its hash, the time and the commit, written before the work | The tool, when it locks the registration |
 | A row ends with its verdict, also `contradicted` or `undecided`, and the work goes on | The step record with the result and the verdict, closed by the tool | The agent writes the result, and the tool closes the record |
 | A row is dropped, any row of the task | The row, the reason and the time | The tool, through the command that drops the row |
-| A frozen value changes, or a committed check that the task does not name | The file, its content hash before and after, the reason, the task and the row | The agent states the reason, and the frozen check and the lock check refuse the commit without the entry |
+| A frozen file that the task names changes | The file, its content hash before and after, the reason, the task and the row | The agent states the reason, and the frozen check refuses the commit without the entry |
+| A committed check that the task names changes | The commit. The user approved the task with the check named, so no entry is needed | Git |
 | A file changes outside the folders that the task declares | The file, the reason, the task and the row | The agent states the reason, and a check refuses the commit without the entry |
 
 The entries are lines of `docs/plan/task-log.jsonl`. The file only grows. Each entry names
@@ -457,11 +464,12 @@ result. The agent then reports the number or drops the row, as the owner wrote.
 
 | Event | What the tools do |
 | --- | --- |
-| The text of an approved task changes: endpoint, expected outcome, folders, budget, checks | The approval no longer covers the task, and no row of it starts until the user has approved it again |
+| The text of an approved task changes: endpoint, expected outcome, folders, budget, checks, frozen files | The approval no longer covers the task, and no row of it starts until the user has approved it again |
 | An accepted task is to be reopened | No row of an accepted task starts. A planning session changes the task or adds one, and the user approves that |
 | The permission to merge | It counts as far as the user approved it |
 | The budget of the task is used up before its endpoint | The agent stops the task with the reason. No further row of it starts until the user has decided |
 | The endpoint cannot be reached | The same |
+| A frozen value or a committed check that the task does not name is to change | The two guards deny the edit. The agent records the request with `tools/tasks.py note`, the list for the user shows it, and the frozen check and the lock check refuse the commit until the user has allowed the change |
 
 Nothing measures a budget that is written in words, so the tools cannot see that it is used
 up. The rule tells the agent to stop the task, and the tools hold a stopped task.
@@ -480,21 +488,28 @@ the task with one click after this page.
 
 ### C.5 A frozen value or a locked check inside a task
 
-This is route 6 of the review, and the owner's answer allows it by design: inside an
-approved task an agent may change a frozen value, or a committed check that the task does not
-name. The record is what remains. The entry holds the path, a hash of the content before and
-after the change, the reason in the agent's words, the task and the row in work, and the
-time. The frozen check and the lock check accept the change only in the commit that also
-brings the entry, and only while a row of an approved task is in work in that checkout.
-Outside a task in work, both checks refuse as before, and a row of the decision log opens
-nothing.
+This is route 6 of the review. The owner's answer to it is "Only the task's own": inside an
+approved task an agent may change the frozen files and the committed checks that the task
+names, and no other.
 
-**One point was not put to the owner.** Frozen values hold for the whole project, and a
-check may guard the result of another task. We read the owner's answer as it was given: any
-frozen value and any committed check, with the record. If the owner wants a value or a check
-that another task relies on to stay outside the scope, the task would have to name the
-frozen files that it may change, as it names its checks. We ask the lead to put this to the
-owner, and we build the first reading.
+A task names its own in two cells of the Tasks table, `Checks` and `Frozen`, and the user's
+approval of the task covers both cells. A file or a folder may be named.
+
+| What changes inside the task | What the tools ask for |
+| --- | --- |
+| A frozen file that the task names | The row of the decision log and the entry of `tools/tasks.py note`. The entry holds the path, a hash of the content before and after the change, the reason in the agent's words, the task, the row in work and the time. The frozen check accepts the change only in the commit that also brings the entry |
+| A committed check that the task names | Nothing more. The task is the agreement, as the row `Checks that change` of a registration is |
+| Any other frozen value or committed check, also one that another task relies on | The user. The guards deny the edit by a file tool. The entry of `tools/tasks.py note` is then a request, `python3 tools/approve.py` lists it, and the two checks refuse the commit until the user has allowed the change |
+| `pyproject.toml` | It counts as a committed check only where its tables for ruff, mypy and pytest change. A new dependency is a file outside the folders, which the agent records |
+
+The check at the commit reads what the approved text of the task names. An entry that
+claims the task for a file that the task does not name allows nothing, so a script that
+writes such an entry gains nothing by it. Outside a task in work, both checks refuse as
+before, and a row of the decision log opens nothing.
+
+We first built the other reading, "Any, with a record", because the question had not been
+put to the owner. That build is commit 90a09ac of the branch, and `task-walk.txt` of that
+commit shows a frozen value changing with the record alone.
 
 ### C.6 Where the approval lives: the click
 

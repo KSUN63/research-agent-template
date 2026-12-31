@@ -16,24 +16,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The tests of test_generate.py in four parts that run at once. The last part is everything
-  # that the others do not name, so a new test always runs. A part that matches no test fails.
+  # The tests of test_generate.py in five parts that run at once, and the slowest part sets the
+  # wait. The last part is everything that the others do not name, so a new test always runs. A
+  # part that matches no test fails. diagnostics/ticket-tests/parts.py shows what each part runs.
   tests:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - part: ticket refused
-            tests: test_a_ticket_does_not_end
+          - part: failing checks
+            tests: test_a_ticket_does_not_end or test_a_project_without_a_remote
           - part: ticket ended
             tests: test_a_ticket_ends_only_when
-          - part: projects
-            tests: test_generated_project_passes
+          - part: project in one process
+            tests: test_generated_project_passes and verify_me
+          - part: other projects
+            tests: test_generated_project_passes and not verify_me
           - part: rest
             tests: >-
-              not test_a_ticket_does_not_end and not test_a_ticket_ends_only_when
-              and not test_generated_project_passes
+              not test_a_ticket_does_not_end and not test_a_project_without_a_remote
+              and not test_a_ticket_ends_only_when and not test_generated_project_passes
     name: tests (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v4

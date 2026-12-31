@@ -83,13 +83,15 @@ def judge(root: Path, lead: Path) -> dict[str, str]:
             if record.state == "awaiting acceptance":
                 notes.append(
                     f"{record.name} holds a result, the verdict `{record.verdict}` and a "
-                    "consequence for the plan. A person accepts it with "
-                    f'`python3 tools/step_record.py accept {record.number} --by "<name>"`.'
+                    "consequence for the plan. The user accepts it, or the task of its row at "
+                    "its endpoint; `python3 tools/approve.py` lists what waits for them."
                 )
             elif record.state == "draft" and not record.unfinished_parts():
                 notes.append(
-                    f"{record.name} holds a complete registration. A person approves it with "
-                    f'`python3 tools/step_record.py approve {record.number} --by "<name>"`.'
+                    f"{record.name} holds a complete registration. Inside a task that the "
+                    f"user approved, `python3 tools/step_record.py register {record.number}` "
+                    "locks it. Otherwise the user approves it; `python3 tools/approve.py` lists "
+                    "it for them."
                 )
         return {"systemMessage": " ".join(notes)}
 

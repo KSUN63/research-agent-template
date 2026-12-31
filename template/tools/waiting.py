@@ -72,6 +72,10 @@ class Item:
         return "\n".join(parts)
 
 
+# How the user approves: the agent asks with the question that the tool prints.
+APPROVE = "python3 tools/approve.py lists it; approve in the question prompt"
+
+
 class Ages:
     """The date on which each line of a file was last written, read once per file."""
 
@@ -141,16 +145,20 @@ class Waiting:
             *self._queue(),
             *self._breakdowns(),
             *self._rows(),
+            *self._tasks(),
             *self._unsigned(),
         ]
         return sorted(found, key=lambda item: (item.days is None, -(item.days or 0)))
 
     def _records(self) -> list[Item]:
-        """Return the step records that await the user's acceptance."""
+        """Return the step records that await the user's acceptance.
+
+        A record inside a task does not: the user accepts the task at its endpoint.
+        """
         records = step_record.StepRecords(self.root)
         found = []
         for record in records.all():
-            if record.state != "awaiting acceptance":
+            if record.state != "awaiting acceptance" or record.task:
                 continue
             held = self._waiting_rows(record.number)
             found.append(
@@ -158,7 +166,7 @@ class Waiting:
                     kind="A record to accept",
                     what=f"{record.name} is {record.verdict or 'without a verdict'}",
                     blocks=held,
-                    command=(f'python3 tools/step_record.py accept {record.number} --by "<name>"'),
+                    command=APPROVE,
                     days=self._record_age(record.name),
                 )
             )
@@ -271,36 +279,63 @@ class Waiting:
                     kind="Marginal work to approve",
                     what=f"{', '.join(marked)} counts as important until it is approved",
                     blocks="nothing; the work gets a review meanwhile",
-                    command=(
-                        "python3 tools/step_record.py approve breakdown --row "
-                        f'{number} --by "<name>"'
-                    ),
+                    command=APPROVE,
                     days=self.ages.of(PLAN_FILE, self._line(row.line)),
                 )
             )
         return found
 
+    def _tasks(self) -> list[Item]:
+        """Return the tasks that wait for the user: to approve, to decide on, or to accept."""
+        import tasks
+
+        held = tasks.of(self.root)
+        if not step_record.plan_approved(self.root):
+            return []
+        kinds = {
+            "not approved": ("A task to approve", "its rows; none of them starts"),
+            "stopped": ("A stopped task", "its rows; none of them starts"),
+            "at its endpoint": ("A task to accept", "nothing; the other tasks go on"),
+        }
+        found = []
+        for number, task in sorted(held.table.items()):
+            state = held.state(number)
+            if state in kinds:
+                kind, blocks = kinds[state]
+                stop = held.stopped(number) or {}
+                why = f", because {stop.get('reason')}" if state == "stopped" else ""
+                found.append(
+                    Item(
+                        kind=kind,
+                        what=f"task {number} ({task.name}) is {state}{why}",
+                        blocks=blocks,
+                        command=APPROVE,
+                        days=None,
+                    )
+                )
+        return found
+
     def _unsigned(self) -> list[Item]:
-        """Return what the files state in the user's name and the user has not signed."""
+        """Return what the files state in the user's name without an entry of the user."""
         found = []
         for record in step_record.StepRecords(self.root).all():
             for lack in sorted(record.lacks):
                 found.append(
                     Item(
-                        kind="A line that no signature backs",
+                        kind="A line that no approval backs",
                         what=f"{record.name} states an {lack} that the approvals file lacks",
                         blocks=f"row {record.number}, whose record counts without that line",
-                        command="python3 tools/approve.py",
+                        command=APPROVE,
                         days=None,
                     )
                 )
         if step_record.plan_states_approval(self.root) and not step_record.plan_approved(self.root):
             found.append(
                 Item(
-                    kind="A line that no signature backs",
+                    kind="A line that no approval backs",
                     what=f"{PLAN_FILE} states an approval that the approvals file lacks",
                     blocks="every row; the plan counts as not approved",
-                    command="python3 tools/approve.py",
+                    command=APPROVE,
                     days=None,
                 )
             )
@@ -310,17 +345,17 @@ class Waiting:
                     kind="An answer to confirm",
                     what=f'"{item["decision"]}" was answered in your name: "{item["answer"]}"',
                     blocks="the acceptance of the rows that it names; the work goes on",
-                    command="python3 tools/approve.py",
+                    command=APPROVE,
                     days=None,
                 )
             )
-        for item in step_record.unsigned_settings(self.root):
+        for item in step_record.unapproved_settings(self.root):
             found.append(
                 Item(
-                    kind="A setting to sign",
+                    kind="A setting to approve",
                     what=f"docs/plan/README.md states {item['name']}: {item['value']}",
-                    blocks="nothing; the value that you last signed counts meanwhile",
-                    command="python3 tools/approve.py",
+                    blocks="nothing; the value that you last approved counts meanwhile",
+                    command=APPROVE,
                     days=None,
                 )
             )
@@ -344,9 +379,7 @@ class Waiting:
                     kind="A row to approve",
                     what=f"row {number} reads otherwise than the plan the user approved",
                     blocks=f"row {number}, which cannot lock its record",
-                    command=(
-                        f'python3 tools/step_record.py approve row --row {number} --by "<name>"'
-                    ),
+                    command=APPROVE,
                     days=self.ages.of(PLAN_FILE, self._line(row.line)),
                 )
             )

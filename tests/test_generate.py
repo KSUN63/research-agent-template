@@ -368,16 +368,17 @@ class TrialProject:
         self.root = root
 
     def sign_as_user(self) -> None:
-        """Sign what the plan states, as the user of the project does in their own terminal.
+        """Record the user's approval of what the plan states, as their answer does.
 
-        A line `Status: approved` approves nothing by itself. The key is made for this test
-        and has no passphrase, which the tool accepts only where the variable says so.
+        A line `Status: approved` approves nothing by itself. The program calls the function
+        that the hook of the question prompt calls once the user has answered `Approve`.
         """
-        key = self.root.parent / "approval-key"
-        made = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)]
-        subprocess.run(made, check=True, capture_output=True)
-        env = {"APPROVAL_KEY": str(key), "APPROVAL_UNPROTECTED_KEY": "1"}
-        done = run(self.root, "python3", "tools/approve.py", "--by", "A. Person", "adopt", **env)
+        program = (
+            "import sys; sys.path.insert(0, 'tools'); from pathlib import Path; import approve; "
+            "root = Path('.').resolve(); found = approve.Desk(root).adoptable(); "
+            "sys.exit(0 if found and approve.record(root, found, 'A. Person') else 1)"
+        )
+        done = run(self.root, "python3", "-c", program)
         assert done.returncode == 0, done.stdout + done.stderr
 
     def step(self, *args: str, where: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -596,7 +597,7 @@ def test_a_chain_in_the_generated_plan_ends_at_the_words_of_the_user(tmp_path: P
     head = "| Used by | Lost without it |\n" + "| --- " * 8 + "|\n"
     line = "| 2.1 | An input reader | `pytest` passes | important | `src/a` | — | {} | No input |"
     whole = plan.read_text()
-    edit(plan, "| `not-verified` | 1 |\n", "| `src` | 1 |\n")
+    edit(plan, "| `not-verified` | 1 | 1 |\n", "| `src` | 1 | 1 |\n")
     edit(plan, head, head + line.format("2") + "\n")
     good = run(root, "python3", "tools/tickets.py", "chain", "2.1")
     assert good.returncode == 0, good.stderr
@@ -604,7 +605,7 @@ def test_a_chain_in_the_generated_plan_ends_at_the_words_of_the_user(tmp_path: P
     assert "Row 2 produces: Build the smallest working version" in good.stdout
 
     plan.write_text(whole)
-    edit(plan, "| `not-verified` | 1 |\n", "| `src` | 1 |\n")
+    edit(plan, "| `not-verified` | 1 | 1 |\n", "| `src` | 1 | 1 |\n")
     edit(plan, head, head + line.format("The final report") + "\n")
     bad = run(root, "python3", "tools/tickets.py", "chain", "2.1")
     assert bad.returncode == 1 and "is used by 'The final report', which is no" in bad.stderr

@@ -144,7 +144,7 @@
        MESSAGE: Row 2. You asked: Is a tolerance of 5 percent right? The user answered: "Yes, use 5 percent.". Close the turn with `tickets.py end`, `pause` or `ask`.
        
        BRIEF: You own the ti
-- the answers that wait for the user's signature
+- the answers that wait for the user's approval
     -> exit 1: Traceback (most recent call last):
          File "<string>", line 1, in <module>
        AttributeError: module 'step_record' has no attribute 'unconfirmed_answers'

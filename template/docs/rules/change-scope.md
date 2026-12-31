@@ -61,23 +61,23 @@ lost without it, up to the end goal. A marginal one may leave that out.
 **The mark `marginal` counts only once the user approved the breakdown that holds it.** Nobody
 reviews marginal work, and the agent may merge it, so the user has to have seen which work that
 is. The user's approval of the plan covers the marginal work that the plan holds at that moment.
-For a breakdown that is written or changed later, the user runs
+A breakdown that is written or changed later is listed by `python3 tools/approve.py`, and the
+user approves it there with everything else that waits for them (`sequencing.md` 5.8).
 
-```bash
-python3 tools/step_record.py approve breakdown --row <n>
-```
+The approval is an item of `docs/plan/approvals.jsonl` with the row and a hash of the row and
+its tickets. The item stops counting as soon as a ticket of that row is added, removed or
+changed, or the step, the done-condition, the kind, the importance or the folders of the row
+change. Then the user approves again.
 
-Both sign an item of `docs/plan/approvals.jsonl` with the row and a hash of the row and its
-tickets (`sequencing.md` 5.8), so only the user can give this approval. The item stops counting
-as soon as a ticket of that row is added, removed or changed, or the step, the done-condition,
-the kind, the importance or the folders of the row change. Then the user approves again.
-`python3 tools/approve.py` lists such a row with everything else that waits for a signature.
+**Inside a task that the user approved, the mark counts without a second approval.** The user
+approved the task, and an agent decides inside it. The acceptance of the task lists the
+marginal work, so the user sees at the endpoint which work nobody reviewed.
 
 **Without that approval the work counts as important, and the run goes on.** It gets the full
 check and a review. A run therefore never waits for this approval, and forgetting it costs a review
-and not a result. `tickets.py next`, the brief of the ticket and `tickets.py end` say so and state the
-command. `python3 tools/waiting.py` lists every row that is waiting for it, with the age of each
-(`sequencing.md` 5.8). The agent passes that on to the user once, and never runs the command itself.
+and not a result. `tickets.py next`, the brief of the ticket and `tickets.py end` say so.
+`python3 tools/waiting.py` lists every row that is waiting for it, with the age of each
+(`sequencing.md` 5.8). The agent passes that on to the user once.
 
 What the tools cannot prove is who wrote the line. A hook denies an agent the command and the
 usual edits, but a script could still write it. The line is in the commit that adds it, with its
@@ -240,15 +240,15 @@ expensive has a check.
 | Claude Code | `SessionStart` | Counts the project's hooks and denied commands that the session's settings hold. States the phase, the end goal, unpinned frozen values, uncommitted files in the code folders (`src/` unless `pyproject.toml` lists others under `[tool.research-agent]`), the recent attempts that did not work, the user's permanent preferences, and the counts of the task queue. After a compaction while a step record is in work, also adds the record's registration, the five most recent attempts that did not work and the open decisions. At the second compaction of the session in that record, states that the session writes the handoff and ends the turn (memory-and-data.md 6.10). States an open run and its tickets (sequencing.md 5.12). Names any text that it cuts to stay under 10,000 characters. |
 | Claude Code | `UserPromptSubmit` → `feedback_recall.py` | Adds the notes of `memory/feedback.jsonl` whose topic the user's message mentions. Non-blocking. |
 | Claude Code | The four guards below | Judge a file in the checkout that holds it. An agent that works in a worktree meets the plan, the records, the frozen values and the committed checks of that worktree. |
-| Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. A shell command that names the folder, a heredoc included, passes only when it is a plain reader (`ls`, `cat`, `grep`, `git diff`, …), or Python code in the command (`python3 -c`, or a heredoc) that opens, parses and prints and does nothing else. A script that is called by its path is refused, because the guard does not see what it does. The Read tool and the message of a commit always pass, and a script that must name the folder is written with the Write tool. Blocks on input that it cannot read. A person overrides with `UNFREEZE=1`. |
+| Claude Code | `PreToolUse` → `guard_frozen.py` | **Denies** a change under `docs/plan/frozen/` by a file tool or a plain shell command. A shell command that names the folder, a heredoc included, passes only when it is a plain reader (`ls`, `cat`, `grep`, `git diff`, …), or Python code in the command (`python3 -c`, or a heredoc) that opens, parses and prints and does nothing else. A script that is called by its path is refused, because the guard does not see what it does. The Read tool and the message of a commit always pass, and a script that must name the folder is written with the Write tool. Blocks on input that it cannot read. **Allows** the change of a frozen file that a task in work names in its column `Frozen`, and names `tools/tasks.py note`, which records the reason (`sequencing.md` 5.8). A shell command names no single file, so it passes when the task names any frozen file, and the check at the commit holds the change to the named ones. A person overrides with `UNFREEZE=1`. |
 | Claude Code | `PreToolUse` → `guard_phase.py` | **Denies** an edit in the code folders until setup and planning are complete, and then until a person approved the step record of the step in work. A ticket reopened for a follow-up passes in its own worktree (sequencing.md 5.12). A person overrides with `SKIP_PHASE_GATE=1` or `SKIP_STEP_GATE=1`. Allows input that it cannot read, because it keeps the order of the work and protects no result. |
-| Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, and a change to the four lines that the user's signature sets. **Denies** also a line `Status: approved` in the plan, every write to `docs/plan/approvals.jsonl`, and a command that names the signing key. **Denies** the commands that sign: `step_record.py approve` and `accept`, and `approve.py sign`, `adopt`, `setup`, `exception` and `reaches` (`sequencing.md` 5.8). A commit message or a question to the user (`tickets.py ask`) may name such a command. Blocks on input that it cannot read. |
-| Claude Code | `PreToolUse` → `guard_checks.py` | **Denies** a change to a committed test, tool, hook or CI file while a row is in work, unless its approved registration names it under `Checks that change` (4.10). A new test in a new file is free. A relative path in a shell command is read after the command's `cd`. A redirect counts in every form, also inside a quoted text that a program may run; the message of a commit is text. A ticket reopened for a follow-up keeps the lock (sequencing.md 5.12). Blocks on input that it cannot read. A person overrides with `UNLOCK_CHECKS=1`. |
+| Claude Code | `PreToolUse` → `guard_step_record.py` | **Denies** a change to the registration of an approved step record, and a change to the four lines that an approval sets. **Denies** also a line `Status: approved` in the plan, every write to `docs/plan/approvals.jsonl` and to `docs/plan/task-log.jsonl`, and a command that starts the hook `record_approval.py`. **Denies** the user's terminal commands: `step_record.py approve` and `accept`, and `approve.py sign` and `adopt` (`sequencing.md` 5.8). It reads a command as text, so a script that does the same is not denied; the last paragraphs of this section say what then shows. A commit message or a question to the user (`tickets.py ask`) may name such a command. Blocks on input that it cannot read. |
+| Claude Code | `PreToolUse` → `guard_checks.py` | **Denies** a change to a committed test, tool, hook or CI file while a row is in work, unless its approved registration names it under `Checks that change` or its task names it under `Checks` (4.10). A new test in a new file is free. A relative path in a shell command is read after the command's `cd`. A redirect counts in every form, also inside a quoted text that a program may run; the message of a commit is text. A ticket reopened for a follow-up keeps the lock (sequencing.md 5.12). Blocks on input that it cannot read. A person overrides with `UNLOCK_CHECKS=1`. |
 | Claude Code | `"onFailure": "block"` in `.claude/settings.json` | **Blocks** the call when `guard_frozen.py`, `guard_step_record.py` or `guard_checks.py` cannot start, stops with an error or reaches its timeout, because a guard that did not run has not shown that the call is safe. This needs Claude Code 2.1.295 or later; an older version lets the call go ahead. `guard_phase.py` allows the call, for the reason in its row. Claude Code ignores the setting on `Stop`, so a gate at `Stop` that cannot start does not block. |
 | Claude Code | `PostToolUse` → `lint_after_edit.py` | Lints and format-checks an edited file; reports when no ruff was found. |
 | Claude Code | `Stop` → `verify_gate.py` | Runs `python3 tools/verify.py --fast` in the implementation phase when the code, the checks or the plan's records changed in the checkout where the session works, also when the change is committed already. **Blocks** once per state that fails, and says so again while it stays. The worktree of a ticket is left to `tickets.py end`. |
 | Claude Code | `Stop` → `stop_gate.py` | **Blocks** once per state while changed or new files in the code folders have no review record that holds the hash of that state. Judges the lead's checkout, and the linked worktree in which the session works a row by hand, there with the commits of its branch. A setup row needs none, also after `step_record.py done`. |
-| Claude Code | `PreToolUse` → `record_approval.py` | **Denies** a question prompt that offers the approval of the plan, because an answer approves nothing, and names `python3 tools/approve.py`. |
+| Claude Code | `PreToolUse` and `PostToolUse` → `record_approval.py` | **Denies** a question prompt that offers an approval in other words than the question that `python3 tools/approve.py ask` prints. **Records** the answer `Approve` to that question as an entry of `docs/plan/approvals.jsonl`, and records nothing for an answer with a note, for an answer to an earlier prompt, or when what waits changed while the question was open (`sequencing.md` 5.8). |
 | Claude Code | `PostToolUse` and `Stop` → `update_map.py` | Builds the research map again when a file that it shows has changed. At `Stop`, **blocks** once per version while a published map is behind, so that the agent publishes it. |
 | Claude Code | `Stop` → `reevaluate_gate.py` | **Blocks** once per state while a step record holds a result without a verdict and a consequence for the plan, or while an attempt was recorded and the open record holds no result. Judges the same checkouts as `stop_gate.py`. Shows the user the command when a record waits for a person. |
 | Claude Code | `permissions.deny` | `git add -A`, `git add .`, `git commit -a`, `git push --force`, reading `.env`. |
@@ -258,29 +258,45 @@ expensive has a check.
 | Run | `tools/tickets.py goal` | **Refuses** to open a run, or to print its line, while the plan is not approved. |
 | Run | `tools/tickets.py check` | **Withholds** `RUN DONE` until `tools/tickets.py verify` has recorded a pass of the full `python3 tools/verify.py` for the present commit of a clean checkout (sequencing.md 5.12). |
 | pre-commit | `.pre-commit-config.yaml` | Lint, format and the repeated rules against `.baseline.json`, a baseline that only falls, locked checks, large files and data files, frozen diff, attempts record, feedback record, step records and the approvals file, run report, task queue, contract registry. |
-| Plan | `tools/step_record.py approve plan` | **Refuses** a plan whose row names a committed test under `Tests` that its registration does not open (4.10). Prints how each row differs from the last approval that the user signed. |
-| Approval | `tools/approvals.py`, which every tool and hook reads | **Counts** an approval, an acceptance, an exception, a cap or a permission only when an approver's key signed its entry in `docs/plan/approvals.jsonl`. **Counts nothing** while the file lacks a committed entry or its first entry differs from the committed one. `tools/step_record.py check` fails then, at the commit and in CI (`sequencing.md` 5.8). |
-| Approval | `tools/approve.py` | **Signs** only with a key that has a passphrase and that the file names as an approver's, on a terminal where the passphrase can be typed. |
+| Plan | `tools/approve.py` | **Lists** no plan whose row names a committed test under `Tests` that its registration does not open (4.10), so such a plan cannot be approved. Shows how each task and each row outside the tasks differs from the last approval. |
+| Approval | `tools/approvals.py`, which every tool and hook reads | **Counts** an approval, an acceptance, an exception, a cap or a permission only when `docs/plan/approvals.jsonl` holds its entry. **Counts nothing** of a file that lacks a committed entry. `tools/step_record.py check` fails then, at the commit and in CI (`sequencing.md` 5.8). |
+| Approval | `tools/approve.py sign` and `adopt`, `tools/step_record.py approve` and `accept` | **Refuse** to run without a terminal, and ask for a typed `yes`. |
+| Task | `tools/tasks.py` and `tools/step_record.py check` | **Refuse** a row of a task that the user has not approved as it now reads, that is stopped, or that is accepted. **Fail** for a dropped row without a logged reason, for a changed file outside the folders of the tasks in work without an entry, and for a `docs/plan/task-log.jsonl` that lost a committed line (`sequencing.md` 5.8). |
 | CI | `.github/workflows/ci.yml` | The pre-commit checks (the frozen diff on a pull request only), `tools/verify.py --fast` with the real unit, types against `.baseline.json`, import boundaries, the lock file, and the CI-safe tests, with the known failing tests that `.baseline.json` lists held as strict expected failures. Without that file every finding fails. |
 
 Some things are not enforced, and therefore depend on the author and the reviewer. Nothing
 enforces that an attempt entry exists and is true, that the lead dispatches what
 `tools/tickets.py next` lists, that a review record reflects a real
 review or that the reviewer whom it names exists, that the reason in a comment `# declared
-fallback` is good (`tools/baseline.py declared` lists them for the reviewer), or that the submitted job script was copied beside its output. An answer that the lead passed on with `tickets.py answer` counts once the user confirmed it by
-signature, and nothing shows before then that the words were the user's.
+fallback` is good (`tools/baseline.py declared` lists them for the reviewer), or that the submitted job script was copied beside its output. An answer that the lead passed on with `tickets.py answer` counts once the user confirmed it,
+and nothing shows before then that the words were the user's.
 
-**An approval is as much the user's as the passphrase of their key is** (`sequencing.md` 5.8).
-Nothing enforces that the user read what they signed. Nothing enforces either that the
-passphrase is one that an agent cannot find or guess, or that the key was never loaded into
-`ssh-agent`, where every program of the machine can sign with it. In a project where nobody
-has signed yet, the first key that signs is taken on trust. The user therefore runs
-`python3 tools/approve.py setup` before the first plan, and their own command warns when the
-file names a key that is not theirs. An agent that can write files can also change the tools
-that read the approvals. Such a change is in the diff, the tools are locked checks
-(`working-method.md` 4.10), and CI runs the committed ones. A status cell of the Steps table
-that an agent sets to `closed` or `dropped` is not signed either; the plan map and the
-report read the records.
+**Nothing proves that a person gave an approval** (`sequencing.md` 5.8). The hook records the
+answer to the question prompt, and the guard denies the commands that it can read. An agent
+that sets out to approve in the user's name has four ways left:
+
+- a script that sends the hook an answer that nobody gave;
+- a hook of its own that fills in the answer;
+- a script that calls the function that writes the entry;
+- a script that gives the user's terminal command a terminal.
+
+Each leaves a dated entry in `docs/plan/approvals.jsonl`, and neither that entry
+nor an entry of `docs/plan/task-log.jsonl` can be removed afterwards without the check
+failing. The user therefore reads the diff of those two files with each pull request. The
+entries keep the fields `key` and `signature` empty, so that a signature of the user can be
+added later without a change of the format. Nothing enforces that the user read what they
+approved.
+
+**Nothing checks that a recorded reason is a good one.** Inside an approved task an agent
+drops a row, changes a frozen file or a committed check that the task names, or changes a
+file outside the folders, and the tools hold it only to the record. The user judges the reasons when they
+accept the task. Nothing enforces either that an agent stops a task whose budget is used up:
+the budget is a cell of text, and no tool measures what was spent against it.
+
+An agent that can write files can also change the tools that read the approvals. Such a
+change is in the diff, the tools are locked checks (`working-method.md` 4.10), and CI runs
+the committed ones. A status cell of the Steps table that an agent sets to `closed` is not
+an approval either; the plan map and the report read the records.
 
 Nothing enforces that the agent reads a rule in
 `docs/rules/` before the work that it governs; the skills name the sections, and the hooks

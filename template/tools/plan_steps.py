@@ -423,6 +423,8 @@ class StepRow:
     expected: str = ""
     registered: bool = False
     record: StepRecord | None = None
+    # The task that the Task cell names, or ``None`` in a plan without the column (5.8).
+    task: int | None = None
 
     @property
     def state(self) -> str:
@@ -469,9 +471,32 @@ class StepRow:
             return True
         return record.state == "awaiting acceptance" and record.verdict == "confirmed"
 
+    @property
+    def concluded_in_task(self) -> bool:
+        """Return whether an agent concluded this row inside a task that the user approved.
+
+        The rows of the same task may then start whatever the verdict is, because inside an
+        approved task the agent decides how the work goes on (5.8). A dead end and a dropped
+        row settle nothing.
+        """
+        record = self.record
+        if record is None or not record.task or self.status == "dropped":
+            return False
+        return record.state == "awaiting acceptance" and record.reaches_goal != "no"
+
     def waits_for(self, rows: dict[int, StepRow]) -> list[int]:
-        """Return the rows of its Blocked by cell that are not settled yet, or not in *rows*."""
-        return [n for n in self.blocked_by if n not in rows or not rows[n].settled]
+        """Return the rows of its Blocked by cell that are not settled yet, or not in *rows*.
+
+        A row of the same task counts as settled once it is concluded, also when its result
+        is ``contradicted`` or ``undecided``.
+        """
+        waiting = []
+        for number in self.blocked_by:
+            other = rows.get(number)
+            same_task = other is not None and self.task is not None and other.task == self.task
+            if other is None or not (other.settled or (same_task and other.concluded_in_task)):
+                waiting.append(number)
+        return waiting
 
     def ready(self, rows: dict[int, StepRow]) -> bool:
         """Return whether this row may start now, as far as the plan and its records say.
@@ -1064,6 +1089,7 @@ class StepsTable:
         touches = table.column("touches", [])
         tier = table.column("tier", [])
         weight = table.column("importance", [])
+        task = table.column("task", [])
         self.touches_column = touches >= 0
         self.importance_column = weight >= 0
         for line, row_cells in table.rows:
@@ -1081,6 +1107,9 @@ class StepsTable:
                     row.load_bearing = LOAD_BEARING in row.tier.lower()
                 if weight >= 0:
                     self._importance(row, row_cells[weight])
+                if task >= 0:
+                    named = re.fullmatch(r"[`* ]*(\d+)[`* ]*", row_cells[task])
+                    row.task = int(named.group(1)) if named else None
         if complete and not self.rows:
             self._note(f"{PLAN} '## Steps' holds no row.", report=False)
         for row in self.rows.values():
