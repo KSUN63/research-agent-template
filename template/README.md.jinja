@@ -174,4 +174,6 @@ python3 tools/approve.py exception tests/ tools/ .claude/ contracts/ .github/ --
 
 A project that was approved before approvals were signed states its approvals as text. After
 the update that brings `tools/approve.py`, run `python3 tools/approve.py setup` and then
-`python3 tools/approve.py adopt`, which lists those approvals and signs them once.
+`python3 tools/approve.py adopt`, which lists those approvals and signs them once. Until then
+the plan reads as not approved and no row starts. Then run `python3 tools/approve.py`, which
+lists what is left for your signature, such as the marginal work that nobody reviews.
