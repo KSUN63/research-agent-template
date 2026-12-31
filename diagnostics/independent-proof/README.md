@@ -107,6 +107,20 @@ The tests were written in the generated project and are part of the patch.
 | The tool cannot repeat a computation where the recorded output is absent, for example in CI. | The output of a run lies below `runs/`, which git ignores. The check runs in the worktree that holds the files. |
 | SUB-3, MAP-4 and SUB-10 of the independent review | They are outside the three gaps of this task, as the proposal states. |
 
+## A point to align with the approvals of L39
+
+The build adds no step that needs a person inside an approved task. A reviewer agent files the
+review, a tool and a verifier agent compute the numbers, and the scheduler states the end of a
+job. `tickets.py end`, which the agent of a row runs, asks for all three.
+
+One place of the build assumes the acceptance of today, which a person gives for each row:
+`step_record.py accept` also computes the reported numbers again. The work on L39 changes who
+accepts and when. As the session that coordinates both tasks reports it, the owner will accept
+a task once, at its end, and no row inside it. The port therefore moves this one call to the
+place where L39 puts the acceptance of a task. That acceptance is also where the filed
+reviews, the recomputed numbers and the end states of the jobs of the task are shown to the
+owner. Nothing else in the build depends on the acceptance of a row.
+
 ## What was not verified
 
 - An interactive session and a session of the desktop app were not observed. Both live runs
