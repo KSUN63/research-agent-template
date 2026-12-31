@@ -82,6 +82,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import plan_steps
+import proof
+import recompute
+import scheduler
 import step_record
 
 if TYPE_CHECKING:
@@ -103,7 +106,6 @@ HANDOFF_PARTS = (
 HANDOFF = "# Handoff of {label}: {title}\n\n" + "\n".join(
     f"## {part}\n\nTODO\n" for part in HANDOFF_PARTS
 )
-JOB_ID = re.compile(r"^\d+(_\d+)?$")
 DECISIONS = re.compile(r"^## Open decisions[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 # The session-zero answer that lets the lead merge a finished row (docs/plan/README.md).
 UNREADABLE_LIMIT = 10
@@ -115,9 +117,6 @@ REVIEWS = "docs/reviews"
 # frozen values below docs/plan are the exception, because they judge results.
 RECORDS = ("docs/plan/", "docs/reviews/", "docs/reports/", "docs/notebook/", "memory/")
 FROZEN = "docs/plan/frozen/"
-# The two lines that a review record needs, also as a list item or inside backticks.
-REVIEWED = re.compile(r"^[\s>*`-]*reviewed-state:[\s*`]*([0-9a-f]{16})\b", re.MULTILINE)
-REVIEWER = re.compile(r"^[\s>*`-]*reviewed-by:[\s*`]*(.*?)[\s*`]*$", re.MULTILINE)
 VERIFY_TIMEOUT = 7200  # seconds for one run of tools/verify.py, whatever its form
 
 # The wait of an agent whose `end` runs in the background, as row-worker.md writes it.
@@ -226,6 +225,9 @@ class Ticket:
     part: int = 0
     row_name: str = ""
     commit: str = ""
+    # The last job that the ticket waited for, and how the scheduler says it ended.
+    last_job: str = ""
+    job_end: str = ""
 
     @property
     def id(self) -> str:
@@ -267,21 +269,31 @@ class Ticket:
         ``None`` means that the question could not be answered. It is never read as "over",
         because a scheduler that does not answer for a minute has not finished the job.
         """
-        command = shlex.split(self.until) or ["squeue", "-h", "-j", self.job, "-o", "%T"]
+        if not self.until:
+            return self._job_over()
+        command = shlex.split(self.until)
         try:
             done = subprocess.run(
                 command, cwd=self.folder, capture_output=True, text=True, check=False, timeout=60
             )
         except (OSError, subprocess.SubprocessError) as exc:
             return None, f"`{shlex.join(command)}` could not run ({exc})"
-        if self.until:
-            return done.returncode == 0, f"`{self.until}` exits {done.returncode}"
-        if done.returncode == 0:
-            states = " ".join(done.stdout.split())
-            return not states, f"job {self.job} is {states or 'no longer in the queue'}"
-        if "invalid job id" in done.stderr.lower():
-            return True, f"job {self.job} is no longer in the queue"
-        return None, f"squeue did not answer ({done.stderr.strip()[:120]})"
+        return done.returncode == 0, f"`{self.until}` exits {done.returncode}"
+
+    def _job_over(self) -> tuple[bool | None, str]:
+        """Return whether the job has left the queue or stands in it in a state that is an end."""
+        states, problem = scheduler.Slurm().queued(self.job)
+        if states is None:
+            return None, f"squeue did not answer ({problem})"
+        if any(state not in scheduler.ENDED for state in states):
+            return False, f"job {self.job} is {' '.join(states)}"
+        listed = f"listed as {' '.join(states)}" if states else "no longer in the queue"
+        return True, f"job {self.job} is {listed}"
+
+    def ended(self) -> scheduler.JobEnd:
+        """Return how the job of the wait ended, as the scheduler's own record states it."""
+        states, _ = scheduler.Slurm().queued(self.job)
+        return scheduler.Slurm().end(self.job, states)
 
 
 @dataclass
@@ -1156,7 +1168,32 @@ class Tickets:
                 f"The wait is over: {seen}. That does not say that it succeeded: read its output "
                 "and its exit state first, then go on with the row."
             )
+            if ticket.job:
+                end = ticket.ended()
+                ticket.last_job, ticket.job_end = ticket.job, end.stated or scheduler.UNKNOWN
+                what = self._job_message(end)
         return self._resume(ticket, what)
+
+    @staticmethod
+    def _job_message(end: scheduler.JobEnd) -> str:
+        """Return what the agent of a ticket is told about the end of its job."""
+        said = end.text()
+        said = said[0].upper() + said[1:]
+        if end.completed:
+            return (
+                f"The wait is over. {said}. A completed job can still hold a wrong result: read "
+                "its output first, then go on with the row."
+            )
+        if end.known:
+            return (
+                f"The wait is over, and the job did not complete. {said}. Read its log, finish "
+                "the run as `failed` or `stopped` with `python3 tools/runs.py finish`, and record "
+                "the attempt before anything else. Its output is not a result."
+            )
+        return (
+            f"The wait is over, because the job left the queue. {said}. Nothing here says that "
+            "it succeeded: read the exit code in its log and its output before you go on."
+        )
 
     def _resume(self, ticket: Ticket, what: str) -> str:
         ticket.state, ticket.job, ticket.until, ticket.question = WORKING, "", "", ""
@@ -1291,7 +1328,7 @@ class Tickets:
                 f"--job asks squeue, and this machine's scheduler is {kind}. Use --until with a "
                 "command that exits 0 once the work is over, such as `test -f runs/<run>/DONE`"
             )
-        if not JOB_ID.match(job):
+        if not scheduler.JOB_ID.match(job):
             raise TicketError(f"{job!r} is not a Slurm job id")
 
     def ask(self, row: int | str, question: str, needed_by: str) -> Ticket:
@@ -1331,7 +1368,9 @@ class Tickets:
             missing.append(f"changes are not committed:\n{status.stdout or status.stderr}")
         head = git(ticket.folder, "rev-parse", "HEAD").stdout.strip()
         missing += self._unreviewed(ticket, head)
-        if not missing:  # the check judges the files on disk, which are now the commit
+        if not missing:  # both judge the files on disk, which are now the commit
+            missing += self._numbers(ticket)
+        if not missing:
             missing += self._unverified(ticket)
         if missing:
             raise TicketError(f"{_name(row)} does not end yet:\n  " + "\n  ".join(missing))
@@ -1416,10 +1455,10 @@ class Tickets:
     def _unreviewed(self, ticket: Ticket, commit: str) -> list[str]:
         """Return why the work of *ticket* at *commit* is not reviewed as it has to be, or none.
 
-        Work that is not marginal needs a record in ``docs/reviews/`` that holds its present
-        state and names a reviewer who is not the agent of the ticket; a load-bearing row needs
-        two such reviewers. A setup row needs none (3.2). A record can be written without a
-        review, and nothing here can tell.
+        Work that is not marginal needs a receipt of a review of its present state, which only
+        the reviewing agent can file (``tools/proof.py``), with the record that it filed
+        unchanged above the author's answers. A load-bearing row needs two such reviewers. A
+        setup row needs none (3.2). A record that the author wrote does not count.
         """
         rows = [self.rows(plan).get(ticket.row) for plan in self._plans(ticket)]
         if all(row is not None and row.kind == "setup" for row in rows):
@@ -1432,23 +1471,26 @@ class Tickets:
             return [str(exc)]
         if arrived and not files:
             return []  # a follow-up that changed no work since the reviewed end
-        found = git(self.root, "grep", "-l", "-e", "reviewed-state", commit, "--", REVIEWS)
-        texts = [git(self.root, "show", name).stdout for name in found.stdout.splitlines()]
-        of_state = [text for text in texts if state in REVIEWED.findall(text)]
-        named = {name for text in of_state for name in REVIEWER.findall(text)}
-        others = {name for name in named if self._other(name, ticket.agent)}
+        filed = proof.Receipts(self.root, commit).reviews(state)
+        others = {r["agent_id"] for r in filed if not ticket.agent or r["agent_id"] != ticket.agent}
         both = not ticket.part and any(row is None or row.load_bearing for row in rows)
         if len(others) >= (2 if both else 1):
             return []
-        if not of_state:
-            reason = f"no record in {REVIEWS}/ is of its committed work ({len(files)} files)"
+        if not filed:
+            reason = (
+                f"no reviewer has filed a review of its committed work ({len(files)} files, "
+                f"state {state})"
+            )
             if reviews:
                 listed = ", ".join(reviews)
-                reason += f"; {listed} holds the state before a later change, or of another ticket"
+                reason += (
+                    f"; {listed} is of the state before a later change, of another ticket, was "
+                    "edited above the answers, or was not filed by a reviewer"
+                )
         elif not others:
-            reason = "its review record names no reviewer who is not its own agent"
+            reason = "the review of its work was filed by its own agent"
         else:
-            reason = f"it is load-bearing, and only {', '.join(others)} reviewed it, not two"
+            reason = "it is load-bearing, and one reviewer filed a review of it, not two"
         why = "it is important"
         if self._weight(self.plan(), ticket) == plan_steps.MARGINAL:
             why = (
@@ -1457,18 +1499,25 @@ class Tickets:
                 "only the user runs, it counts as important"
             )
         return [
-            f"{reason}. It needs a review, because {why}. /review-component starts a reviewer who "
-            "did not do the work and writes the record; `python3 .claude/hooks/stop_gate.py "
-            "--state` in the worktree prints the lines that it needs, once the work is committed"
+            f"{reason}. It needs a review, because {why}. Once the work is committed, "
+            "`python3 tools/review.py prompt` in the worktree prints the prompt that starts an "
+            "`independent-reviewer`. That agent files the record and its receipt itself "
+            "(/review-component); answer its findings in the record and commit both files"
         ]
 
-    @staticmethod
-    def _other(name: str, agent: str) -> bool:
-        """Return whether a ``reviewed-by`` line names somebody, and not *agent*."""
-        plain = name.strip().lower()
-        if plain in plan_steps.UNSTATED or plain.startswith("<"):
-            return False
-        return not agent or agent.lower() not in re.findall(r"[\w.@-]+", plain)
+    def _numbers(self, ticket: Ticket) -> list[str]:
+        """Return why the numbers that the record of a row reports are not shown to hold, or none.
+
+        The tool runs the command of each reported value again, and for a reportable row a
+        second agent has computed each one (``tools/recompute.py``). A ticket inside a row
+        writes no record, so only the agent that closes the row is asked.
+        """
+        if ticket.part:
+            return []
+        try:
+            return recompute.Reported(ticket.folder, ticket.row).problems()
+        except (recompute.RecomputeError, proof.ProofError) as exc:
+            return [str(exc)]
 
     def review_lines(self, folder: Path) -> str | None:
         """Return what a review record needs in the worktree *folder*; ``None`` without a ticket."""
@@ -1487,8 +1536,9 @@ class Tickets:
         state, files, _, _ = self._work(held[0], git(folder, "rev-parse", "HEAD").stdout.strip())
         lines = [
             f"reviewed-state: {state}",
-            "reviewed-by: <the id of the reviewer that the subagent tool returned, or a name>",
-            f"The state is that of {held[0].label}. Its {len(files)} changed files:",
+            f"The state is that of {held[0].label}. A review of it counts when the reviewer filed "
+            "it: `python3 tools/review.py prompt` prints how one is started. Its "
+            f"{len(files)} changed files:",
         ]
         return "\n".join([*lines, *(f"  {name}" for name in files)])
 

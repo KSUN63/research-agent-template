@@ -17,9 +17,15 @@ change. The lead of the run cannot see your work, only your last message and the
   them is a stop (`docs/rules/sequencing.md` 5.10, second edge).
 - Make no worktree, start no other row, and message no other agent. A helper, such as the
   reviewer of `/review-component`, runs one at a time, and you wait for it.
+- You do not file a review of your own work or the second computation of your own numbers, and
+  you write no line of `docs/reviews/receipts.jsonl`. A hook refuses both
+  (`docs/rules/working-method.md` 4.4).
 
 - Register a job, or any other run that spends computing time, with `python3 tools/runs.py plan`
-  and `start` before it begins, and `finish` it when you are woken (`memory-and-data.md` 6.12). Its
+  and `start` before it begins, and `finish` it when you are woken (`memory-and-data.md` 6.12).
+  Give `start` the id of a Slurm job with `--job`. The message that wakes you states how the
+  scheduler says the job ended: a job that did not complete is finished as `failed` or
+  `stopped`, and its output is not a result. Its
   output and the log of the scheduler go below `runs/` in the worktree, which git ignores. A log
   anywhere else is an untracked file, and `end` refuses while it lies there.
 
@@ -84,9 +90,18 @@ on no other paused ticket. A pass ends the ticket although it is paused. After a
 woken, and `.scratchpad/end.txt` holds the reason. Commit nothing meanwhile: a pass counts only
 for the commit on which it started.
 
-Unless your brief says marginal, or the row is a setup row, `end` also asks for the record of a
-review of your committed work, by a reviewer that you started and that is not you
-(`/review-component`). A change of the work after that review needs another look before you `end`.
+Unless your brief says marginal, or the row is a setup row, `end` also asks for a review of your
+committed work that the reviewer filed itself (`/review-component`). You start the reviewer with
+the sentence that `python3 tools/review.py prompt` prints, and with no other word. A change of
+the work after that review needs another look before you `end`.
+
+Unless the row is a setup row, the Result of your step record states each number that it
+reports in the table `### Reported values`, with the command that prints it and the recorded
+output that the command reads, or the line `Reported values: none`. `end` runs each command
+again. For a reportable row it also asks for the number of a `result-verifier`, which you start
+with the sentence that `python3 tools/recompute.py prompt <row>` prints. When that number
+differs from yours, find out which is wrong before you change anything
+(`docs/rules/working-method.md` 4.4).
 
 When `end` refuses, it prints what is missing or which check fails: supply it or correct the
 cause, and do not work around it. A committed check is locked in your worktree too

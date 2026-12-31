@@ -163,7 +163,7 @@ class Desk:
         """Return the records whose analysis waits for the user."""
         found = []
         for record in self.records.all():
-            if step_record.acceptance_blocker(record):
+            if step_record.acceptance_blocker(record, self.root):
                 continue
             waiting = step_record.awaiting(record)
             answers = step_record.unconfirmed_answers(self.root, record.number)

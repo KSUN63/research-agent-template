@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+import filing
 from approving import adopt
 from tools_python import PYTHON
 
@@ -121,7 +122,8 @@ def approved_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
         shutil.copytree(
             ROOT / folder, root / folder, ignore=shutil.ignore_patterns("__pycache__", "*_cache")
         )
-    shutil.copy(ROOT / ".gitignore", root / ".gitignore")
+    for name in (".gitignore", ".gitattributes"):
+        shutil.copy(ROOT / name, root / name)
     (root / "tools" / "verify.py").write_text(VERIFY)
     (root / "tests").mkdir()
     (root / CHECK).write_text("x = 1\n")
@@ -160,7 +162,7 @@ def approved_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     # After each commit git looks whether its store needs packing, which no test here needs.
     git(root, "config", "maintenance.auto", "false")
     adopt(root, "A. Person")  # the user signs the plan that the lines above state as approved
-    git(root, "add", "--", ".gitignore", "docs", "tools", "tests", ".claude")
+    git(root, "add", "--", ".gitignore", ".gitattributes", "docs", "tools", "tests", ".claude")
     git(root, "commit", "-qm", "init")
     git(root, "gc", "-q")  # one packed file is copied faster than a folder for each object
     return root
@@ -178,33 +180,36 @@ def state(repo: Path, row: int) -> module.Ticket:
     return module.Tickets(repo).find(row)
 
 
-def finish(repo: Path, row: int, verdict: str = "confirmed") -> None:
+NO_VALUES = "Reported values: none\n"
+
+
+def finish(
+    repo: Path, row: int, verdict: str = "confirmed", reviewed: bool = True, values: str = NO_VALUES
+) -> None:
     """Do the work of a row's agent: the result, the handoff note and the commit."""
     held = state(repo, row)
     record = held.folder / "docs" / "plan" / "steps" / held.stem
     text = record.read_text()
     for old, new in (
-        ("## Result\n", "## Result\n\nThe error is 4.1.\n"),
+        ("## Result\n", f"## Result\n\nThe error is 4.1.\n\n{values}"),
         ("Verdict: —", f"Verdict: {verdict}"),
         ("## Consequence for the plan\n", "## Consequence for the plan\n\nNone.\n"),
     ):
         text = text.replace(old, new, 1)
     record.write_text(text)
     write_note(held)
-    review(repo, held)
+    if reviewed:
+        review(repo, held)
 
 
 def review(repo: Path, held: module.Ticket, *by: str, marginal: bool = False) -> None:
-    """Write the record of a review of the committed work, unless the ticket needs none."""
+    """File a review of the committed work as each reviewer, unless the ticket needs none."""
     tickets = module.Tickets(repo)
     if tickets.importance(held) == "marginal" and not marginal:
         return
-    said = tickets.review_lines(held.folder)
-    assert said is not None
-    names = "".join(f"reviewed-by: {name}\n" for name in by or ("reviewer-1", "reviewer-2"))
-    record = held.folder / "docs" / "reviews" / f"{held.id}.md"
-    record.parent.mkdir(exist_ok=True)
-    record.write_text(f"# Review\n\n{said.splitlines()[0]}\n{names}")
+    for name in by or ("reviewer-1", "reviewer-2"):
+        done = filing.file_review(held.folder, by=name)
+        assert done.returncode == 0, done.stdout + done.stderr
     git(held.folder, "add", "--", "docs/reviews")
     git(held.folder, "commit", "--allow-empty", "-qm", "review")
 
@@ -1175,7 +1180,7 @@ def test_a_plan_without_tickets_keeps_its_state_files(repo: Path) -> None:
     assert [p.name for p in folder.iterdir()] == ["1.json"]
     assert set(json.loads((folder / "1.json").read_text())) == {
         *("row", "name", "branch", "worktree", "state", "agent", "job", "until", "question"),
-        "reopened",
+        *("reopened", "last_job", "job_end"),
     }
     assert "ticket 1.1 cannot start now: '## Tickets'" in refused(repo, "start", "1.1")
 
@@ -1887,33 +1892,70 @@ def test_a_marginal_row_is_merged_unreviewed_only_while_its_approval_fits(repo: 
     assert "The user allowed the merge" not in ok(repo, "next"), "nobody reviewed this commit"
 
 
+NOT_FILED = "no reviewer has filed a review of its committed work (1 files"
+
+
 @pytest.mark.adversarial
 @pytest.mark.parametrize(
-    ("record", "reason"),
+    "record",
     [
-        (None, "no record in docs/reviews/ is of its committed work (1 files)"),
-        ("reviewed-state: e3b0c44298fc1c14\nreviewed-by: r\n", "no record in docs/reviews/"),
-        ("The old reviewed-state: {state}.\nreviewed-by: r\n", "no record in docs/reviews/"),
-        ("reviewed-state: {state}\n", "names no reviewer"),
-        ("reviewed-state: {state}\nreviewed-by:\n", "names no reviewer"),
-        ("reviewed-state: {state}\nreviewed-by: <the id>\n", "names no reviewer"),
-        ("reviewed-state: {state}\nreviewed-by: not-verified\n", "names no reviewer"),
-        ("reviewed-state: {state}\nreviewed-by: Agent-7 (row-worker)\n", "names no reviewer"),
+        None,
+        "reviewed-state: {state}\nreviewed-by: agent-8\n\nNo findings\n",
+        "reviewed-state: {state}\nreviewed-by: reviewer-1 (independent-reviewer)\n",
+        "# Review\n\nState: {state}\nFiled by: agent-8 (independent-reviewer)\n\nNo findings\n",
     ],
 )
-def test_an_important_ticket_does_not_end_without_a_review_of_its_work(
-    repo: Path, record: str | None, reason: str
-) -> None:
+def test_a_record_that_the_author_writes_is_not_a_review(repo: Path, record: str | None) -> None:
+    """Before, two lines that any agent could write ended an important ticket (rule 4.4)."""
     held = unreviewed(repo)
     ok(repo, "agent", "1.1", "agent-7")
     if record is not None:
-        lines = module.Tickets(repo).review_lines(held.folder)
-        assert lines is not None
-        state = lines.split("\n")[0].split()[1]
-        commit_file(held, "docs/reviews/a.md", record.replace("{state}", state))
-    assert reason in refused(repo, "end", "1.1")
+        text = record.replace("{state}", filing.state(held.folder))
+        commit_file(held, "docs/reviews/a.md", text)
+    said = refused(repo, "end", "1.1")
+    assert NOT_FILED in said and "tools/review.py prompt" in said
+    assert ("was not filed by a reviewer" in said) == (record is not None)
     assert calls(repo) == [], "the slow check waits for the review"
     review(repo, held, "agent-8")
+    ok(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize("agent", ["", "row-worker", "general-purpose", "Independent-Reviewer"])
+def test_only_a_reviewer_files_a_review(repo: Path, agent: str) -> None:
+    """The session and every other kind of agent are refused, whatever name they give."""
+    held = unreviewed(repo)
+    done = filing.file_review(held.folder, by="agent-8", agent=agent)
+    assert done.returncode == 2 and "independent-reviewer" in done.stderr
+    assert not (held.folder / "docs" / "reviews").exists()
+    assert NOT_FILED in refused(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
+def test_the_agent_of_a_ticket_does_not_review_its_own_work(repo: Path) -> None:
+    held = unreviewed(repo)
+    ok(repo, "agent", "1.1", "agent-7")
+    review(repo, held, "agent-7")
+    assert "the review of its work was filed by its own agent" in refused(repo, "end", "1.1")
+    review(repo, held, "agent-8")
+    ok(repo, "end", "1.1")
+
+
+@pytest.mark.adversarial
+def test_the_author_answers_below_the_review_and_changes_nothing_above(repo: Path) -> None:
+    held = unreviewed(repo)
+    done = filing.file_review(held.folder, by="agent-8", findings=filing.ONE_MAJOR)
+    assert done.returncode == 0 and "1 major" in done.stdout, done.stdout + done.stderr
+    record = next((held.folder / "docs" / "reviews").glob("review-*.md"))
+    filed = record.read_text()
+    assert "## Answers of the author" in filed
+    record.write_text(filed.replace("MAJOR", "MINOR"))
+    git(held.folder, "add", "--", "docs/reviews")
+    git(held.folder, "commit", "-qm", "a softer finding")
+    said = refused(repo, "end", "1.1")
+    assert NOT_FILED in said and "was edited above the answers" in said
+    record.write_text(filed + "\n1. Fixed: an empty input now raises.\n")
+    git(held.folder, "commit", "-qam", "the answer")
     ok(repo, "end", "1.1")
 
 
@@ -1941,8 +1983,9 @@ def test_a_review_belongs_to_one_ticket(repo: Path) -> None:
         write_note(held)
     review(repo, one)
     ok(repo, "end", "1.1")
-    commit_file(two, "docs/reviews/a.md", (one.folder / "docs/reviews/1.1.md").read_text())
-    assert "(0 files)" in refused(repo, "end", "1.2")
+    for path in sorted((one.folder / "docs" / "reviews").iterdir()):
+        commit_file(two, f"docs/reviews/{path.name}", path.read_text())
+    assert "(0 files, state" in refused(repo, "end", "1.2")
 
 
 @pytest.mark.adversarial
@@ -1958,10 +2001,10 @@ def test_the_stricter_plan_decides_whether_a_review_is_needed(repo: Path) -> Non
 def test_a_load_bearing_row_needs_two_reviewers(repo: Path) -> None:
     set_importance(repo, 1, "important, load-bearing")
     ok(repo, "start", "1")
-    finish(repo, 1)
+    finish(repo, 1, reviewed=False)
     review(repo, state(repo, 1), "agent-8", "agent-8")
-    assert "only agent-8 reviewed it, not two" in refused(repo, "end", "1")
-    review(repo, state(repo, 1), "agent-8", "agent-9")
+    assert "one reviewer filed a review of it, not two" in refused(repo, "end", "1")
+    review(repo, state(repo, 1), "agent-9")
     ok(repo, "end", "1")
 
 
@@ -1974,11 +2017,11 @@ def test_a_row_with_an_important_ticket_needs_a_review_of_the_joined_work(repo: 
     ok(repo, "join", "1.1")
     set_importance(repo, 1, "marginal")
     ok(repo, "start", "1")
-    finish(repo, 1)
-    git(state(repo, 1).folder, "rm", "-q", "docs/reviews/1.md")
-    git(state(repo, 1).folder, "commit", "-qm", "no review of the row")
+    finish(repo, 1, reviewed=False)
     said = refused(repo, "end", "1")
-    assert "because it is important" in said and "or of another ticket" in said
+    assert "because it is important" in said and "of another ticket" in said
+    review(repo, state(repo, 1), marginal=True)
+    ok(repo, "end", "1")
 
 
 def test_a_setup_row_ends_without_a_review(repo: Path) -> None:
@@ -2024,7 +2067,7 @@ def test_the_state_of_a_review_is_never_the_hash_of_nothing(repo: Path) -> None:
     held = unreviewed(repo)
     done = shown_state(held.folder)
     assert done.returncode == 0 and f"  {CODE}" in done.stdout, done.stderr
-    assert "e3b0c44298fc1c14" not in done.stdout and "reviewed-by: <" in done.stdout
+    assert "e3b0c44298fc1c14" not in done.stdout and "tools/review.py prompt" in done.stdout
     (held.folder / CODE).write_text("x = 2\n")
     assert "commit the work first" in shown_state(held.folder).stderr
     empty = shown_state(repo)

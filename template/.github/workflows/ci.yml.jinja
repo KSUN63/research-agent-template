@@ -83,6 +83,14 @@ jobs:
         if: github.event_name != 'pull_request'
         run: python3 tools/runs.py check
 
+      - name: The receipts of the reviews are valid and none was changed or removed
+        if: github.event_name == 'pull_request'
+        run: python3 tools/review.py check --base "origin/${{ github.base_ref }}"
+
+      - name: The receipts of the reviews are valid
+        if: github.event_name != 'pull_request'
+        run: python3 tools/review.py check
+
       - name: Frozen value changes carry a decision-log entry
         if: github.event_name == 'pull_request'
         run: python3 tools/check_frozen.py --base "origin/${{ github.base_ref }}"

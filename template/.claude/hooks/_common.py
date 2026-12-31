@@ -494,6 +494,23 @@ def review_lines(root: Path) -> str | None:
     return None if said is None else str(said)
 
 
+def filed_reviews(root: Path, state: str) -> int:
+    """Return how many reviews of *state* a reviewer filed in *root*.
+
+    A review counts when the reviewing agent filed it and its record still reads as it was
+    filed (``tools/proof.py``). A record that the author of the work wrote does not, and
+    without the tool no review counts.
+    """
+    tools = OWN_PROJECT / "tools"
+    if not (tools / "proof.py").is_file():
+        return 0
+    if str(tools) not in sys.path:
+        sys.path.insert(0, str(tools))
+    import proof
+
+    return len(proof.Receipts(root).reviews(state))
+
+
 def run_summary(root: Path) -> str | None:
     """Return the state of an unattended run that this machine has open, or ``None``."""
     module = _tickets()

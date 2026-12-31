@@ -90,6 +90,19 @@
         ]
       },
       {
+        "matcher": "Write|Edit|Bash|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_proof.py"],
+            "onFailure": "block",
+            "statusMessage": "Checking who files the proof…",
+            "timeout": 15
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit",
         "hooks": [
           {

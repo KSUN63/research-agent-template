@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import filing
 from approving import adopt, sign_all, sign_record
 from tools_python import PYTHON
 
@@ -177,34 +178,31 @@ def test_stop_gate_blocks_an_untracked_file_before_the_first_commit(project: Pat
 
 
 @pytest.mark.adversarial
-def test_stop_gate_is_cleared_only_by_a_record_of_the_present_state(project: Path) -> None:
+def test_stop_gate_is_cleared_only_by_a_review_that_a_reviewer_filed(project: Path) -> None:
+    """Before, a record with the hash cleared the gate, and the author could write it (4.4)."""
     source = project / "src" / "pkg" / "a.py"
     source.write_text("X = 1\n")
     reviews = project / "docs" / "reviews"
 
-    (reviews / "empty.md").write_text("")
-    assert stop(project)["decision"] == "block"
-    (reviews / "stale.md").write_text("reviewed-state: 0000000000000000\n")
-    os.utime(reviews / "stale.md", (4102444800, 4102444800))  # dated in the year 2100
-    assert stop(project)["decision"] == "block"
-
     state = run_hook("stop_gate.py", project, "", "--state").stdout.splitlines()[0]
     assert state.startswith("reviewed-state: ")
-    (reviews / "a.md").write_text(f"# Review\n\n{state}\n")
+    for folder in (reviews, project / ".claude" / "reviews"):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "a.md").write_text(f"# Review\n\n{state}\nreviewed-by: agent-8\n")
+        blocked = stop(project)
+        assert blocked["decision"] == "block" and "tools/review.py prompt" in blocked["reason"]
+
+    for author in ("", "row-worker"):
+        denied = filing.file_review(project, by="agent-7", agent=author)
+        assert denied.returncode == 2 and "only that agent's own call counts" in denied.stderr
+        assert stop(project)["decision"] == "block"
+
+    filed = filing.file_review(project, by="agent-8")
+    assert filed.returncode == 0, filed.stdout + filed.stderr
     assert stop(project) == {}
 
     source.write_text("X = 2\n")
     assert stop(project)["decision"] == "block"
-
-
-def test_stop_gate_still_reads_a_record_in_the_earlier_folder(project: Path) -> None:
-    """A project that wrote its records under .claude/reviews/ keeps passing the gate."""
-    (project / "src" / "pkg" / "a.py").write_text("X = 1\n")
-    state = run_hook("stop_gate.py", project, "", "--state").stdout.splitlines()[0]
-    earlier = project / ".claude" / "reviews"
-    earlier.mkdir(parents=True)
-    (earlier / "a.md").write_text(f"{state}\n")
-    assert stop(project) == {}
 
 
 def test_stop_gate_blocks_once_per_state(project: Path) -> None:
@@ -1271,6 +1269,10 @@ def test_stop_gate_asks_a_review_of_a_row_worked_by_hand_in_a_worktree(project: 
     assert "src/pkg/b.py" in said and said.split()[1] in blocked["reason"]
     (folder / "docs" / "reviews").mkdir(parents=True, exist_ok=True)
     (folder / "docs" / "reviews" / "r.md").write_text(said)
+    commit_all(folder, "a record that the author wrote")
+    assert "does not block again" in stop_in(project, folder)["systemMessage"], "not cleared"
+    filed = filing.file_review(folder, by="agent-8", lead=project)
+    assert filed.returncode == 0, filed.stdout + filed.stderr
     commit_all(folder, "the review")
     assert stop_in(project, folder) == {}
 
@@ -1489,7 +1491,7 @@ def test_verify_gate_waits_for_the_implementation_phase(verified: Path) -> None:
 
 # -- a guard that cannot run -----------------------------------------------------------------
 
-RESULT_GUARDS = {"guard_frozen.py", "guard_checks.py", "guard_step_record.py"}
+RESULT_GUARDS = {"guard_frozen.py", "guard_checks.py", "guard_step_record.py", "guard_proof.py"}
 
 
 def claude_code_blocks(hook: Mapping[str, object], done: subprocess.CompletedProcess[str]) -> bool:
