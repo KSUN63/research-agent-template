@@ -128,7 +128,7 @@ the runs that show the holes and the runs that show them closed, is `diagnostics
 pull request (#51).** 4.1 removes 35 files, and each is unchanged in the tag `v0.0.2`. The 12 output files in
 folders that are newer than the tag stay.
 
-**4.3 is built and waits for the merge of its pull request.** The owner asked for it on
+**4.3 is built and waits for the merge of its pull request (#53).** The owner asked for it on
 2026-12-30 and chose to keep Python 3.9 as the oldest `python3`.
 
 | Task | What to do | Done when | Waits for |
