@@ -2,9 +2,16 @@
 
 Written on 2026-12-30 for the owner, and revised on the same day after the owner asked that
 an approval cover a clearly defined scope. This is a proposal and a record of the design
-work. It is not a plan, and nothing under `template/` changes until the owner has decided.
+work. It is not a plan.
 
-## What we recommend
+**The owner corrected their decisions later on 2026-12-30. The section "What the owner
+decided, as corrected" and part C at the end of this page are what is built. Where parts A
+and B or the first list of decisions say something else, part C replaces them.** In short,
+the user approves tasks and never single rows, and an approval is a click. An agent decides
+everything inside an approved task as long as the tools record exactly what it did. The whole
+change is one pull request.
+
+## What we recommended before the correction
 
 We recommend two changes that are designed together.
 
@@ -350,7 +357,7 @@ Each has a default, marked "recommended". "All defaults" is a complete answer.
 | 4 | Inside a task, may an agent set a row that it added itself to `dropped`, with a reason? Item 2 of "What is decided" says that an agent never drops a row. | **Yes for its own rows, and never for a task; the acceptance of the task lists each one (recommended).** No: only the user drops any row. |
 | 5 | One pull request or two? | **Two, as described above (recommended).** One pull request that holds everything. |
 
-## What the owner decided on 2026-12-30
+## What the owner decided first on 2026-12-30, which the correction below replaces
 
 The owner answered the five questions in a dialog of the lead session, which relayed the
 answers word for word. The answers approve the design. They do not approve a merge, so each
@@ -371,6 +378,166 @@ everywhere. The first entry of the file names the first key instead. A later key
 when an entry that an existing key signed names it, and the check refuses a file in which an
 entry of the committed history is missing or changed.
 
+## What the owner decided, as corrected on 2026-12-30
+
+The owner wrote to the lead session that some of their first answers were mistakes. The lead
+relayed the message in full and word for word:
+
+> within an approved task, an agent can make decisions without me as long as they record what
+> they did exactly. For rows that report numbers, an agent only needs reports or drop it if
+> needed. For the approval, I only approve tasks, not the specific rows within a defined task.
+>
+> Update the decision to reflect my correct thoughts. I misclicked some parts
+
+The lead then asked about the parts that this message leaves open. The table gives each
+question in short and the answer that the owner selected, as the lead relayed them.
+
+| Question | The owner's answer |
+| --- | --- |
+| Which events still stop the agent and need the user? A change to the task's own text, reopening an accepted task, and the permission to merge always do. The choices were "Frozen value or locked check", "Budget used up", "Endpoint cannot be reached" and "Write outside the folders" | "Budget used up" and "Endpoint cannot be reached". The other two were left unticked, so the agent decides them and records them |
+| Which rows inside an approved task may an agent drop without the user, with the reason recorded? | "Any row in the task": "You approve tasks and not rows, so an agent may drop any row inside the task. The acceptance of the task lists each dropped row and its reason." |
+| Where is the approval of a task recorded? | "Click only": "One click and no setup. An agent could still record an approval by three routes." This is option 1 of part B |
+| How is it built? | "One pull request": "Everything in one pull request, with one large review." |
+| Unchanged: may an agent register a row that reports a number for the end goal inside an approved task? | "Always holds" |
+
+The answers decide the design. They do not approve a merge, and the pull request waits for
+the owner's word.
+
+| # | First answer | Corrected answer |
+| --- | --- | --- |
+| 1 | Signed, with a passphrase (option 2) | A click (option 1), with no setup |
+| 2 | The list "What leaves the scope" as it stood | Five events need the user, and the rest is the agent's decision with a record (C.3) |
+| 3 | "Always holds" | The same |
+| 4 | An agent may drop a row that it added itself | An agent may drop any row of the task |
+| 5 | Two pull requests | One pull request |
+
+## Part C: the design after the correction
+
+### C.1 What the user approves
+
+The user approves tasks. A plan holds a table `## Tasks`, and each row of the Steps table
+names its task, as part A describes. The user is asked in four situations only.
+
+| When | What the user is shown | How often |
+| --- | --- | --- |
+| The plan is ready | Every task with its endpoint, folders, budget and checks | Once, and again after a planning session that changes a task |
+| A task reaches its endpoint | The record of the task (C.4) | Once for each task |
+| A task stops: its budget is used up, or its endpoint cannot be reached | The reason, and what was done so far | When it happens |
+| A decision for the whole project: the permission to merge, a higher cap of rows in work | The new value | When it changes |
+
+The approval of a task covers the text of the task and nothing of its rows. No row is
+approved, and no record of a row is accepted, by the user.
+
+### C.2 What an agent decides inside an approved task
+
+Inside an approved task the agent decides alone, on one condition that the tools enforce: the
+decision leaves a record that the agent cannot remove without the removal showing. Either
+the tools compute the record from git and the plan, or a check refuses the commit until the
+entry exists.
+
+| Decision of the agent | The record that it leaves | Who makes the record |
+| --- | --- | --- |
+| A row is added to the task, or reworded before its work starts | The rows of the task as they read at the approval, compared with the rows at the endpoint | The tool, from the approval entry and the plan |
+| A row is registered and started, also one that reports a number for the end goal | The registration, its hash, the time and the commit, written before the work | The tool, when it locks the registration |
+| A row ends with its verdict, also `contradicted` or `undecided`, and the work goes on | The step record with the result and the verdict, closed by the tool | The agent writes the result, and the tool closes the record |
+| A row is dropped, any row of the task | The row, the reason and the time | The tool, through the command that drops the row |
+| A frozen value changes, or a committed check that the task does not name | The file, its content hash before and after, the reason, the task and the row | The agent states the reason, and the frozen check and the lock check refuse the commit without the entry |
+| A file changes outside the folders that the task declares | The file, the reason, the task and the row | The agent states the reason, and a check refuses the commit without the entry |
+
+The entries are lines of `docs/plan/task-log.jsonl`. The file only grows. Each entry names
+the entries before it, and `step_record.py check` compares the file with the committed one
+at each commit and in CI, so a line that was removed or changed fails the check.
+
+A row that reports a number keeps the rule that makes a number mean something: the
+expectation is written and locked before the work. What changes is who locks it. The tool
+does, and the record of the task shows the expectation, its commit and its time next to the
+result. The agent then reports the number or drops the row, as the owner wrote.
+
+### C.3 What stops the agent and needs the user
+
+| Event | What the tools do |
+| --- | --- |
+| The text of an approved task changes: endpoint, expected outcome, folders, budget, checks | The approval no longer covers the task, and no row of it starts until the user has approved it again |
+| An accepted task is to be reopened | No row of an accepted task starts. A planning session changes the task or adds one, and the user approves that |
+| The permission to merge | It counts as far as the user approved it |
+| The budget of the task is used up before its endpoint | The agent stops the task with the reason. No further row of it starts until the user has decided |
+| The endpoint cannot be reached | The same |
+
+Nothing measures a budget that is written in words, so the tools cannot see that it is used
+up. The rule tells the agent to stop the task, and the tools hold a stopped task.
+
+The owner was not asked about the cap of rows in work. It stays as part A proposed: a higher
+cap counts once the user approved it.
+
+### C.4 What the user sees when a task reaches its endpoint
+
+The acceptance of a task shows one page that the tool builds. It lists every row of the
+task with its expectation, the commit and the time of its registration, its verdict and its
+result. It then lists every entry of C.2. These are the rows that were added or reworded
+since the approval, and the dropped rows with their reasons. They are also each changed
+frozen value or check, and each file outside the folders, with the reason. The user accepts
+the task with one click after this page.
+
+### C.5 A frozen value or a locked check inside a task
+
+This is route 6 of the review, and the owner's answer allows it by design: inside an
+approved task an agent may change a frozen value, or a committed check that the task does not
+name. The record is what remains. The entry holds the path, a hash of the content before and
+after the change, the reason in the agent's words, the task and the row in work, and the
+time. The frozen check and the lock check accept the change only in the commit that also
+brings the entry, and only while a row of an approved task is in work in that checkout.
+Outside a task in work, both checks refuse as before, and a row of the decision log opens
+nothing.
+
+**One point was not put to the owner.** Frozen values hold for the whole project, and a
+check may guard the result of another task. We read the owner's answer as it was given: any
+frozen value and any committed check, with the record. If the owner wants a value or a check
+that another task relies on to stay outside the scope, the task would have to name the
+frozen files that it may change, as it names its checks. We ask the lead to put this to the
+owner, and we build the first reading.
+
+### C.6 Where the approval lives: the click
+
+This is option 1 of part B. The agent asks a fixed question in the question prompt. The tool
+writes the text of the question from what waits, the hook `record_approval.py` refuses any
+other wording, and the hook writes the entry when the user chooses the approval. A user
+without a question prompt runs `python3 tools/approve.py` in a terminal, which asks for a
+typed yes. The command does not approve when it has no terminal.
+
+Every approval is an entry of `docs/plan/approvals.jsonl`, as in the first build. The entry
+keeps its fields `key` and `signature`, which are empty, so a signature can be added later
+without a change of the file. The lines `Status: approved`, `Approved by` and
+`Plan reviewed by` count only with their entry.
+
+The routes of the review, under this option:
+
+| # | Route | State with the click |
+| --- | --- | --- |
+| 1 | An approved record with the agent's own expectation | By design inside a task: the tool locks the expectation, and the record shows it. Outside a task the line counts for nothing without an entry |
+| 2 | `approve` and `accept` under another spelling, and `sed` | A written line approves nothing. **The route stays open in a new form.** An agent that sets out to do it can start the hook with an event that it made up, or add a hook that fills in the answer. It can also write the entry with a script, or give the command a terminal of its own making |
+| 3 | The cells of an approved row change | Replaced: the approval covers the text of the task. Rows inside it are the agent's, and the record shows what changed |
+| 4 | A `Blocked by` cell that cannot be read | Closed |
+| 5 | An Amendments line reverses an accepted dead end | Closed for an accepted task, as far as route 2 allows. Inside a task in work it is the agent's decision |
+| 6 | A decision-log row clears the frozen and the lock checks | By design inside a task, with the record of C.5. Closed outside a task |
+| 7 | The cap, the permission to merge, a ticket's answer | Counted as far as an entry holds them, so open only through route 2 |
+| 8 | A new approval shows no difference | Closed: the approval prints what changed in each task |
+
+Option 1 cannot show that a person gave an approval. What it does give is one file in which
+every approval and every decision is an entry. A forged entry is then a dated line in the
+diff, and no longer a word in a file that holds other text.
+
+### C.7 Plans without tasks
+
+A plan without a Tasks table keeps working. Each row counts as a task of one row, so its
+user approves and accepts each row, with a click. A planning session groups the open rows
+into tasks when the user wants the relief of C.1.
+
+### C.8 One pull request
+
+Pull request 59 holds the signed build of the first decisions. It is reworked in place into
+the click and the tasks, and stays one pull request. The signed build stays in the history of
+the branch, at commit bf6297f, for the day on which a signature is wanted.
+
 ## What we did not check
 
 - No live Claude Code session ran. The statements about hooks, the question prompt and the
@@ -386,3 +553,5 @@ entry of the committed history is missing or changed.
   each task remove the back and forth that the owner met is not shown until a live trial.
 - The reading of the owner's words in part A is ours. Where it differs from what the owner
   meant, decisions 2 to 4 are the place to say so.
+- Part C is our reading of the corrected answers. The point of C.5 that was not put to the
+  owner is the one we are least sure of.
