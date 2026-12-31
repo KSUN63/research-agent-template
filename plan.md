@@ -127,6 +127,52 @@ the runs that show the holes and the runs that show them closed, is `diagnostics
 | 5.3 | Close the eight routes by which an agent could produce the user's approval (item L39). Every approval, acceptance, exception, cap and permission is an entry of `docs/plan/approvals.jsonl`. The user gives it with one answer to the question that `python3 tools/approve.py ask` prints, which a hook records, or with a typed `yes` in a terminal of their own. The owner first chose signed entries and corrected that to the click on 2026-12-30; `diagnostics/approval-by-user/` holds the proposal with both decisions, the replay and the results | The replay shows 16 of 16 parts of the eight routes open on `dev` at 4ae1e12 and 0 of 16 with the change, and each route has a test in `template/tests/`. The fault benchmark of task 4.6 catches 39 of 45 faults on the branch and 30 of 45 on `dev`, with a catalogue that the branch had to adapt in three faults. **In review (#59), not merged.** Three ways stay open by the owner's choice of the click, and the pull request names them: a script that sends the hook an answer that nobody gave, a script that calls the function that writes the entry, and a script that gives the terminal command a terminal. Each leaves a dated entry in the diff of the file. No live Claude Code session ran | — |
 | 5.4 | Let the user approve tasks and not rows, after the owner's request and decisions of 2026-12-30. A plan holds a table `## Tasks` with an endpoint, the folders, a budget, the checks and the frozen files of each task. Inside an approved task an agent adds, starts, rewords and drops rows, goes on after a result, and changes a file outside the folders and the frozen files and checks that the task names, and `tools/tasks.py` records each decision in `docs/plan/task-log.jsonl`. A frozen value or a committed check that the task does not name waits for the user, which is the owner's answer "Only the task's own". The agent stops the task when its budget is used up or its endpoint cannot be reached. The user accepts a task once, against a report of every result, dropped row and recorded change | `template/tests/test_tasks.py` holds 26 tests, and `diagnostics/approval-by-user/task-walk.txt` records one plan with two tasks from the approval to the acceptance, with three answers of the user. **In review (#59), built with 5.3 in one pull request as the owner chose, not merged; no live Claude Code session ran** | 5.3 |
 
+## Change 6: the proof of success comes from another agent or a tool
+
+**State: 6.1, 6.2 and 6.3 are built and wait in their pull request (#57). The branch was
+rebuilt on approval by task and by click (tasks 5.3 and 5.4, #59) on 2026-12-30.**
+The record of a review, a reported number and the end of a cluster job no longer come only
+from the agent that did the work.
+
+**What it fixes.** The independent review of 2026-12-30 found, in its section 3, that the agent
+that did the work also produced the proof that the work was checked. The author wrote the two
+lines that showed a review took place. No tool and no second agent computed a reported number
+again. The ticket tool learned the end of a Slurm job from one call that says whether the job
+is still listed. The owner chose options 1C, 2C and 3A of
+`diagnostics/independent-proof/PROPOSAL.md` on 2026-12-30. The record of the exploration, with
+the probes before and after and two live sessions, is `diagnostics/independent-proof/`.
+The fault benchmark of task 4.6 catches 41 of 45 faults on the branch, against 39 of 45 on
+`dev`: C2 (the author's own review) and C8 (evidence that does not exist) are now refused,
+and no fault ends as an error. C5 and C9 stay missed.
+
+| Task | What to do | Done when | Waits for |
+| --- | --- | --- | --- |
+| 6.1 | The reviewer files its own review with `python3 tools/review.py file`. A hook admits that call only from the agent `independent-reviewer`, and it refuses the start of that agent with any prompt other than the sentence that `review.py prompt` prints. The receipts are tracked in `docs/reviews/receipts.jsonl` and checked at commit and in CI | A record that the author wrote ends no ticket and does not clear the gate at the end of a turn. On the code before the change, 54 tests of the ticket tool and 3 tests of the hooks fail, and the two new test files cannot be imported. **In review (#57), not merged. Two live sessions with `-p` showed the hook input and both denials; no interactive session ran** | 5.3 |
+| 6.2 | Each reported number of a step record stands in the table `### Reported values` with the command that prints it. `tickets.py end` runs the command again, and for a reportable row the agent `result-verifier` files its own number. The same check runs before each acceptance: `tasks.py end` and the list of `approve.py` for a task at its endpoint, and `step_record.py accept` and that list for a record outside the tasks | A row does not end on a number that its command does not print, and a reportable row does not end without the number of a second agent. A task is not at its endpoint, and is not offered to the user, while a number of one of its rows is not shown; three tests of `template/tests/test_tasks.py` fail without the check. **In review (#57), not merged. The verifier did not run as a live agent** | 5.3 |
+| 6.3 | `tools/scheduler.py` reads the end state of a Slurm job from `sacct`, and from `scontrol show job` where accounting is off. The message of a woken ticket names the state and the exit code, and `runs.py finish` refuses the outcome `done` for a job that did not complete and for evidence that does not exist | The 28 tests of the new test file for the scheduler pass with stand-ins for the three Slurm commands. **In review (#57), not merged. No real cluster was used** | — |
+
+**Known limits**
+
+- A program that no guard recognises can still write a receipt, as it can write an approval
+  (L33). `review.py check` lists every receipt at each commit, for the reader of the pull request.
+- The author writes the command of each reported value, and decides which numbers are reported
+  values. For a reportable row the verifier's own computation covers the first.
+- The author can read the verifier's number in the tracked receipts. The rule forbids changing
+  a reported number to match without a reason, and no tool enforces that.
+- The output of a run lies below `runs/`, which git ignores. A number is computed again only
+  in the worktree that holds the files, and never in CI.
+- Both computations read the same recorded output, so a wrong run gives two equal wrong numbers.
+- A wait with `--until` has no end state. Only a Slurm job is asked how it ended.
+- The hook that records the user's click computes no number again, because it has 20 seconds.
+  `approve.py ask` and the list run the commands, and the id of the request holds the hash of
+  each record. The commands of a record, which an agent wrote, run in the user's terminal when
+  the user lists or approves there.
+- The trust in files under `.local/` (SUB-3), a row with the status `closed` that has no record
+  (MAP-4) and a disputed finding that its author settles (SUB-10) are open. They are outside
+  the three gaps of this change.
+- The acceptance asks for the numbers of one record. When task 5.4 moves the acceptance from
+  the row to the task, this one call moves with it.
+
 ## Upkeep of this repository
 
 **State: 4.1 to 4.5 are done and merged into `dev` (#33, #51, #53, #55, #54).** 4.1 removes 35
@@ -178,9 +224,23 @@ into `dev` since v0.0.2: rules read on demand (#25), the kinds of a step (#27), 
 - The step `Adversarial battery` of the workflow is replaced by `The suite holds adversarial
   tests`. The step before it already runs those tests, so it only counts them, and it still fails
   when there are none.
-- `tickets.py end` asks for a review record of the committed work, with the lines `reviewed-state`
-  and `reviewed-by`, from every ticket that is not marginal and not in a setup row. A ticket that had
-  ended before the update and is not merged yet is asked for it too, and is reopened for it.
+- `tickets.py end` asks for a review of the committed work that the reviewer filed, from every
+  ticket that is not marginal and not in a setup row (task 6.1). A review record with the lines
+  `reviewed-state` and `reviewed-by`, which the author wrote, no longer counts. A ticket that had
+  ended before the update and is not merged yet is asked for a filed review too, and is reopened
+  for it. The gate at the end of a turn asks for a filed review in the same way.
+- The filing needs a Claude Code that tells a hook which agent makes a tool call. Version
+  2.1.358 does. With a version that does not, no review can be filed, so no ticket of that
+  kind ends. A project whose session opens in the folder around it runs
+  `python3 tools/outer_folder.py install` again, which adds the agent `result-verifier` there.
+- A step record that is not a setup record needs the table `### Reported values`, or the line
+  `Reported values: none`, before `tickets.py end`, before `tasks.py end` for its task, and
+  before the acceptance of a record outside the tasks (task 6.2). A record that is already
+  accepted is not asked.
+- `runs.py finish` refuses evidence that names no file or folder that exists. The value
+  `not-verified` is still accepted (task 6.3).
+- CI and pre-commit run `python3 tools/review.py check`, and `.gitattributes` merges
+  `docs/reviews/receipts.jsonl` by union.
 - Approvals are entries of `docs/plan/approvals.jsonl` (tasks 5.3 and 5.4). After the update,
   `python3 tools/approve.py adopt` lists the approvals that the plan and the step records state
   as text. The user confirms them once, with the agent's question or by running that command in
@@ -308,12 +368,12 @@ that were already built are left out.
 | L37 | A record that is accepted with an undecided verdict frees the next row, so an agent that writes "the run did not finish" and has it accepted carries on. Whether that is right is question 7 | Task 5.1 |
 | L38 | **The Python 3.9 part is built in #53 (task 4.3 there), which also fixes a third line, in `tools/memory.py`. Task 4.4 makes the three guards of a result block the call when they cannot run; a gate at `Stop` that cannot start still does not block.** Under Python 3.9 every hook stops at import and Claude Code lets the call go on, and the plan tools stop once a plan holds a ticket. `.claude/hooks/_shell.py` imports `pairwise` and `tools/plan_steps.py` calls `zip(..., strict=True)`, which both need Python 3.10, while the guides name 3.9 as the minimum. The hook tests run under the interpreter of the test run and not under `python3`. Section 1 of `diagnostics/independent-review/README.md` | Independent review: MEM-1, REG-2, MAP-1, GATE-1, SUB-8 |
 | L39 | **Built as tasks 5.3 and 5.4, in review (#59), not merged.** An agent could produce the user's approval. It could write an approved record with its own expectation, run `approve` and `accept` as `python3 -m step_record`, write `Status: approved` with `sed`, change the table cells of an approved row, reverse an accepted dead end with one Amendments line, and clear the frozen and lock checks with a decision-log row. The eight routes are closed in the replay. On 2026-12-30 the owner corrected their first choice of signed approvals: the user approves tasks with one click, and an agent decides inside an approved task as long as it records what it did. It changes only the frozen files and checks that the task names, after the owner's answer "Only the task's own". Three ways to record an approval by script stay open by that choice, and they are listed under **Known limits** of the release | Independent review: REG-1, REG-3, REG-4, REG-5, REG-6, REG-10, SUB-1, SUB-6, GATE-2, GATE-3 |
-| L40 | The proof of success comes from the agent that did the work. The author writes the lines that show a review took place, no agent recomputes a reported number from the raw output, the dispatcher trusts files under `.local/` that every agent can write, and a row with the status `closed` counts as finished without a record. This widens question 6 and joins L1, L3 and L30. Section 3 | Independent review: SUB-2, SUB-3, SUB-4, SUB-10, REG-9, MAP-4 |
+| L40 | **Built as tasks 6.1 to 6.3, in review (#57), not merged.** The reviewer files its own review, a tool computes each reported number again and a second agent does so for a reportable row, and the end state of a Slurm job comes from `sacct`. Still open: the trust in files under `.local/` (SUB-3), a row with the status `closed` that has no record (MAP-4), a disputed finding that its author settles (SUB-10), and a write by a program that no guard recognises (L33). Before the change: The proof of success comes from the agent that did the work. The author writes the lines that show a review took place, no agent recomputes a reported number from the raw output, the dispatcher trusts files under `.local/` that every agent can write, and a row with the status `closed` counts as finished without a record. This widens question 6 and joins L1, L3 and L30. Section 3 | Independent review: SUB-2, SUB-3, SUB-4, SUB-10, REG-9, MAP-4 |
 | L41 | The plan reader takes a `Blocked by` cell that it cannot read as "no blocker", so the row is dispatched early, and it never names a circle of row dependencies. Sections 2 and 5 | Independent review: MAP-2, MAP-8 |
 | L42 | Files that parallel rows share, beyond L34. Feedback notes get the same id in two worktrees, the append-only check of `feedback.py` and `runs.py` fails falsely after a merge of the base branch, the Status cells and the generated map pages conflict at merge, a row gives up its folders when it ends and not when it is merged, and rows that each add an endpoint share one unit file. Section 4 | Independent review: MEM-2, MEM-5, REG-8, MAP-5, SUB-7, SUB-9 |
 | L43 | What the person sees during a run. The map and `tools/waiting.py` read only the main checkout, so tickets in work, their runs and their questions do not appear until each branch is merged. A ticket whose agent died stays "working", a page does not say when it was built, and the research map has no fold or filter. This widens L25. Section 5 | Independent review: MAP-3, MAP-6, MAP-7, MAP-9, MAP-10, RUN-8, SUB-5 |
 | L44 | Waits and the budget of a run. An `--until` command with `&&` or a pipe never succeeds, a job that stays pending shows no reason and no age, and each return of `watch` and each hour of queue is charged to the budget. Section 5 | Independent review: RUN-4, RUN-7 |
-| L45 | The scheduler. `tickets.py` reads `squeue` as "listed or not" and never reads the end state, no code reads the submission limits of `.local/environment.json`, the record of a run holds no job id, commit or script, job output lies in the worktree that the guide tells the user to remove, and a session on the user's machine cannot wait for a job on a remote cluster (question 10). This widens L11 and L14. Section 6 | Independent review: RUN-1, RUN-2, RUN-3, RUN-5, RUN-6, RUN-9 |
+| L45 | **The end state is read since task 6.3 (#57, not merged), and the record of a run holds the id of its job and how the job ended. The other parts are open.** The scheduler. `tickets.py` reads `squeue` as "listed or not" and never reads the end state, no code reads the submission limits of `.local/environment.json`, the record of a run holds no job id, commit or script, job output lies in the worktree that the guide tells the user to remove, and a session on the user's machine cannot wait for a job on a remote cluster (question 10). This widens L11 and L14. Section 6 | Independent review: RUN-1, RUN-2, RUN-3, RUN-5, RUN-6, RUN-9 |
 | L46 | Memory. Pre-commit runs the checks of the feedback and run records without `--base`. A preference becomes permanent on the agent's own count, and no command retires a note. Recall drops short words and matches the topic only, the session-start text cuts the newest notes first, the playbook and `memory/PROJECT.md` are read by no tool, and a dispatched agent gets no memory in its brief. Section 7 | Independent review: MEM-3, MEM-4, MEM-6, MEM-7, MEM-8, MEM-9, MEM-10 |
 | L47 | What the guards cover, beyond L33. A path in another letter case passes every guard on a file system that ignores case, a file tool of an MCP server is matched by no hook, and `git checkout <commit> -- <file>`, `git apply`, `patch`, `dd` and `find -delete` are not recognised. A broken plan lock cannot be repaired, although the rule says that an Amendments entry repairs it. Section 8 | Independent review: GATE-4, GATE-5, GATE-6a, GATE-6b, REG-7 |
 | L48 | A role for cheap, throwaway exploration of a method or a hypothesis before it is registered. It writes only under `.scratchpad/`, has a time box, and returns the question, what ran, the raw output and what it does not show, without a recommendation. Section 8 | Independent review: SUB-11 |

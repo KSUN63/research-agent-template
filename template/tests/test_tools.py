@@ -538,7 +538,11 @@ def test_step_record_runs_from_registration_to_closure(repo: Path) -> None:
     early = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")
     assert early.returncode == 1 and "it is open" in early.stdout
 
-    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(
+        record,
+        "## Result\n",
+        "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n\nReported values: none\n",
+    )
     assert "awaiting analysis" in tool("step_record.py", repo, "status").stdout
     replace(record, "Verdict: —", "Verdict: contradicted\n\nA1 held.")
     replace(record, "## Amendments", "| 4 | change | 9 of 12 |\n\n## Amendments")
@@ -1301,7 +1305,7 @@ def test_a_second_finish_corrects_the_first(repo: Path) -> None:
                 "--result",
                 "r",
                 "--evidence",
-                "e",
+                "not-verified",
             ),
             "planned",
         ),
@@ -2154,7 +2158,11 @@ def finished(
     write_plan(repo, body=body)
     assert tool("step_record.py", repo, "new", "3", "scorer", "--from-plan").returncode == 0
     record = repo / RECORD
-    replace(record, "## Result\n", "## Result\n\n11 of 12 systems within 0.5 kcal/mol.\n")
+    replace(
+        record,
+        "## Result\n",
+        "## Result\n\n11 of 12 systems within 0.5 kcal/mol.\n\nReported values: none\n",
+    )
     replace(record, "Verdict: —", f"Verdict: {verdict}\n\n{analysis}")
     replace(record, "## Consequence for the plan\n", "## Consequence for the plan\n\nRow 4.\n")
     return record
@@ -2200,7 +2208,7 @@ def test_report_states_the_expectation_the_result_and_the_verdict_together(repo:
 def test_report_refuses_a_verdict_whose_record_holds_no_result(repo: Path) -> None:
     """A verdict with nothing to be a reading of (5.11)."""
     record = finished(repo)
-    replace(record, "\n11 of 12 systems within 0.5 kcal/mol.\n", "\n")
+    replace(record, "\n11 of 12 systems within 0.5 kcal/mol.\n\nReported values: none\n", "\n")
     refused = tool("report.py", repo, "check")
     assert refused.returncode == 1
     assert "nothing for the verdict to be a reading of" in refused.stdout
@@ -3246,7 +3254,11 @@ def test_step_record_format_asks_whether_the_step_reaches_the_end_goal(repo: Pat
     assert "Reaches the end goal: —" in record.read_text()
     assert read_record(record).reaches_goal == ""
     assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
-    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(
+        record,
+        "## Result\n",
+        "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n\nReported values: none\n",
+    )
     replace(record, "Verdict: —", "Verdict: contradicted")
     replace(record, "## Amendments", "| 4 | change | 9 of 12 |\n\n## Amendments")
     replace(
@@ -3262,7 +3274,11 @@ def test_step_record_format_asks_whether_the_step_reaches_the_end_goal(repo: Pat
 def test_step_record_accept_notes_a_record_that_does_not_say(repo: Path) -> None:
     record = register(repo)
     assert tool("step_record.py", repo, "approve", "3", "--by", "A. Author").returncode == 0
-    replace(record, "## Result\n", "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n")
+    replace(
+        record,
+        "## Result\n",
+        "## Result\n\n9 of 12 within 0.5 (runs/a.txt).\n\nReported values: none\n",
+    )
     replace(record, "Verdict: —", "Verdict: confirmed")
     replace(record, "## Amendments", "| 4 | keep | 9 of 12 |\n\n## Amendments")
     accepted = tool("step_record.py", repo, "accept", "3", "--by", "A. Author")

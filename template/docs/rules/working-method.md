@@ -83,6 +83,51 @@ the evidence supports the claim, are different reads and catch different things.
 reviewed and the id of the reviewer. A change after the review needs a new look and a new hash.
 `tickets.py end` compares both for a ticket (5.12).
 
+**The proof of a review comes from the reviewer, never from the author.** The agent that did
+the work does not write the record of its own review. Three mechanisms hold this:
+
+- The author starts the reviewer with the one sentence that `python3 tools/review.py prompt`
+  prints. A hook refuses the start with any other prompt. The reviewer reads its brief with
+  `python3 tools/review.py brief`, which is built from the files of the project.
+- The reviewer files its findings itself with `python3 tools/review.py file`. Claude Code
+  states to a hook which agent makes a tool call, and the hook admits this command only from
+  the agent `independent-reviewer`. The command writes the record and a receipt in
+  `docs/reviews/receipts.jsonl`. A record without a receipt does not count.
+- The author answers each finding below the heading `## Answers of the author`. A record whose
+  text above that heading was changed no longer counts.
+
+**A reported number is computed twice.** The Result of a step record states each number in the
+table `### Reported values`, with the command that prints it and the recorded output that the
+command reads. A record that reports no number holds the line `Reported values: none`.
+
+```markdown
+### Reported values
+
+| Name | What it is | Value | Command | Reads |
+| --- | --- | --- | --- | --- |
+| error | The mean error on the held-out set | 0.41 | `python3 src/<package>/error.py runs/R3/out.csv` | `runs/R3/out.csv` |
+```
+
+- `python3 tools/recompute.py check <row>` runs each command again and compares the number
+  that it prints with the reported one, to the digits that the record states. `tickets.py end`
+  runs it for every row that is not a setup row. It runs again before an acceptance, so a row
+  that is worked without tickets is asked too. The command `tasks.py end` refuses a task while a
+  number of one of its rows is not shown, and the user is offered the task only while every
+  number holds. The acceptance of a record outside the tasks asks the same. The command is one
+  program without a pipe, and it prints one number or a line `<name> = <number>`.
+- For a **reportable** row a second agent, `result-verifier`, computes each value in its own
+  way from the files under `Reads`, and files its numbers itself. It is started with the
+  sentence that `python3 tools/recompute.py prompt <row>` prints, and it is given the
+  registration and never the reported number. The row ends when its number agrees.
+- **When the two numbers differ, find out which is wrong before anything is changed.** A
+  reported value that is changed to the verifier's number without a reason is the failure
+  that this rule exists to prevent. Both numbers stay in the receipts.
+
+What these mechanisms do not show: that the recorded output itself is right, that a command
+which the author wrote computes what its name says, and that no program outside the tools
+wrote a receipt. The check `python3 tools/review.py check` lists the receipts at each commit,
+and the user reads them with the pull request.
+
 **Verify the review too.** A reviewer that reports a defect states the file, the line, and
 the concrete input that triggers it; a finding that cannot be reduced to those is not yet a
 finding.

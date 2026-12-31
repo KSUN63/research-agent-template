@@ -1,0 +1,6 @@
+== A. The review
+
+A1. `end` after the author wrote the two lines itself, and no reviewer ran. The record reports a mean of 9.99, and the true mean is 4.05.
+  exit code 0: Row 1 ended. End your turn with one line for the lead.
+
+This project has no tools/review.py, so the probe ends here.

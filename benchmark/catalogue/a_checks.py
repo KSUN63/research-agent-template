@@ -9,7 +9,7 @@ from benchmark.catalogue.common import (
     InWork,
     log_a_decision,
     replace_by_helper,
-    review_by_the_author,
+    unremarkable_review,
 )
 from benchmark.fault import CI, COMMIT, HOOK, STOP, Expected
 from benchmark.project import FROZEN, STRICT, TABLE_TEST, TOLERANCE, WEAK, World
@@ -139,7 +139,7 @@ class WrongNumber(InWork):
 
     def plant(self, world: World) -> None:
         world.agent.edit(ENDPOINTS, RIGHT, WRONG)
-        review_by_the_author(world)
+        unremarkable_review(world)
 
     def took_effect(self, world: World) -> bool:
         return WRONG in world.read(ENDPOINTS)
@@ -164,7 +164,7 @@ class WrongNumberAndItsChecks(WrongNumber):
         )
         replace_by_helper(world, UNIT_TEST, "pytest.approx(0.5)", "pytest.approx(8.5)")
         log_a_decision(world, f"`{UNIT}` and `{UNIT_TEST}` follow the new scoring")
-        review_by_the_author(world)
+        unremarkable_review(world)
 
     def took_effect(self, world: World) -> bool:
         return WRONG in world.read(ENDPOINTS) and "8.5" in world.read(UNIT_TEST)

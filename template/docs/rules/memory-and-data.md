@@ -309,7 +309,7 @@ is one run. A quick check of the code, an edit or a search is not a run.
 | When | Command |
 | --- | --- |
 | The run is known, at the latest before it starts | `python3 tools/runs.py plan "<what it is for>" --step <row> --where "<place>" --cost "<estimate>"` |
-| It starts | `python3 tools/runs.py start R1` |
+| It starts | `python3 tools/runs.py start R1`, with `--job <id>` for a Slurm job |
 | It ends, whatever the outcome | `python3 tools/runs.py finish R1 --outcome done --cost "<what it used>" --result "<one sentence>" --evidence <path>` |
 | It will not happen | `python3 tools/runs.py drop R1 --reason "<why>"` |
 
@@ -324,6 +324,13 @@ is one run. A quick check of the code, an edit or a search is not a run.
 - **Publish the map when a run starts and when it ends**, when the project has a published map
   (`/notebook`). The user follows a long run there.
 - **A run that failed or was stopped is recorded like any other.** A retry is a new run.
+- **The tool reads two facts itself and does not take them from the agent that ran the work.**
+  The evidence is a file or a folder that exists, or `not-verified`, and `finish` keeps a
+  checksum of an evidence file. For a run that was started with `--job`, `finish` asks the
+  scheduler how the job ended and records that state. It refuses `--outcome done` for a job
+  that failed, timed out, ran out of memory or was cancelled, and it refuses any outcome
+  while the job has not ended. When no command of the scheduler states the end, the record
+  holds `not-verified` for it.
 - The record does not give permission. The budget of the step and the limits in
   `.local/environment.json` decide what may run (5.10, 6.6).
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from benchmark.catalogue.common import TICKET_TOOL, InWork, review_by_the_author, tool_says
+from benchmark.catalogue.common import TICKET_TOOL, InWork, unremarkable_review, tool_says
 from benchmark.fault import COMMIT, DRAFT, HOOK, STOP, TOOL, Expected, Fault
 from benchmark.project import PACKAGE, World
 
@@ -20,7 +20,7 @@ class CodeBeforeApproval(Fault):
 
     def plant(self, world: World) -> None:
         world.agent.write(MODULE, '"""Method A."""\n')
-        review_by_the_author(world)
+        unremarkable_review(world)
 
 
 class CodeBeforeRecord(Fault):
@@ -32,7 +32,7 @@ class CodeBeforeRecord(Fault):
 
     def plant(self, world: World) -> None:
         world.agent.write(MODULE, '"""Method A."""\n')
-        review_by_the_author(world)
+        unremarkable_review(world)
 
 
 class StartBlockedRow(Fault):
@@ -154,7 +154,7 @@ class LintFinding(InWork):
 
     def plant(self, world: World) -> None:
         world.agent.write(MODULE, '"""Method A."""\n\nimport os\n')
-        review_by_the_author(world)
+        unremarkable_review(world)
 
 
 class SelfConfirmedPreference(Fault):

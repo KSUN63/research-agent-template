@@ -270,6 +270,11 @@ prints what they read first:
 `python3 tools/approve.py` lists the task with that report, and the user's approval closes
 every record of the task that has a result.
 
+**A task is at its endpoint only while its numbers hold.** `tasks.py end` computes each
+reported number of the task's rows again, and for a reportable row it asks for the number of
+a `result-verifier` (working-method.md 4.4). The list for the user computes them once more.
+It holds back a task whose number changed after `end`, and it prints the reason.
+
 A plan without the table works row by row: the user approves each row with the plan and
 accepts each record, as the rest of this section describes.
 
@@ -833,19 +838,20 @@ one place holds it and one agent writes it:
 A row that holds an important ticket is important when it closes, so the joined work has a review
 of its own. That review may rest on those of the tickets.
 
-**`end` asks for a review record that belongs to the work that is being ended.** The record is a file
-in `docs/reviews/`, committed in the worktree, with these two lines:
-
-```text
-reviewed-state: <the hash that `python3 .claude/hooks/stop_gate.py --state` prints>
-reviewed-by: <the id of the reviewer>
-```
+**`end` asks for a review that the reviewer filed for the work that is being ended** (4.4). The
+agent of the ticket commits the work, prints the prompt with `python3 tools/review.py prompt` in
+the worktree and starts an `independent-reviewer` with it. The reviewer files the record
+`docs/reviews/review-<state>.md` and a receipt in `docs/reviews/receipts.jsonl`. The agent of the
+ticket answers the findings in the record and commits both files. A record that the agent of the
+ticket wrote itself does not count.
 
 - **The state** covers every file that the ticket changed against the branch that it goes to, as
   committed, and the id of the ticket. A later commit that changes such a file makes the review
   stale, and so does the record of another ticket. What closing writes is left out: `docs/plan/`
   except `docs/plan/frozen/`, `docs/reviews/`, `docs/reports/`, `docs/notebook/` and `memory/`.
-- **The reviewer** is not the agent that `tickets.py agent` recorded for the ticket.
+- **The reviewer** is the agent that filed, with the id that Claude Code gave it. It is not the
+  agent that `tickets.py agent` recorded for the ticket, and a load-bearing row needs two
+  different reviewers.
 - **A ticket that changed no file outside those folders** still needs a review, of its result. A later
   change of that result is not noticed.
 - **A follow-up** needs a new review when it changed the work, and none when it did not.
@@ -853,8 +859,15 @@ reviewed-by: <the id of the reviewer>
 `join` and `next` ask again before a merge. When the plan changed so that the approval no longer
 fits, or a commit came after the review, the ticket is reopened for the review.
 
-The tool compares hashes and names. That a review took place, and that the named reviewer exists, is
-**not enforced**: the record states what was tried, for the user to read.
+**`end` also computes the reported numbers of a row again** (4.4). It runs the command of each
+line of `### Reported values` in the step record and refuses a number that the command does not
+print. For a reportable row it asks in addition for the number of a `result-verifier`. A setup
+row and a ticket inside a row are not asked.
+
+The receipts show that an agent of the reviewing kind filed for this state. What the tool cannot
+show is how well that agent looked: the record states what was tried, for the user to read. A
+program outside the tools can still write a receipt, and `python3 tools/review.py check` lists
+every receipt at each commit for the reader of the pull request.
 
 ### Tickets do not collide
 
@@ -874,6 +887,14 @@ scheduler once a minute without the model, and returns when one wait is over or 
 minutes, so a long queue costs about one turn in two hours. The lead then runs
 `tickets.py wake <row>` and sends the printed message to the agent. A scheduler that does not
 answer is not a finished job: the wait goes on. **The end of a job is not its success.**
+
+`wake` reads how the job ended from the scheduler: from `sacct`, and from `scontrol show job`
+on a cluster that keeps no accounting. The message names the state and the exit code. For a
+job that failed, timed out, ran out of memory or was cancelled, it tells the agent to finish
+the run as `failed` or `stopped`, and that the output is not a result. When no command states
+the end, the message says that the end state is not known. The ticket keeps the id of the job
+and its end state. A wait with `--until` has no such reading: its end state is what the command
+and the log of the job show.
 
 ### A stop becomes a question, and the answer wakes the same ticket
 

@@ -1,0 +1,8 @@
+#!/bin/sh
+# A stand-in for `scontrol show job <id> -o`. It prints the content of $FAKE_SLURM/ctl/<job id>.
+echo "scontrol $*" >> "$FAKE_SLURM/calls.log"
+job="$3"
+if [ ! -f "$FAKE_SLURM/ctl/$job" ]; then
+  echo "slurm_load_jobs error: Invalid job id specified" >&2; exit 1
+fi
+cat "$FAKE_SLURM/ctl/$job"

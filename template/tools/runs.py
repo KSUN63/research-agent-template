@@ -18,10 +18,14 @@ Usage
 ``python3 tools/runs.py plan "Time the baseline" --step 3 --where "here" --cost "30 minutes"``
     Register a run before it starts. A cost is a number or a range with a unit, such as
     ``4 GPU-hours`` or ``12 USD``, or ``not-verified`` when nobody can estimate it.
-``python3 tools/runs.py start R1 [--by "job 1234"]``
-    The run starts now. Commit the record before the run begins.
+``python3 tools/runs.py start R1 [--by "agent 7"] [--job 1234]``
+    The run starts now. Commit the record before the run begins. ``--job`` is the id of its
+    Slurm job, which ``finish`` then asks the scheduler about.
 ``python3 tools/runs.py finish R1 --outcome done --cost "25 minutes" --result "..." --evidence LOG``
     The run ended: ``done``, ``failed`` or ``stopped``. A second ``finish`` corrects the first.
+    The evidence is a file or a folder that exists, or ``not-verified``. For a run with a job
+    id the tool reads the end state from the scheduler (``tools/scheduler.py``), records it, and
+    refuses ``done`` for a job that did not complete.
 ``python3 tools/runs.py drop R1 --reason "..."``
     A planned run will not happen.
 ``python3 tools/runs.py list``
@@ -33,6 +37,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -41,6 +46,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+import scheduler
 
 LOG_PATH = Path("memory") / "runs.jsonl"
 UNKNOWN = "not-verified"
@@ -55,6 +62,9 @@ REQUIRED = {
 # The states in which each event may follow. A finished run accepts a second ``finish``,
 # because a line is never edited and a wrong result has to be corrected by a later one.
 ALLOWED = {"start": ("planned",), "finish": ("running", *OUTCOMES), "drop": ("planned",)}
+# What an event may hold beside its required fields. The tool writes these itself: the job of
+# a run, how the scheduler says that job ended, and a checksum of the evidence file.
+OPTIONAL = {"start": ("job",), "finish": ("end_state", "evidence_sha256")}
 ID_PATTERN = re.compile(r"^R([1-9][0-9]*)$")
 STEP_PATTERN = re.compile(r"^(0|[1-9][0-9]*)$")
 NUMBER = r"\d+(?:\.\d+)?"
@@ -82,11 +92,16 @@ class Run:
     cost: str = ""
     result: str = ""
     evidence: str = ""
+    job: str = ""
+    end_state: str = ""
+    evidence_sha256: str = ""
 
     def line(self) -> str:
         """Return the run as one line of text."""
         cost = f"cost {self.cost}, estimated {self.estimate}" if self.cost else self.estimate
-        return f"{self.id} ({self.state}) step {self.step}: {self.purpose} [{self.where}; {cost}]"
+        job = f"; job {self.job}" + (f" ended {self.end_state}" if self.end_state else "")
+        where = f"{self.where}; {cost}{job if self.job else ''}"
+        return f"{self.id} ({self.state}) step {self.step}: {self.purpose} [{where}]"
 
 
 def total(costs: list[str]) -> str:
@@ -167,8 +182,12 @@ class RunLog:
             for key in REQUIRED[kind]
             if not isinstance(event.get(key), str) or not event[key].strip()
         ]
+        known = (*REQUIRED[kind], *OPTIONAL.get(kind, ()))
+        found += [f"{where} has the unknown field '{key}'." for key in event if key not in known]
         found += [
-            f"{where} has the unknown field '{key}'." for key in event if key not in REQUIRED[kind]
+            f"{where} ({kind}) holds '{key}', which is not text."
+            for key in OPTIONAL.get(kind, ())
+            if key in event and not isinstance(event[key], str)
         ]
         if found:
             return found
@@ -213,9 +232,12 @@ class RunLog:
             run = found[event["id"]]
             if kind == "start":
                 run.state, run.by, run.started = "running", event["by"], event["recorded_at"]
+                run.job = event.get("job", "")
             elif kind == "finish":
                 run.state, run.cost = event["outcome"], event["cost"]
                 run.result, run.evidence = event["result"], event["evidence"]
+                run.end_state = event.get("end_state", "")
+                run.evidence_sha256 = event.get("evidence_sha256", "")
                 run.ended = run.ended or event["recorded_at"]
             else:
                 run.state, run.result = "dropped", event["reason"]
@@ -265,6 +287,59 @@ class RunLog:
             handle.write(json.dumps(event, ensure_ascii=False) + "\n")
         return self.find(run_id)
 
+    def start(self, run_id: str, by: str, job: str = "") -> Run:
+        """Record the start of a run, with the id of its Slurm job when it has one."""
+        if job and not scheduler.JOB_ID.match(job):
+            raise RunsError(f"{job!r} is not a Slurm job id.")
+        return self.record("start", run_id, by=by, **({"job": job} if job else {}))
+
+    def finish(self, run_id: str, outcome: str, cost: str, result: str, evidence: str) -> Run:
+        """Record the end of a run, with what the tool itself can read about it.
+
+        The agent that ran the work states the outcome. Two facts are not taken from it: that
+        the evidence exists, and how the scheduler says the job ended.
+
+        Raises
+        ------
+        RunsError
+            The evidence names nothing that exists, the job has not ended, or the outcome is
+            ``done`` for a job that the scheduler reports as not completed.
+        """
+        read = {**self._evidence(evidence), **self._job_end(self.find(run_id), outcome)}
+        said = {"outcome": outcome, "cost": cost, "result": result, "evidence": evidence}
+        return self.record("finish", run_id, **said, **read)
+
+    def _evidence(self, evidence: str) -> dict[str, str]:
+        """Return the checksum of an evidence file; refuse evidence that does not exist."""
+        if evidence.strip() == UNKNOWN:
+            return {}
+        path = self.root / evidence.strip()
+        if not evidence.strip() or not path.exists():
+            raise RunsError(
+                f"The evidence {evidence!r} names no file or folder that exists below "
+                f"{self.root}. Give the path of the output or the log of the run, or '{UNKNOWN}'."
+            )
+        if not path.is_file():
+            return {}
+        return {"evidence_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+    @staticmethod
+    def _job_end(run: Run, outcome: str) -> dict[str, str]:
+        """Return how the scheduler says the job of *run* ended; refuse what contradicts it."""
+        if not run.job:
+            return {}
+        end = scheduler.Slurm().end(run.job)
+        said = end.text()
+        said = said[0].upper() + said[1:]
+        if end.state and not end.known:
+            raise RunsError(f"{said}. Finish the run once the job is over.")
+        if outcome == "done" and end.known and not end.completed:
+            raise RunsError(
+                f"{said}, so the outcome of {run.id} is `failed` or `stopped`, and not `done`. "
+                "What such a job left behind is not recorded as a result."
+            )
+        return {"end_state": end.stated if end.known else UNKNOWN}
+
     def changed_since(self, base: str) -> str | None:
         """Return a reason when a line present at *base* was changed or removed."""
         try:
@@ -296,12 +371,13 @@ def _parser() -> argparse.ArgumentParser:
     plan.add_argument("--where", required=True, help="such as 'this computer' or 'the cluster'")
     plan.add_argument("--cost", required=True, help=f"an estimate with a unit, or {UNKNOWN}")
     start = sub.add_parser("start", help="the run starts now")
-    start.add_argument("--by", default="this session", help="the session, agent or job")
+    start.add_argument("--by", default="this session", help="the session or agent")
+    start.add_argument("--job", default="", help="the id of its Slurm job, when it has one")
     finish = sub.add_parser("finish", help="the run ended, or an earlier finish was wrong")
     finish.add_argument("--outcome", required=True, choices=OUTCOMES)
     finish.add_argument("--cost", required=True, help=f"what it used, or {UNKNOWN}")
     finish.add_argument("--result", required=True, help="what was observed, in one sentence")
-    finish.add_argument("--evidence", required=True, help=f"a path or an id, or {UNKNOWN}")
+    finish.add_argument("--evidence", required=True, help=f"a path that exists, or {UNKNOWN}")
     drop = sub.add_parser("drop", help="a planned run will not happen")
     drop.add_argument("--reason", required=True)
     for command in (start, finish, drop):
@@ -336,7 +412,10 @@ def main() -> int:
                 print(run.line())
             print(log.effort())
             return 0
-        run = log.record(command, args.pop("id", ""), **args)
+        if command in ("start", "finish"):
+            run = getattr(log, command)(args.pop("id"), **args)
+        else:
+            run = log.record(command, args.pop("id", ""), **args)
         print(run.line())
         if command == "start":
             print(

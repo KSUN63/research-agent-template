@@ -44,3 +44,4 @@ tests/data_local/*
 # The record of this machine's scheduler, resources and paths. Written by /onboard.
 # Without a closing slash, because each ticket's worktree holds a link to this folder.
 .local
+.claude/.proof_filing

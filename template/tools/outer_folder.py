@@ -44,6 +44,7 @@ AGENTS = (
     "literature-scout",
     "plain-reader",
     "plan-critic",
+    "result-verifier",
     "roadmap-critic",
     "row-worker",
 )

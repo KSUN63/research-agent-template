@@ -1,0 +1,13 @@
+#!/bin/sh
+# A stand-in for sacct. It prints the content of $FAKE_SLURM/acct/<job id>, one line
+# `STATE|EXIT` for each task. Without such a file it prints nothing, as sacct does for a job
+# that the accounting does not hold yet. The file $FAKE_SLURM/acct_off makes it fail, as on a
+# cluster that keeps no accounting.
+echo "sacct $*" >> "$FAKE_SLURM/calls.log"
+job=""
+while [ $# -gt 0 ]; do case "$1" in -j) job="$2"; shift;; esac; shift; done
+if [ -f "$FAKE_SLURM/acct_off" ]; then
+  echo "Slurm accounting storage is disabled" >&2; exit 1
+fi
+[ -f "$FAKE_SLURM/acct/$job" ] && cat "$FAKE_SLURM/acct/$job"
+exit 0

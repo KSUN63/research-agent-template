@@ -36,10 +36,14 @@ git diff --stat
    python3 tools/verify.py > .scratchpad/verify.txt; tail -n 1 .scratchpad/verify.txt
    ```
    For a marginal step (3.2), run it with `--fast` instead.
-   The Result section of the step record cites the `RESULT` line and the recorded unit.
+   The Result section of the step record cites the `RESULT` line and the recorded unit. It
+   states each number that it reports in the table `### Reported values`, or the line
+   `Reported values: none`, and `python3 tools/recompute.py check <row>` passes (4.4). A
+   reportable row also has the numbers of a `result-verifier`.
 2. **Independent review** (4.4) — `/review-component`. A marginal step has none inside a task that
-   the user approved, or once the user approved that mark (3.2), and a load-bearing one has two. A change of the work after the review needs
-   another look and a new state in the record.
+   the user approved, or once the user approved that mark (3.2), and a load-bearing one has two.
+   The reviewer files the review itself. A change of the work after the review needs another
+   look, by a reviewer of the new state.
 3. **Gap analysis** (4.5) — `/gap-analysis`. A marginal step has none.
 4. **Attempt entry** (6.1) — `/record-attempt`, for the step and for each approach that was
    abandoned inside it.
@@ -89,7 +93,8 @@ record the compare URL in the global plan, and state so. Never improvise credent
 - [ ] Contract complete, `build.py --check` and `selftest.py` pass
 - [ ] Each check has an input for which it fails
 - [ ] The full `tools/verify.py`, or `--fast` for a marginal step, ends with `RESULT  PASS`; no locked check changed without an agreement
-- [ ] Review record holds the present `reviewed-state` and its reviewer in `reviewed-by`; CRITICALs fixed, MAJORs answered in writing (not for a marginal step)
+- [ ] `python3 tools/review.py status` names a review that a reviewer filed for the present state; CRITICALs fixed, MAJORs answered in writing below the reviewer's text (not for a marginal step)
+- [ ] `python3 tools/recompute.py check <row>` passes: each reported number is printed by its command, and a reportable row has the number of a `result-verifier` (not for a setup row)
 - [ ] Gap analysis written, with denominators (not for a marginal step)
 - [ ] Attempt entries recorded, failed approaches included
 - [ ] Step record analyzed: the registration is unchanged, and the analysis is accepted or waits for the acceptance of its task

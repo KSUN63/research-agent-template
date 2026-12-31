@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""Stop: block the end of a turn while changed code has no review record of its state.
+"""Stop: block the end of a turn while no reviewer has filed a review of the changed code.
 
 The code is in the folders that ``pyproject.toml`` declares under ``[tool.research-agent]``,
 and in ``src/`` when it declares none (``_common.CodeFolders``).
 
 Rule 4.4 requires a review by a pass that did not produce the work. This gate checks for
-the record of that review. A setup row needs no review (``change-scope.md`` 3.2), so the
+the receipt of that review, which only the reviewing agent can file (``tools/proof.py``,
+``tools/review.py``). A setup row needs no review (``change-scope.md`` 3.2), so the
 gate does not block while every step record of the present work belongs to a setup row, also
-after ``step_record.py done`` has closed it and before the commit. Records are
-written to ``docs/reviews/``, which every session can write; a session that shares a folder
-may be refused writes under ``.claude/``. Records in the
-earlier folder ``.claude/reviews/`` are still read.
+after ``step_record.py done`` has closed it and before the commit.
 
-A review record clears the gate only when it holds the line ``reviewed-state: <hash>`` for
-the present content of the changed files. ``python3 .claude/hooks/stop_gate.py --state``
-prints that hash. A record of an earlier state, an empty file, and a file with a later
-date do not clear the gate.
+A receipt clears the gate only when it is of the present content of the changed files, and
+the record that the reviewer filed in ``docs/reviews/`` still reads as it was filed above the
+author's answers. ``python3 .claude/hooks/stop_gate.py --state`` prints the hash of that
+content. A record that the author of the work wrote, a receipt of an earlier state and an
+empty file do not clear the gate.
 
 In the worktree of a ticket, ``--state`` prints the state of its committed work instead, which
 ``tools/tickets.py end`` asks for (``sequencing.md`` 5.12). Elsewhere it refuses when nothing
@@ -26,9 +25,9 @@ hand. There the work is on a branch of its own, so its state covers everything s
 left the main checkout, and a commit neither hides the work nor changes the state.
 
 The gate blocks once per state. When the same unreviewed state returns, the turn ends and a
-message states that the source is unreviewed, so that a person decides. A record can be
-written without a review; the gate cannot detect that, and the record is in the pull
-request for a person to read.
+message states that the source is unreviewed, so that a person decides. The gate cannot
+tell how carefully a reviewer worked; the record that it filed is in the pull request for a
+person to read.
 """
 
 from __future__ import annotations
@@ -41,6 +40,7 @@ from _common import (
     BadEvent,
     CodeFolders,
     emit_together,
+    filed_reviews,
     hand_worktree,
     holding_checkout,
     project_dir,
@@ -55,17 +55,11 @@ from _common import (
 MARKER = Path(".claude") / ".stop_gate_state"
 REVIEWS = Path("docs") / "reviews"
 STEPS = "docs/plan/steps"
-EARLIER_REVIEWS = Path(".claude") / "reviews"
 
 
 def reviewed(root: Path, state: str) -> bool:
-    """Return whether a review record holds the hash of the present state."""
-    needle = f"reviewed-state: {state}"
-    return any(
-        needle in f.read_text(errors="replace")
-        for folder in (REVIEWS, EARLIER_REVIEWS)
-        for f in (root / folder).glob("*.md")
-    )
+    """Return whether a reviewer filed a review of the present state."""
+    return filed_reviews(root, state) > 0
 
 
 def setup_work(root: Path) -> str:
@@ -125,9 +119,10 @@ def judge(root: Path) -> dict[str, str]:
     return {
         "reason": (
             f"{len(changed)} files in {code.label()} differ from {since} and no "
-            f"record in {REVIEWS}/ holds `reviewed-state: {state}`: {files}.\n\n"
-            "/review-component dispatches a reviewer that did not write the code, and "
-            "writes the record. A marginal change (Rule 3.2: a row that the plan marks "
+            f"reviewer has filed a review of state {state}: {files}.\n\n"
+            "/review-component starts a reviewer that did not write the code, with the prompt "
+            "that `python3 tools/review.py prompt` prints, and the reviewer files the record in "
+            f"{REVIEWS}/ itself. A marginal change (Rule 3.2: a row that the plan marks "
             "marginal and whose breakdown the user approved, or a comment, a docstring, "
             "formatting) needs no review: state that it is marginal, and finish. This gate "
             "does not block the same state twice."

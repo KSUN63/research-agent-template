@@ -53,6 +53,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^(memory/runs\.jsonl|tools/runs\.py)$
+      - id: review-receipts
+        name: docs/reviews/receipts.jsonl keeps its format
+        entry: python3 tools/review.py check
+        language: system
+        pass_filenames: false
+        files: ^(docs/reviews/receipts\.jsonl|tools/(review|proof)\.py)$
       - id: step-records
         name: step records keep their format and their locked registration
         entry: python3 tools/step_record.py check --staged

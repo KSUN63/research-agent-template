@@ -3,3 +3,4 @@ memory/feedback.jsonl merge=union
 memory/runs.jsonl merge=union
 docs/plan/approvals.jsonl merge=union
 docs/plan/task-log.jsonl merge=union
+docs/reviews/receipts.jsonl merge=union

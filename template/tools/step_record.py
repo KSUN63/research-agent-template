@@ -201,7 +201,10 @@ TODO
 
 ## Result
 
-<!-- Written after the work. Facts only, each with its evidence. -->
+<!-- Written after the work. Facts only, each with its evidence. Each number that the record
+     reports stands in a table under the heading "### Reported values", with the columns
+     Name | What it is | Value | Command | Reads. A record that reports no number holds the
+     line "Reported values: none" (working-method.md 4.4). -->
 
 ## Analysis
 
@@ -1928,8 +1931,13 @@ def awaiting(record: StepRecord) -> StepRecord:
     return replace(unset, lacks=record.lacks - {"acceptance"})
 
 
-def acceptance_blocker(record: StepRecord) -> str:
-    """Return why *record* cannot be accepted now, or ``""``."""
+def acceptance_blocker(record: StepRecord, root: Path | None = None) -> str:
+    """Return why *record* cannot be accepted now, or ``""``.
+
+    With *root*, a record that is ready in every other way also has its reported numbers
+    computed again (``unshown_numbers``), so that no acceptance covers a number that nothing
+    shows.
+    """
     if record.kind == "setup":
         return (
             "it belongs to a setup row. The agent closes it with "
@@ -1947,7 +1955,22 @@ def acceptance_blocker(record: StepRecord) -> str:
             f"it is {waiting.state}. A record is accepted when it holds a result, a verdict "
             "and a consequence for the plan"
         )
-    return ""
+    return "; ".join(unshown_numbers(root, record.number)) if root is not None else ""
+
+
+def unshown_numbers(root: Path, number: int) -> list[str]:
+    """Return why the numbers that the record of a row reports are not shown to hold, or none.
+
+    ``tools/recompute.py`` runs the command of each reported value again, and for a reportable
+    row it asks for the number of a second agent (``docs/rules/working-method.md`` 4.4).
+    """
+    import proof
+    import recompute  # imported here, because that module reads the records through this one
+
+    try:
+        return recompute.Reported(root, number).problems()
+    except (recompute.RecomputeError, proof.ProofError) as exc:
+        return [str(exc)]
 
 
 def write_acceptance(records: StepRecords, record: StepRecord, entry: approvals.Entry) -> None:
@@ -2141,7 +2164,7 @@ def cmd_accept(records: StepRecords, number: int, by: str) -> int:
     except LookupError as exc:
         print(f"FAIL {exc}")
         return 1
-    reason = acceptance_blocker(record)
+    reason = acceptance_blocker(record, records.root)
     if reason:
         print(f"FAIL {record.name} was not accepted: {reason}")
         return 1
