@@ -118,5 +118,6 @@ jobs:
       - name: Tests, CI-safe subset
         run: uv run pytest -m "not compute and not local_data" -q -n auto --maxprocesses 8
 
-      - name: Adversarial battery
-        run: uv run pytest -m "adversarial and not compute and not local_data" -q -n auto --maxprocesses 8
+      # The step above ran these tests. This one counts them, and fails when there are none.
+      - name: The suite holds adversarial tests
+        run: uv run pytest -m "adversarial and not compute and not local_data" -qq --collect-only

@@ -9,6 +9,7 @@ Requires ``copier``, ``uv`` and ``git`` on PATH, and network access for ``uv syn
 import ast
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tomllib
@@ -180,7 +181,7 @@ def test_a_project_without_a_remote_sees_its_checks_pass_and_then_fail(tmp_path:
 
     done = run(project, "python3", "tools/local_ci.py")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "== Adversarial battery" in done.stdout and ": passed" in done.stdout
+    assert "== The suite holds adversarial tests" in done.stdout and ": passed" in done.stdout
 
     registry = project / "contracts" / "capabilities.json"
     registry.write_text(registry.read_text() + "\n")
@@ -188,6 +189,20 @@ def test_a_project_without_a_remote_sees_its_checks_pass_and_then_fail(tmp_path:
     done = run(project, "python3", "tools/local_ci.py")
     assert done.returncode == 1
     assert "FAILED at 'Contract registry is current'" in done.stdout
+
+
+def test_the_workflow_runs_each_test_once() -> None:
+    """A second run of some tests costs minutes and finds nothing that the first did not.
+
+    The first step runs every test that CI can run. The second only counts the adversarial
+    ones, and pytest exits with 5 when it finds none, so a suite without them still fails.
+    """
+    workflow = (ROOT / "template" / ".github" / "workflows" / "ci.yml.jinja").read_text()
+    commands = [shlex.split(c) for c in re.findall(r"run: (uv run pytest .+)", workflow)]
+    runs = [c for c in commands if "--collect-only" not in c]
+    assert [sorted(c) for c in runs] == [sorted([*SUITE, *WORKERS])]
+    counts = [c for c in commands if "--collect-only" in c]
+    assert len(counts) == 1 and "adversarial and" in counts[0][counts[0].index("-m") + 1]
 
 
 def test_quotes_and_backslashes_in_free_text_answers_reach_the_project_intact(
@@ -499,12 +514,11 @@ def test_one_command_proves_a_clean_copy_and_fails_on_a_broken_one(tmp_path: Pat
         assert done.stdout.splitlines()[-1].startswith("RESULT  FAIL")
 
 
-def test_a_ticket_ends_only_when_the_real_verify_command_passes(tmp_path: Path) -> None:
-    """``tickets.py end`` meets the command as it is generated, in a worktree with no environment.
+def finished_row(tmp_path: Path) -> TrialProject:
+    """Return the worktree of a setup row whose work is done, in a newly generated project.
 
-    The row is a setup row that states no importance, so the full form runs, there and again on
-    the merged state before the run is done. The tests that a generated project ships use a
-    stand-in for the command.
+    The row states no importance, so its ticket ends on the full form of the verify command. The
+    worktree has no environment yet.
     """
     root = tmp_path / "project"
     assert copier(root, package_name="verify_me").returncode == 0
@@ -515,22 +529,33 @@ def test_a_ticket_ends_only_when_the_real_verify_command_passes(tmp_path: Path) 
     trial.commit("init")
     started = run(root, "python3", "tools/tickets.py", "start", "1")
     assert started.returncode == 0, started.stdout + started.stderr
-    folder = next((root / ".claude" / "worktrees").iterdir())
-    record = next((folder / trial.steps).glob("01-*.md"))
-    trial.root = folder
+    trial.root = next((root / ".claude" / "worktrees").iterdir())
+    record = next((trial.root / trial.steps).glob("01-*.md"))
     closed = trial.close_setup(1, record.stem.removeprefix("01-"))
     assert closed.returncode == 0, closed.stdout + closed.stderr
-    note = folder / "docs" / "plan" / "handoffs" / record.name
+    note = trial.root / "docs" / "plan" / "handoffs" / record.name
     note.write_text(note.read_text().replace("TODO", "Nothing failed."))
+    trial.commit("the row is done")
+    return trial
 
-    break_the_code(folder)
+
+def test_a_ticket_does_not_end_while_the_real_verify_command_fails(tmp_path: Path) -> None:
+    """``tickets.py end`` runs the command as it is generated, and shows the check that failed.
+
+    The tests that a generated project ships use a stand-in for the command. This test and the
+    next one are apart, because each run of the full form takes minutes and CI runs them at once.
+    """
+    trial = finished_row(tmp_path)
+    break_the_code(trial.root)
     trial.commit("a row that breaks the code")
-    refused = run(folder, "python3", "tools/tickets.py", "end", "1")
+    refused = run(trial.root, "python3", "tools/tickets.py", "end", "1")
     assert refused.returncode == 1 and "FAIL  unit" in refused.stderr, refused.stderr
 
-    endpoints = folder / "src" / "verify_me" / "endpoints.py"
-    edit(endpoints, "abs(measured + reference)", "abs(measured - reference)")
-    trial.commit("correct the code")
+
+def test_a_ticket_ends_only_when_the_real_verify_command_passes(tmp_path: Path) -> None:
+    """The full form passes in the worktree, and again on the merged state before a run is done."""
+    trial = finished_row(tmp_path)
+    folder, root = trial.root, tmp_path / "project"
     ended = run(folder, "python3", "tools/tickets.py", "end", "1")
     assert ended.returncode == 0, ended.stdout + ended.stderr
     assert run(folder, "git", "status", "--porcelain").stdout == ""
