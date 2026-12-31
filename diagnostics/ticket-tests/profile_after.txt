@@ -1,0 +1,39 @@
+phase      calls  seconds      each  what
+call          29     19.2    663 ms  all of it
+call          36      5.3    146 ms  tickets.py start
+call          27      4.4    162 ms  tickets.py end
+call          14      1.3     95 ms  tickets.py check
+call          85      1.3     15 ms  git commit
+call          14      1.1     77 ms  tickets.py next
+call           8      1.1    134 ms  tickets.py join
+call          60      0.7     12 ms  git add
+setup         29      0.7     24 ms  all of it
+call           5      0.6    122 ms  tickets.py verify
+setup         31      0.5     15 ms  copytree
+call           7      0.4     61 ms  tickets.py goal
+call           3      0.3    106 ms  guard_checks.py
+call           5      0.3     55 ms  tickets.py pause
+call          16      0.2     13 ms  git status
+call           3      0.2     65 ms  tickets.py reopen
+call           3      0.2     62 ms  guard_phase.py
+call           3      0.2     59 ms  tickets.py chain
+call           3      0.2     50 ms  tickets.py watch
+call          15      0.2     10 ms  git diff-tree
+call          15      0.1     10 ms  git merge-base
+call          15      0.1      9 ms  git cat-file
+call          15      0.1      9 ms  git rev-parse
+call           3      0.1     44 ms  step_record.py
+call           6      0.1     19 ms  git merge
+call           2      0.1     47 ms  tickets.py agent
+setup          1      0.1     84 ms  git gc
+call           4      0.1     19 ms  git revert
+call           1      0.1     52 ms  tickets.py wake
+call           2      0.0     19 ms  git worktree
+setup          1      0.0     35 ms  git add
+setup          1      0.0     31 ms  environment.py
+call           1      0.0     29 ms  guard_frozen.py
+setup          3      0.0     10 ms  git config
+call           1      0.0     17 ms  git rm
+setup          1      0.0     15 ms  git commit
+setup          1      0.0     15 ms  git init
+teardown      29      0.0      0 ms  all of it
