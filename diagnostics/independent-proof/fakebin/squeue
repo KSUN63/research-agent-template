@@ -1,0 +1,10 @@
+#!/bin/sh
+# A stand-in for squeue. It prints the content of $FAKE_SLURM/queue/<job id>. A job without
+# such a file is unknown to the queue, as a job is some minutes after its end.
+echo "squeue $*" >> "$FAKE_SLURM/calls.log"
+job=""
+while [ $# -gt 0 ]; do case "$1" in -j) job="$2"; shift;; esac; shift; done
+if [ ! -f "$FAKE_SLURM/queue/$job" ]; then
+  echo "slurm_load_jobs error: Invalid job id specified" >&2; exit 1
+fi
+cat "$FAKE_SLURM/queue/$job"
