@@ -1,20 +1,20 @@
-# The proof of success comes from another agent or a tool: the exploration for L40
+# The proof of success comes from another agent or a tool: the record of L40
 
 Date: 2026-12-30. Branch: `feat/independent-proof`. The proposal and the owner's choice are in
 [PROPOSAL.md](PROPOSAL.md).
 
 ## Where the work stands
 
-The design that the owner chose (1C, 2C and 3A) is built and tested in a throwaway project
-that was generated from this template. Nothing under `template/` is changed yet. The task
-states that the change to the template starts only after the work on approvals (L39) is merged
-into `dev`, because both change `tools/step_record.py`, the guard hooks and their tests. On
-2026-12-30 that work was not merged and had no pull request.
+The design that the owner chose (1C, 2C and 3A) is built in the template. It was first built
+and tested in a throwaway project that was generated from this template, and then ported.
 
-The whole change is in [exploration.patch](exploration.patch), which is the difference between
-the generated project before and after the change. It holds 32 files: 10 new ones and 22
-changed ones. The patch is the hand-over of the exploration. It is removed from this folder
-when the change is ported to `template/`.
+The port stands on top of the signed approvals of L39 (pull request 59), because both change
+`tools/step_record.py`, the guard hooks and their tests. The owner asked for the port on
+2026-12-30, once that pull request was open and its CI had passed. Pull request 57 holds the
+port, and it is merged after pull request 59.
+
+The port changes 34 files of the template: 10 new ones and 24 changed ones. The patch of the
+exploration, which was the hand-over between the two phases, is removed from this folder.
 
 ## What was built, by gap
 
@@ -60,7 +60,7 @@ hooks of that project with the agent type that Claude Code would state.
 | `job_end.sh`, part 5: `runs.py finish --outcome done` for a failed job, and for evidence that does not exist | Both were recorded as done. | Both were refused. | the same |
 | `job_end.sh`, part 6: the scheduler commands that the tools ran | 20 calls of `squeue` and none of `sacct`. | 28 calls of `squeue`, 11 of `sacct` and 2 of `scontrol`. | the same |
 
-## What two live sessions showed
+## What the live sessions showed
 
 The design rests on what Claude Code tells a hook about the calling agent. Two live sessions
 in a throwaway project observed it on 2026-12-30, with Claude Code 2.1.358 and the model
@@ -76,23 +76,35 @@ Haiku. `live_check.py` repeats them. The first run cost 0.013 US dollars and the
 | The session files a review itself | The hook denied the call. | the same |
 | A subagent starts the reviewer, as the agent of a row does | The calls of the inner agent carried the type and the id of the inner agent. The filing of the outer agent was denied. | [live_nested.txt](outputs/live_nested.txt) |
 
+The first session was repeated on the ported code, with the signed approvals of L39 in the
+project, on the same day. It gave the same five results: the start with the author's prompt
+was denied, the reviewer filed one critical, one major and three minor findings with its own
+call, and the session's own filing was denied. The output is
+[live_session_ported.txt](outputs/live_session_ported.txt), and the run cost 0.012 US
+dollars. In one earlier try of that session the reviewer filed nothing, because Claude Code
+denied it a command outside the project, which is a permission of the session and not a
+hook. The author then had no review, and the gate stayed closed.
+
 ## The tests
 
-The tests were written in the generated project and are part of the patch.
+The tests were written in the generated project and are part of the port. The figures below
+are those of the project that was generated from the approvals branch, with the change.
 
-- The suite of the generated project holds 901 tests after the change. All pass under the
+- The suite of the generated project holds 923 tests after the change. All pass under the
   interpreter of the project and under the system `python3` (3.9.6), which starts the hooks and
   the tools. `ruff`, `mypy` and the rules gate of the project report no finding.
-- Two new files hold 58 tests: `tests/test_proof.py` (30 tests of the guard, the review tool
+- Two new files hold 59 tests: `tests/test_proof.py` (31 tests of the guard, the review tool
   and the recomputation) and `tests/test_scheduler.py` (28 tests of the end state of a job).
-  On the code of today neither file can be imported, because the modules do not exist.
-- Of the changed tests, 57 fail on the code of today: 54 in `tests/test_tickets.py` and 3 in
+  On the code before the change neither file can be imported, because the modules do not exist.
+- Of the changed tests, 57 fail on the code before the change: 54 in `tests/test_tickets.py` and 3 in
   `tests/test_hooks.py`. Most of them fail because the reviewer's command does not exist.
   Two examples fail on the behavior itself. In
   `test_a_record_that_the_author_writes_is_not_a_review`, a record that the author wrote ends
-  the ticket on the code of today. In
+  the ticket on the code before the change. In
   `test_stop_gate_is_cleared_only_by_a_review_that_a_reviewer_filed`, such a record clears the
   Stop gate.
+- The tests of `tests/test_generate.py` of this repository pass from a clean clone of the
+  branch, the three generated projects included.
 
 ## What stays open, and why
 
@@ -107,19 +119,30 @@ The tests were written in the generated project and are part of the patch.
 | The tool cannot repeat a computation where the recorded output is absent, for example in CI. | The output of a run lies below `runs/`, which git ignores. The check runs in the worktree that holds the files. |
 | SUB-3, MAP-4 and SUB-10 of the independent review | They are outside the three gaps of this task, as the proposal states. |
 
-## A point to align with the approvals of L39
+## How the change meets the approvals of L39
 
-The build adds no step that needs a person inside an approved task. A reviewer agent files the
+The change adds no step that needs a person inside an approved task. A reviewer agent files the
 review, a tool and a verifier agent compute the numbers, and the scheduler states the end of a
 job. `tickets.py end`, which the agent of a row runs, asks for all three.
 
-One place of the build assumes the acceptance of today, which a person gives for each row:
-`step_record.py accept` also computes the reported numbers again. The work on L39 changes who
-accepts and when. As the session that coordinates both tasks reports it, the owner will accept
-a task once, at its end, and no row inside it. The port therefore moves this one call to the
-place where L39 puts the acceptance of a task. That acceptance is also where the filed
-reviews, the recomputed numbers and the end states of the jobs of the task are shown to the
-owner. Nothing else in the build depends on the acceptance of a row.
+One place of the change belongs to the acceptance, which the user gives. With L39 the user
+accepts a record in two places: `step_record.py accept <row>`, and the list of
+`approve.py sign`. Both call `step_record.acceptance_blocker`, so the recomputation of the
+reported numbers is in that one function. A record whose number is not shown is not offered
+in the list, and `accept` states the reason.
+
+The second pull request of L39 (task 5.4 of `plan.md`) is designed and not built. As the
+session that coordinates both tasks reports it, the owner will then accept a task once, at its
+end, and no row inside it. This one call moves to that acceptance then. That acceptance is
+also the place to show the owner the filed reviews, the recomputed numbers and the end states
+of the jobs of the task. Nothing else in the change depends on the acceptance of a row.
+
+Three changes were needed to put the change on top of L39:
+
+- The tests that change a row of an approved plan sign the row afterwards, as the user would.
+- The tests that accept a record state its reported values.
+- A result that holds only the line `Reported values: none` is refused. The line says that
+  the result reports no number, and it is not a result. A test of L39 showed this hole.
 
 ## What was not verified
 
@@ -136,8 +159,8 @@ owner. Nothing else in the build depends on the acceptance of a row.
   as the reviewer's, which was run live.
 - The cost in agent time is an estimate in the proposal. The live reviewer of one small
   module took 5 tool calls.
-- The three generated projects of `tests/test_generate.py` were not run, because the template
-  is not changed yet.
+- The nested session, in which a subagent starts the reviewer, was not repeated on the
+  ported code. The guard that it exercised is the same file as before the port.
 
 ## What changes for an existing project after `copier update`
 
@@ -146,7 +169,10 @@ owner. Nothing else in the build depends on the acceptance of a row.
 - The Stop gate asks for a filed review of the present state. It blocks once for each state,
   as before.
 - A step record that is not a setup record needs the table `### Reported values` or the line
-  `Reported values: none` before `tickets.py end` and `step_record.py accept` pass.
+  `Reported values: none` before `tickets.py end` and the acceptance pass. A record that is
+  already accepted is not asked.
+- The filing needs a Claude Code that tells a hook which agent makes a tool call. Version
+  2.1.358 does. With a version that does not, no review can be filed.
 - `runs.py finish` refuses evidence that names no existing file or folder. The value
   `not-verified` is still accepted.
 - A ticket file in `.local/tickets/` gains the fields `last_job` and `job_end`. A file without
