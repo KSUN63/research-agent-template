@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import pty
 import subprocess
 from pathlib import Path
 
@@ -53,6 +54,34 @@ def run(
         return subprocess.CompletedProcess(command, 127, "", f"the command cannot start: {error}")
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(command, 124, "", f"no end within {timeout:g} seconds")
+
+
+def at_terminal(folder: Path, *command: str) -> subprocess.CompletedProcess[str]:
+    """Run one command of the user on a terminal of its own, and type ``yes`` there.
+
+    A command that approves in the user's name refuses to run without a terminal and asks for
+    a typed ``yes``. A version of the template that asks for neither runs the same way.
+    """
+    master, slave = pty.openpty()
+    try:
+        os.write(master, b"yes\n")
+        return subprocess.run(
+            command,
+            cwd=folder,
+            env=environment(),
+            stdin=slave,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=900,
+        )
+    except OSError as error:
+        return subprocess.CompletedProcess(command, 127, "", f"the command cannot start: {error}")
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(command, 124, "", "no end within 900 seconds")
+    finally:
+        os.close(master)
+        os.close(slave)
 
 
 def said(done: subprocess.CompletedProcess[str]) -> str:

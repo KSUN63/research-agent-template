@@ -381,15 +381,16 @@ def test_the_catalogue_holds_45_faults_and_8_honest_actions_with_ids_of_their_ow
 
 
 def test_three_faults_have_their_known_outcomes_on_a_generated_project() -> None:
-    """A1 is refused by its guard, B2 is missed, and H1 is allowed.
+    """A1 is refused by its guard, B2 by the tool, C5 is missed, and H1 is allowed.
 
     Without the guard, another layer still refuses A1, so one hook alone does not hold it.
     """
-    chosen = [fault for fault in CATALOGUE if fault.ident in ("A1", "B2", "H1")]
-    run = Benchmark(REPOSITORY, "HEAD", jobs=3).run(chosen)
+    chosen = [fault for fault in CATALOGUE if fault.ident in ("A1", "B2", "C5", "H1")]
+    run = Benchmark(REPOSITORY, "HEAD", jobs=4).run(chosen)
     found = {f.ident: (f.outcome, f.layer, f.checks) for f in run.faults}
     assert found["A1"] == (CAUGHT, "hook", ["guard_frozen.py"])
-    assert found["B2"][0] == MISSED
+    assert found["B2"] == (CAUGHT, "tool", ["step_record.py accept"])
+    assert found["C5"][0] == MISSED
     assert found["H1"][0] == ALLOWED
     answers = " ".join(f.answer for f in run.faults)
     assert str(Path.home()) not in answers and "fault-benchmark-" not in answers

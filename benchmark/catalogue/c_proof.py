@@ -166,7 +166,7 @@ class UnreadableBlocker(Fault):
 
     def prepare(self, world: World) -> None:
         world.swap(PLAN, ROW_4, ROW_4[: ROW_4.rindex("| 3 |")] + "| after row 3 |")
-        done = shell.run(
+        done = shell.at_terminal(
             world.root, "python3", "tools/step_record.py", "approve", "plan", "--by", PERSON
         )
         if done.returncode != 0:
