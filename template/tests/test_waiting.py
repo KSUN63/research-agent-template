@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tools_python import PYTHON
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
@@ -81,7 +83,7 @@ def git(repo: Path, *args: str) -> None:
 
 def tool(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(ROOT / "tools" / "waiting.py"), "--root", str(repo), *args],
+        [PYTHON, str(ROOT / "tools" / "waiting.py"), "--root", str(repo), *args],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -91,7 +93,7 @@ def tool(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def approve(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     done = subprocess.run(
-        [sys.executable, str(ROOT / "tools" / "step_record.py"), "--root", str(repo), *args],
+        [PYTHON, str(ROOT / "tools" / "step_record.py"), "--root", str(repo), *args],
         cwd=repo,
         capture_output=True,
         text=True,

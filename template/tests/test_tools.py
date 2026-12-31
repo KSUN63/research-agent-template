@@ -14,6 +14,8 @@ from typing import Any
 
 import pytest
 
+from tools_python import PYTHON
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
@@ -34,12 +36,29 @@ def git(repo: Path, *args: str) -> None:
 
 def tool(name: str, repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(ROOT / "tools" / name), "--root", str(repo), *args],
+        [PYTHON, str(ROOT / "tools" / name), "--root", str(repo), *args],
         cwd=repo,
         capture_output=True,
         text=True,
         check=False,
     )
+
+
+PROGRAMS = sorted([*(ROOT / "tools").glob("*.py"), *(ROOT / ".claude" / "hooks").glob("*.py")])
+
+
+@pytest.mark.parametrize("program", PROGRAMS, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_every_hook_and_tool_loads_under_the_interpreter_that_starts_it(program: Path) -> None:
+    """A hook that cannot load exits 1, and Claude Code lets the tool call go on after that."""
+    load = "import runpy, sys; runpy.run_path(sys.argv[1], run_name='loaded')"
+    done = subprocess.run(
+        [PYTHON, "-c", load, program.name],
+        cwd=program.parent,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
 
 
 @pytest.fixture
@@ -1700,7 +1719,7 @@ def test_plan_map_deletes_the_earlier_page_when_the_tool_itself_fails(
         shutil.copy(ROOT / "tools" / name, copy / name)
     page = plan_map_repo(repo)
     built = subprocess.run(
-        [sys.executable, str(copy / "plan_map.py"), "--root", str(repo), "build"],
+        [PYTHON, str(copy / "plan_map.py"), "--root", str(repo), "build"],
         capture_output=True,
         text=True,
         check=False,
@@ -2703,7 +2722,7 @@ def outer_project(outer: Path, name: str = "project") -> Path:
 
 def outer_tool(project: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(project / "tools" / "outer_folder.py"), *args],
+        [PYTHON, str(project / "tools" / "outer_folder.py"), *args],
         cwd=project.parent,
         env={**os.environ, **env},
         capture_output=True,
@@ -2922,7 +2941,7 @@ def test_a_tool_finds_its_project_from_any_folder(tmp_path: Path) -> None:
         ),
     ):
         done = subprocess.run(
-            [sys.executable, str(project / "tools" / name), *args],
+            [PYTHON, str(project / "tools" / name), *args],
             cwd=tmp_path,
             capture_output=True,
             text=True,

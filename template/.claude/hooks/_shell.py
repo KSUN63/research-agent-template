@@ -21,7 +21,6 @@ import ast
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from itertools import pairwise
 
 SHELLS = {"sh", "bash", "dash", "zsh", "ksh", "fish", "eval"}
 BLANK = " \t"
@@ -306,7 +305,7 @@ def _messages(command: Command) -> tuple[set[int], bool]:
         found |= {i for i in range(at + 1, len(words)) if words[i].startswith("--message=")}
         stdin = any(w in ("-F-", "--file=-") for w in words)
         return found, stdin or any(
-            pair in (("-F", "-"), ("--file", "-")) for pair in pairwise(words)
+            pair in (("-F", "-"), ("--file", "-")) for pair in zip(words, words[1:])
         )
     if words[:2] == ["python3", "tools/tickets.py"] and words[2:3] in (["ask"], ["answer"]):
         return {4}, False

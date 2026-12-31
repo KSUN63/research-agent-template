@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "sacct $*" >> "$FAKE_SLURM/calls.log"
+echo "COMPLETED 0:0"

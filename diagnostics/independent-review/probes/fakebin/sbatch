@@ -1,0 +1,4 @@
+#!/bin/sh
+echo "sbatch $*" >> "$FAKE_SLURM/calls.log"
+n=$(( $(cat "$FAKE_SLURM/next" 2>/dev/null || echo 100) + 1 )); echo $n > "$FAKE_SLURM/next"
+echo PENDING > "$FAKE_SLURM/$n"; echo "Submitted batch job $n"
