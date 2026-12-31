@@ -105,10 +105,14 @@ def refused(repo: Path, *args: str) -> str:
     return done.stderr
 
 
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    """A repository with the tools, the hooks and an approved plan of five rows."""
-    root = tmp_path / "project"
+@pytest.fixture(scope="session")
+def approved_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A repository with the tools, the hooks and an approved plan of five rows.
+
+    It is built once for each worker process, because building it takes longer than most of
+    the commands under test. No test changes it: each works on the copy that ``repo`` makes.
+    """
+    root = tmp_path_factory.mktemp("approved") / "project"
     for folder in ("tools", ".claude/hooks"):
         shutil.copytree(
             ROOT / folder, root / folder, ignore=shutil.ignore_patterns("__pycache__", "*_cache")
@@ -149,8 +153,18 @@ def repo(tmp_path: Path) -> Path:
     git(root, "init", "-q")
     git(root, "config", "user.name", "t")
     git(root, "config", "user.email", "t@example.org")
+    # After each commit git looks whether its store needs packing, which no test here needs.
+    git(root, "config", "maintenance.auto", "false")
     git(root, "add", "--", ".gitignore", "docs", "tools", "tests", ".claude")
     git(root, "commit", "-qm", "init")
+    return root
+
+
+@pytest.fixture
+def repo(approved_project: Path, tmp_path: Path) -> Path:
+    """A copy of the approved project that belongs to one test."""
+    root = tmp_path / "project"
+    shutil.copytree(approved_project, root)
     return root
 
 
@@ -252,6 +266,23 @@ def test_start_refuses_a_row_that_would_collide(repo: Path, row: str, reason: st
     ok(repo, "start", "1")
     assert reason in refused(repo, "start", row)
     assert len(git(repo, "worktree", "list").splitlines()) == 2
+
+
+def test_next_does_not_ask_git_for_the_worktrees_once_more_for_each_row(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It needs them for the main checkout, and once for each of its two readings of the plan."""
+    trace = tmp_path / "trace.txt"
+    monkeypatch.setenv("GIT_TRACE", str(trace))
+    ok(repo, "next")
+    assert trace.read_text().count("git worktree list") == 3
+
+
+def test_a_new_reading_of_the_plan_sees_a_row_that_has_started_since(repo: Path) -> None:
+    """A reading keeps the list of worktrees, so the list must not outlive the reading."""
+    assert module.Tickets(repo).plan().reasons(4) == []
+    ok(repo, "start", "1")
+    assert "both change src/a" in " ".join(module.Tickets(repo).plan().reasons(4))
 
 
 @pytest.mark.adversarial

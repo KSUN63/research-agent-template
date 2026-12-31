@@ -56,6 +56,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
 from pathlib import Path
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
@@ -693,8 +694,13 @@ class StepRecords:
         """Return the records that hold up other work (5.8): in work, or a result to read."""
         return [r for r in self.all() if r.holds_up_work]
 
+    @cached_property
     def worktrees(self) -> list[Path]:
-        """Return the other worktrees of this repository, or none when git cannot list them."""
+        """The other worktrees of this repository, or none when git cannot list them.
+
+        One object is one reading of the repository, so it asks git once, and not again for
+        each row of the plan. The records inside the worktrees are read each time.
+        """
         try:
             done = subprocess.run(
                 ["git", "worktree", "list", "--porcelain"],
@@ -726,7 +732,7 @@ class StepRecords:
         """
         places: list[tuple[str, list[StepRecord]]] = [("here", self.all())]
         if everywhere:
-            places += [(str(path), StepRecords(path).all()) for path in self.worktrees()]
+            places += [(str(path), StepRecords(path).all()) for path in self.worktrees]
         latest: dict[str, tuple[StepRecord, str]] = {}
         for where, found in places:
             for record in found:
