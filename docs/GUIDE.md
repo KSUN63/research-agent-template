@@ -65,11 +65,12 @@ from those files rather than from the earlier conversation.
 | --- | --- | --- | --- |
 | Setup | The line above | What the project is about. It then offers wordings for the title and the end goal, and proposes the folder, the field, the author and the Python version in one short list for you to accept or change. Last, whether to connect GitHub now or later, and whether to open later sessions in the project folder or in the folder around it | The project folder with its tools installed and a first commit. The license stays undecided until you first share the project. [SETUP.md](../SETUP.md) lists each step |
 | Setup of the plan | `/onboard`, in a new session | The first conversation above. Subagents then read your material and the literature, and the agent proposes three to six parts until you confirm them and redraws the map | **The plan map, `docs/notebook/plan.html`**, as an outline of the path, published as a private page that takes comments; `docs/plan/README.md` with the goal and its parts, your own plan, the lines of work, the budget and your decisions; `docs/plan/prior-work.md`; `docs/plan/exploration.md`; the untracked `.local/environment.json` |
-| Planning | `/plan-project`, in a new session | Whether the path on the map still holds, one question at a time. Then the open decisions, and your approval of the plan and its resources, which you give by choosing "Approve the plan" | The plan map with every step worked out; `docs/plan/PLAN.md` with each step's done-condition and expected outcome; a deeper `docs/plan/prior-work.md` |
-| Implementation | `/work`, one new session per step | Your acceptance of the step's analysis, and your approval of its expectation when the plan did not lock it | One reviewed branch and pull request per step, its record in `docs/plan/steps/`, entries in `memory/`, and the research map with the step's runs and verdict |
+| Planning | `/plan-project`, in a new session | Whether the path on the map still holds, one question at a time. Then the open decisions, and your approval of the tasks and their resources, which you give by answering `Approve` to one question | The plan map with every step worked out; `docs/plan/PLAN.md` with the tasks, each with its endpoint, folders and budget, and with each step's done-condition and expected outcome; a deeper `docs/plan/prior-work.md` |
+| Implementation | `/work`, in a new session. One session can work through a task, or through the plan from a goal (`docs/long-runs.md`) | Nothing inside an approved task, unless the agent has to stop. At the endpoint, your acceptance of the task against its report | One reviewed branch per row, its record in `docs/plan/steps/`, entries in `memory/`, and the research map with the step's runs and verdict |
 
-The plan approval locks the expectation of each step that the plan states, so those steps
-start without a second approval.
+Your approval covers each task as its row of the `## Tasks` table reads. Inside an approved
+task the tool locks the expectation of a step before the work starts, so no step waits for a
+second approval.
 
 **Running the setup commands yourself.** These install the latest release. For the changes
 that are not released yet, add `--vcs-ref dev` after `copier copy`.
@@ -150,10 +151,12 @@ The plan map, `docs/notebook/plan.html`, holds the path as an outline.
 
 - The plan map does not show earlier work as nodes of its own. On route 2, the line of each
   step says in words what the folder already has for it.
-- One step is open at a time, also when two lines of work could run side by side. A step can
-  still split its own work between subagents.
-- The approval of a single step record and the acceptance of a result are still commands that
-  you run.
+- Rows whose folders do not overlap run side by side only up to the number that you approved
+  with the plan. Without that approval one row is in work at a time.
+- A plan without a `## Tasks` table works row by row. You then approve and accept each step
+  record by itself, with the agent's question or with a command in a terminal of your own.
+- No live session has tried the approval of tasks with one answer. The
+  [notes of v0.1.0](releases/v0.1.0.md) list what was tried in a live session and what was not.
 - In the desktop app, start project sessions without the worktree option, because the safety
   hooks then look at the main checkout and not at the worktree.
 
@@ -161,23 +164,35 @@ The plan map, `docs/notebook/plan.html`, holds the path as an outline.
 
 <p align="center">
   <img src="assets/workflow.gif" width="100%"
-       alt="Animation. One step goes around seven stages: the agent registers the expectation, you approve it, the agent works, records the result, writes the analysis with a verdict and proposes plan changes, and you accept. Next to it, hypotheses are confirmed or contradicted one after another while a gauge climbs toward the end goal.">
+       alt="Animation. You approve a task with one answer. Three steps then go around five stages without you: the agent registers the expectation, works and records the result, another agent and a tool supply the proof, and the agent writes the analysis with a verdict. You accept the task once, and approve the next task. Next to it, hypotheses are confirmed or contradicted one after another while a gauge climbs toward the end goal.">
 </p>
 
 Every project starts from one end goal: a sentence in `CLAUDE.md` that a result could show
-to be false. The work then advances in small steps. Before each step, the agent writes what
-it expects and what each possible outcome would mean for the plan, and you approve that
-expectation before any work starts. After the work, the agent judges the result against the
-locked expectation as confirmed, contradicted or undecided, and proposes changes to the
-plan. Those changes take effect only when you accept them. A contradicted result is as
-useful as a confirmed one, because it rules out an approach and narrows the next
-hypothesis. Findings and failed attempts collect in `memory/`, and every shared report
-restates the end goal and ends with a re-evaluation against it. Only you change the end
-goal, and each change is logged in `docs/plan/README.md`.
+to be false. The plan cuts the path to that goal into tasks. Each task has an endpoint that
+you can check, the folders that it may change and a budget, and you approve the tasks with
+one answer.
+
+Inside an approved task the work advances in small steps that do not wait for you. Before
+each step, the agent writes what it expects and what each possible outcome would mean for
+the plan, and the tool locks that expectation before any work starts. After the work,
+an agent that did not do the work files the review, and a tool runs the command behind each
+reported number again. The agent then judges the result against the locked expectation as
+confirmed, contradicted or undecided. It may add, reword and drop rows of the task, and it
+records each decision with its reason in `docs/plan/task-log.jsonl`.
+
+The agent stops and asks you in the six cases that `docs/rules/sequencing.md` 5.8 lists. Three
+of them are a change to the text of the task, a budget that is used up and an endpoint that
+cannot be reached. At the endpoint you accept the task once, against a report of every
+result, every dropped row and every recorded change.
+
+A contradicted result is as useful as a confirmed one, because it rules out an approach and
+narrows the next hypothesis. Findings and failed attempts collect in `memory/`, and every
+shared report restates the end goal and ends with a re-evaluation against it. Only you
+change the end goal, and each change is logged in `docs/plan/README.md`.
 
 <p align="center">
   <img src="assets/hypothesis-map.png" width="100%"
-       alt="An illustrated project. Hypothesis H1 is confirmed, H2 is contradicted and ends in a dead end, a revised H2 is confirmed, and H3 is open on the way to the end goal. An exploratory finding branches off and leads to a proposed step. A chart below shows the distance to the goal falling after each accepted record.">
+       alt="An illustrated project. Hypothesis H1 is confirmed, H2 is contradicted and ends in a dead end, a revised H2 is confirmed, and H3 is open on the way to the end goal. An exploratory finding branches off and leads to a proposed step. A chart below shows the distance to the goal falling after each result.">
 </p>
 
 ## Audience
@@ -199,12 +214,14 @@ small group, and who run part of it on a cluster.
 | `CLAUDE.md` | The end goal, the rules that are breached most often, the stages of a step, the never-do list and an index of the rules. It is the only instruction file that loads in every session, and it is at most 150 lines |
 | Seven rules in `docs/rules/` | Endpoint contracts; the size of a change and of a pull request, and what to test; the working method; the order of the work; memory and data; coding conventions; the writing style. They are read when the work needs them, so they cost no context in a session that does not |
 | Domain rules | What a contract states in the field, additional failure cases, what is never guessed |
-| Seventeen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it; `/notebook` for the research map; `/unslop` for plain prose |
-| Hooks in `.claude/hooks/` | Phase and step gate, frozen-value guard, guard of committed tests and checks, step record guard, the fast `tools/verify.py` before a turn ends, lint after edit, map rebuild, recording the plan approval, review record and analysis before a turn ends |
-| `tools/` | Attempts record, user feedback, step records, task queue, runs record, research map and its plan page, folder survey, data manifest, large-file guard, frozen-value check, local CI and machine record. For an existing folder, it also holds the archive of superseded documents and the baseline that lets CI pass on the findings the folder already had; that count may only fall. |
+| Eighteen skills in `.claude/skills/` | `/onboard` with `/adopt` for an existing folder, `/plan-project` with `/survey-prior-work`, `/work`, and the stages of one step, including `/register-step` before the work and `/reevaluate` after it; `/verify` for the proof that the project works; `/notebook` for the research map; `/unslop` for plain prose |
+| Seven agents in `.claude/agents/` | The agent `row-worker` owns one ticket of the approved plan in its own worktree. The agent `independent-reviewer` reviews a component that it did not write, and `result-verifier` computes the reported values a second time. The agents `plan-critic` and `roadmap-critic` comment on a draft plan and on what `/adopt` wrote, before you decide. The agent `literature-scout` searches prior work, and `plain-reader` reads a page as a busy reader who did not write it |
+| Hooks in `.claude/hooks/` | The guards before a tool call are the phase and step gate, the frozen-value guard, the guard of committed tests and checks, the step record guard and the guard of the proof. The guard of the proof admits a filed review only from the reviewer agent. The three guards that protect a result block the tool call when they cannot run. Other hooks record your answer to an approval question, lint after an edit and rebuild the map. Before a turn ends, hooks run the fast `tools/verify.py` and ask for the review record and the analysis |
+| `tools/` | The records: attempts, user feedback, step records, the task queue, runs, the data manifest and the machine. The views: the research map, its plan page and the folder survey. The checks: large files, frozen values and the local CI. The tools `approve.py`, `tasks.py` and `waiting.py` hold the approvals, the decisions inside a task and the list of what waits on you. The tools `verify.py`, `review.py`, `recompute.py` and `scheduler.py` hold the proof: whether the project works, the filed review, each reported number run again, and the end state of a Slurm job. For an existing folder, it also holds the archive of superseded documents and the baseline that lets CI pass on the findings the folder already had; that count may only fall. |
+| `docs/plan/approvals.jsonl`, `docs/plan/task-log.jsonl` | Every approval as a dated entry, and each decision that an agent made inside an approved task. Both files only grow, and the first entry creates each of them |
 | `docs/plan/queue.md` | Work that an agent found or thought of and that no current step needs; the user promotes or drops each item in a planning session, and only an item that blocks is raised at once |
 | `docs/long-runs.md`, `tools/tickets.py` | One session works through the plan from a goal with a budget. A tool states which rows to dispatch, up to the cap, each with its own agent and worktree; a wait for a job costs no turns, an answer or a follow-up goes back to the same agent, and each row leaves a handoff note |
-| `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, approved by the user before the work; then the result, the analysis and the proposed changes to the plan |
+| `docs/plan/steps/` | One record per step in a fixed format: the investigation, the assumptions and the expected outcome, locked before the work; then the result, the analysis and the proposed changes to the plan |
 | `memory/attempts.jsonl` | What was tried, what was observed, what was learned; failures included |
 | `memory/feedback.jsonl` | What the user said about how to work; a note given three times becomes a permanent preference that every session reads before it asks a question |
 | `memory/runs.jsonl` | Each run of a step, registered before it starts, with its purpose, place, cost and result |
@@ -223,7 +240,9 @@ small group, and who run part of it on a cluster.
 copier update
 ```
 
-Copier updates to the latest release. `copier update --vcs-ref dev` takes the changes that
+Copier updates to the latest release. A project that was made from v0.0.2 then follows the
+five steps in the [notes of v0.1.0](releases/v0.1.0.md). Until you have confirmed its earlier
+approvals there, its plan reads as not approved. `copier update --vcs-ref dev` takes the changes that
 are not released yet. In a project that was made from `dev`, use that command until the next
 release. The plain one stops there with "Downgrades are not supported", because the latest
 release is older than the project's version.
@@ -251,8 +270,11 @@ generated project. Its recorded output is in the tag `v0.0.2`.
 
 Every change is made on its own branch, cut from `dev`, and reaches `dev` through a pull
 request. A release is a pull request from `dev` into `main`, followed by a tag such as
-`v0.0.2` and a GitHub release. Only `main` and `dev` stay on GitHub; a branch is deleted
+`v0.1.0` and a GitHub release. Only `main` and `dev` stay on GitHub; a branch is deleted
 once its pull request is merged.
+
+`python3 -m benchmark run` plants 45 faults and 8 honest actions in a generated project and
+counts what the template refuses (`benchmark/README.md`).
 
 ## Status
 
@@ -264,8 +286,10 @@ once its pull request is merged.
 | `/plan-project` with `/survey-prior-work` and the `literature-scout` agent | ran once in a live planning session on 2026-11-29: six scouts, 26 entries, a plan of 5 steps. `diagnostics/skills-trial/` holds the report and the 16 problems it found; 12 led to edits, and the edited skills have not run again. |
 | `/work` with `/register-step`, the gate on `src/` and `/reevaluate` | ran once in a live implementation session on 2026-11-29, on one step of a trial project, with an agent session approving in place of the user. The trial found two defects in the tool and the guards, which are fixed and tested. `reevaluate_gate.py` had no reason to block there, so its block is verified as a subprocess only. The skills as edited after the trial have not run again. |
 | Workflows on GitHub Actions | verified for Template CI on 2026-11-29: [green on `main`](https://github.com/KSUN63/research-agent-template/actions/runs/46181683243) at commit `511e182`, and [red on a deliberately failing test](https://github.com/KSUN63/research-agent-template/actions/runs/46351377418) in the generation step. The workflow of a generated project has not run on GitHub. |
-| Hooks and skills inside a Claude Code session | `not-verified`: the hooks are tested as subprocesses only |
-| One real project through setup, planning and one step | `not-verified` |
+| Hooks and skills inside a Claude Code session | Seen in live sessions before v0.1.0: the run loop with three agents at once, two real Slurm jobs, and a review by an agent that did not write the code. The gate at the end of a turn, the lock on committed checks and a guard that cannot be imported were seen as well. The [notes of v0.1.0](releases/v0.1.0.md) name the folder of each trial |
+| Approval of tasks with one answer; the independent proof in its final form; a goal in the VS Code panel | `not-verified` in a live session. Each is tested by script |
+| The fault benchmark, on the code of v0.1.0 | It catches 41 of 45 planted faults, 26 of them before the change is written, and refuses none of 8 honest actions. On `dev` on 2026-12-30, before the changes to approvals and to the proof, it caught 30 of 45 (`benchmark/`) |
+| One real project through setup, planning and one step | One existing folder went through setup, planning and its first row, on a copy ([ONBOARDING.md](../ONBOARDING.md)). `not-verified` for a project that starts empty |
 | Use by a second person from this README alone | `not-verified` |
-| macOS | `tests/test_generate.py` passes on macOS 27.2 arm64. The hooks and skills inside a Claude Code session are `not-verified` there, as on Linux. |
+| macOS | `tests/test_generate.py` passes on macOS 27.2 arm64. The notes of v0.1.0 do not state on which system each live session ran. |
 | Windows | untested, not supported |

@@ -6,11 +6,8 @@ expected result is recorded before the work starts.
 
 <p align="center">
   <img src="docs/assets/workflow.gif" width="100%"
-       alt="Animation. One step goes around seven stages: the agent registers the expectation, you approve it, the agent works, records the result, writes the analysis with a verdict and proposes plan changes, and you accept. Next to it, hypotheses are confirmed or contradicted one after another while a gauge climbs toward the end goal.">
+       alt="Animation. You approve a task with one answer. Three steps then go around five stages without you: the agent registers the expectation, works and records the result, another agent and a tool supply the proof, and the agent writes the analysis with a verdict. You accept the task once, and approve the next task. Next to it, hypotheses are confirmed or contradicted one after another while a gauge climbs toward the end goal.">
 </p>
-
-The animation shows one step that you approve by itself. In a plan with tasks you approve the
-task once, and the steps inside it do not wait for you.
 
 ## Start a new project
 
@@ -35,7 +32,7 @@ Add the research template to my existing project: read https://raw.githubusercon
 
 <p align="center">
   <img src="docs/assets/hypothesis-map.png" width="100%"
-       alt="An illustrated project. Hypothesis H1 is confirmed, H2 is contradicted and ends in a dead end, a revised H2 is confirmed, and H3 is open on the way to the end goal. An exploratory finding branches off and leads to a proposed step. A chart below shows the distance to the goal falling after each accepted record.">
+       alt="An illustrated project. Hypothesis H1 is confirmed, H2 is contradicted and ends in a dead end, a revised H2 is confirmed, and H3 is open on the way to the end goal. An exploratory finding branches off and leads to a proposed step. A chart below shows the distance to the goal falling after each result.">
 </p>
 
 | Feature | Where | What it does |

@@ -9,7 +9,7 @@ you decide and the agent does the reading, the searching and the writing.
 
 | Item | Check |
 | --- | --- |
-| Claude Code of 2.1.295 or later, in the terminal or the desktop app. An older version lets a tool call go ahead when a guard cannot run | `claude --version` |
+| Claude Code of 2.1.358 or later, in the terminal or the desktop app. An older version cannot tell a hook which agent makes a call, so no review can be filed, and a version before 2.1.295 lets a tool call go ahead when a guard cannot run | `claude --version` |
 | `uv`, which also provides `uvx` and Copier | `uv --version` |
 | `git`, and a GitHub account if the project will run CI | `git --version` |
 | A system Python of 3.9 or later, which runs the tools and the hooks; `uv` installs the project's own Python | `python3 --version` |
@@ -23,8 +23,8 @@ conversation of an earlier one.
 | Session | You type | It ends when | What you do in it |
 | --- | --- | --- | --- |
 | Setup | `/onboard` | The goal, its parts and the path on the plan map are agreed and committed, and the machine record passes its check | Talk it through, one question at a time: the goal, what would show it wrong, what you already have in mind, and the budget. Adjust the map of your path until you are happy with it; only then do agents read and search. Then confirm the map with what they found, and answer the machine questions |
-| Planning | `/plan-project` | You approve the plan by choosing "Approve the plan" when the agent asks | Check that the path on the plan map still holds, then read the literature summary, the steps and the critic's comments, settle the open decisions, and approve the plan |
-| Implementation | `/work` | One step is closed: tested, reviewed, recorded and committed | Approve what the step expects before it runs, and accept its analysis after it |
+| Planning | `/plan-project` | You approve the tasks of the plan by answering `Approve` when the agent asks its one question | Check that the path on the plan map still holds, then read the literature summary, the tasks with their steps and the critic's comments, settle the open decisions, and approve the tasks |
+| Implementation | `/work` | A task reaches its endpoint: each of its rows is tested, reviewed, recorded and committed, or dropped with a reason | Nothing inside a task that you approved, unless the agent stops and asks you. At the endpoint, read the report of the task and accept it |
 
 ## Case 1: an existing folder
 
@@ -116,6 +116,8 @@ has an independent critic check both. It writes plans only and changes no code.
 
 ```bash
 python3 tools/survey_folder.py                 # size, and the plan documents found
+python3 tools/waiting.py                       # what waits on you, with the command that settles it
+python3 tools/verify.py                        # does the project work? evidence and an exit code
 python3 tools/step_record.py status            # the step records and their states
 python3 tools/task_queue.py summary            # queued work, and what blocks
 python3 tools/feedback.py summary              # what you told the agents about how to work
@@ -160,29 +162,39 @@ python3 tools/notebook.py build                # the research map, docs/notebook
    that is a command. An independent critic, the `plan-critic` agent, reviews the steps before you see
    them: their size, their order, their registrations, and for an adopted folder whether
    every old roadmap item has a home. You read its comments with the plan and the
-   estimated cost beside your budget, settle the open decisions, and approve the plan by
-   choosing "Approve the plan" when the agent asks.
+   estimated cost beside your budget, and settle the open decisions. The plan cuts the work
+   into tasks, each with an endpoint that you can check, the folders that it may change and
+   a budget. You approve the tasks by answering `Approve` to the one question that the agent
+   asks. A message in the chat approves nothing.
 
-4. **Run `/work` once per step, each in a new session.** A plan row that states its
-   registration (the expectation of the step) is locked when you approve the plan, and its
-   session starts the step with `python3 tools/step_record.py new <row> <name> --from-plan`
-   without asking you again. For a row whose registration the plan does not state,
-   `/register-step` writes it when the work is about to start, and you approve it first:
+4. **Run `/work` in a new session.** Inside a task that you approved, the agent starts each
+   row without asking you again, and the tool locks the registration (the expectation of the
+   step) before the work. The agent adds, rewords and drops rows, and it records each
+   decision with its reason. It stops and asks you when the text of the task changes, when
+   the budget is used up and when the endpoint cannot be reached. At the endpoint you accept
+   the task once, with the agent's question, after you have read its report:
 
    ```bash
-   python3 tools/step_record.py approve <row> --by "<your name>"
+   python3 tools/approve.py            # lists what waits for you
+   python3 tools/tasks.py report 1     # what you read before you accept task 1
    ```
 
-   After the result and the analysis are written, you accept it:
+   One session can also work through the whole plan from a goal, with up to three agents at
+   once (`docs/long-runs.md`). A plan without a `## Tasks` table works row by row: you then
+   approve the registration of a row that the plan does not state, and accept each result,
+   with the agent's question or in a terminal of your own:
 
    ```bash
-   python3 tools/step_record.py accept <row> --by "<your name>"
+   python3 tools/step_record.py approve <row>
+   python3 tools/step_record.py accept <row>
    ```
 
 ## What the agents do on their own, and what they bring to you
 
 | Situation | What happens |
 | --- | --- |
+| The agent works inside a task that you approved | It adds, starts and drops rows without asking you, and each decision is an entry of `docs/plan/task-log.jsonl` with its reason. It comes back to you when the text of the task changes, when the budget is used up and when the endpoint cannot be reached |
+| A result is reported | An agent that did not do the work files the review, and a tool runs the command behind each reported number again |
 | The agent thinks of work that the current step does not need | It goes into `docs/plan/queue.md`. You hear about it only if it blocks the step. You promote or drop queued items in a planning session |
 | You state a preference about how to work | The agent records it in `memory/feedback.jsonl`. After you give the same answer three times it becomes a permanent preference, which every session reads before asking you anything |
 | A session stops before its phase is done | It writes `docs/plan/handoff.md`. The next session reads it first, so a fresh agent can take over from the files |
@@ -205,7 +217,8 @@ later be turned into slides or a report.
 | `CLAUDE.md` | The end goal and the working agreement for agents |
 | `docs/plan/README.md` | The goal and its parts, and your decisions |
 | `docs/plan/adoption.md` | For an existing folder: where it stood, and what you agreed |
-| `docs/plan/PLAN.md` | The approved steps |
+| `docs/plan/PLAN.md` | The tasks that you approve, and their steps |
+| `docs/plan/approvals.jsonl`, `docs/plan/task-log.jsonl` | Every approval as a dated entry, and each decision that an agent made inside a task |
 | `docs/plan/steps/` | One record per step: what was expected, what happened, what it means |
 | `docs/plan/queue.md` | Work that no current step needs |
 | `docs/plan/handoff.md` | Where the last session stopped, when it stopped early |
@@ -223,7 +236,9 @@ copier update
 
 Run it on a clean working tree. Copier moves to the latest release, which is the latest tag,
 and `--vcs-ref dev` takes changes that are not released yet. Copier merges the template's changes into your files and
-marks any conflict.
+marks any conflict. A project that was made from v0.0.2 then follows the five steps in the
+[notes of v0.1.0](docs/releases/v0.1.0.md). Until you have confirmed the earlier approvals
+with `python3 tools/approve.py adopt`, the plan reads as not approved and no row starts.
 
 ## A worked example: `sar-explore`, an existing folder
 
