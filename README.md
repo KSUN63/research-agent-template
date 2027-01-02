@@ -1,12 +1,16 @@
 # research-agent-template
 
-You and Claude Code draw the path to one research goal as a map, and the agent then works
-through it in small steps whose expected result you approve before the work starts.
+You and Claude Code draw the path to one research goal as a map and cut it into tasks. You
+approve each task with one answer, and the agent then works through it in small steps whose
+expected result is recorded before the work starts.
 
 <p align="center">
   <img src="docs/assets/workflow.gif" width="100%"
        alt="Animation. One step goes around seven stages: the agent registers the expectation, you approve it, the agent works, records the result, writes the analysis with a verdict and proposes plan changes, and you accept. Next to it, hypotheses are confirmed or contradicted one after another while a gauge climbs toward the end goal.">
 </p>
+
+The animation shows one step that you approve by itself. In a plan with tasks you approve the
+task once, and the steps inside it do not wait for you.
 
 ## Start a new project
 
@@ -38,9 +42,12 @@ Add the research template to my existing project: read https://raw.githubusercon
 | --- | --- | --- |
 | Plan map | `docs/notebook/plan.html` | Draws the path to the end goal as a tree whose parts fold open, with a count and color for each state |
 | Research map | `docs/notebook/index.html` | Shows each step with its runs, verdict and evidence, and updates itself |
-| Step records | `docs/plan/steps/` | Hold each step's expected result, approved before the work, then the result and the verdict |
+| Tasks and approvals | `docs/plan/PLAN.md`, `docs/plan/approvals.jsonl` | Give each task an endpoint, its folders and a budget. You approve a task with one answer, and the agent records each decision that it makes inside the task |
+| Step records | `docs/plan/steps/` | Hold each step's expected result, locked before the work, then the result and the verdict |
+| Long runs | `tools/tickets.py`, `docs/long-runs.md` | Let one session work from a goal, with up to three agents at once, each in its own worktree. A ticket that waits for a Slurm job pauses |
+| Proof | `tools/verify.py`, `docs/reviews/` | Shows with one command whether the project works. An agent that did not do the work files the review, and a tool runs the command behind each reported number again |
 | Memory | `memory/` | Keeps what was tried, what each run cost, and what you said about how to work |
-| Checks | Hooks, pre-commit and CI | Run the tests and guards on every commit |
+| Checks | Hooks, pre-commit and CI | Run the tests and guards on every commit. The guards that protect a result block a tool call when they cannot run |
 
 ## Set it up by hand
 
@@ -63,10 +70,13 @@ uvx copier copy gh:KSUN63/research-agent-template .
 
 ## More
 
-[docs/GUIDE.md](docs/GUIDE.md) explains each route, what a project contains, how to update
-it and what has been tested. [ONBOARDING.md](ONBOARDING.md) walks through an existing project.
+[docs/GUIDE.md](docs/GUIDE.md) explains each route, what a project contains and how to update
+it. [ONBOARDING.md](ONBOARDING.md) walks through an existing project. The
+[notes of v0.1.0](docs/releases/v0.1.0.md) list what changed, what was checked, and the steps
+for a project made from v0.0.2.
 
-You need Linux or macOS, with `git` and [uv](https://docs.astral.sh/uv/) installed.
+You need Linux or macOS, with `git`, [uv](https://docs.astral.sh/uv/) and Claude Code 2.1.358
+or later.
 
 ## License
 
