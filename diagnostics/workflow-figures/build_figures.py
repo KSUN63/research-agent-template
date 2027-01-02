@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build the README workflow figures in the colours of reasonedtx.com.
 
-The script writes two files. ``workflow.gif`` animates one step through its seven stages,
-and then shows hypotheses being confirmed or contradicted while a gauge climbs toward the
-end goal. ``hypothesis-map.png`` draws one illustrative project as a path of hypotheses
+The script writes two files. ``workflow.gif`` animates one task: the user approves it with
+one answer, three steps then go around five stages without the user, and the user accepts
+the task once. Beside it, hypotheses are confirmed or contradicted while a gauge climbs
+toward the end goal. ``hypothesis-map.png`` draws one illustrative project as a path of hypotheses
 toward the end goal. Each label that is declared to sit inside a box is measured after
 drawing, and the script fails when a label overflows its box. A negative control first
 shows that this measurement detects an overflow.
@@ -157,7 +158,7 @@ class Canvas:
 
 @dataclass(frozen=True)
 class Stage:
-    """One of the seven stages of a step."""
+    """One of the seven stages of a task: two that the user decides, and five of each step."""
 
     title: str
     detail: str
@@ -166,32 +167,34 @@ class Stage:
 
 
 STAGES = (
-    Stage("Register", "/register-step", "The agent writes what it expects, and what each outcome would mean for the plan.", False),
-    Stage("Approve", "step_record.py approve", "You approve the expectation. From now on it is locked by a hash.", True),
-    Stage("Work", "/work", "The agent does the work, with tests and an independent review.", False),
+    Stage("Approve task", "one answer", "You approve the task with one answer: its endpoint, its folders and its budget.", True),
+    Stage("Register", "/register-step", "The agent writes what it expects. The tool locks it before the work.", False),
+    Stage("Work", "/work", "The agent does the work and its tests.", False),
     Stage("Result", "/reevaluate", "The agent records what was observed, with its evidence.", False),
-    Stage("Analysis", "verdict", "The result is judged against the locked expectation.", False),
-    Stage("Proposed steps", "docs/plan/PLAN.md", "The agent proposes how the plan should change.", False),
-    Stage("Accept", "step_record.py accept", "You accept the record. Only you change the plan.", True),
+    Stage("Proof", "tools/review.py", "Another agent files the review, and a tool runs each reported number again.", False),
+    Stage("Analysis", "verdict", "The result is judged against the locked expectation. The agent records what it changes.", False),
+    Stage("Accept task", "tasks.py report", "You accept the task once, against a report of every result and decision.", True),
 )
+APPROVE, REGISTER, ANALYSIS, ACCEPT = 0, 1, 5, 6
 
 
 @dataclass(frozen=True)
 class Hypothesis:
-    """One illustrative step of a project: its hypothesis, verdict and consequence."""
+    """One illustrative step of a project: its task, hypothesis, verdict and consequence."""
 
     name: str
     claim: str
     verdict: str
     consequence: str
     level: float
+    task: int
 
 
 HYPOTHESES = (
-    Hypothesis("H1", "The baseline matches the published number.", "confirmed", "the plan holds", 0.30),
-    Hypothesis("H2", "Method A beats the baseline everywhere.", "contradicted", "hypothesis revised", 0.45),
-    Hypothesis("H2′", "A beats the baseline on small systems only.", "confirmed", "new step proposed", 0.72),
-    Hypothesis("H3", "Registered and approved; the work comes next.", "open", "in progress", 0.90),
+    Hypothesis("H1", "The baseline matches the published number.", "confirmed", "the plan holds", 0.30, 0),
+    Hypothesis("H2", "Method A beats the baseline everywhere.", "contradicted", "hypothesis revised", 0.45, 0),
+    Hypothesis("H2′", "A beats the baseline on small systems only.", "confirmed", "row added to the task", 0.72, 0),
+    Hypothesis("H3", "Registered in task 2; the work comes next.", "open", "in progress", 0.90, 1),
 )
 
 
@@ -206,10 +209,10 @@ class Frame:
 
 
 class WorkflowAnimation:
-    """Draw the animated workflow: one step's loop on the left, the climb to the goal on the right."""
+    """Draw the animated workflow: one task's loop on the left, the climb to the goal on the right."""
 
     WIDTH, HEIGHT = 1200, 720
-    CENTRE, RADIUS = (330.0, 418.0), 205.0
+    CENTRE, RADIUS, INNER = (330.0, 418.0), 205.0, 106.0
     NODE_W, NODE_H = 166.0, 62.0
     CARD_X, CARD_W, CARD_H = 664.0, 404.0, 86.0
     GAUGE_X, GAUGE_TOP, GAUGE_BOTTOM = 1124.0, 182.0, 604.0
@@ -219,9 +222,21 @@ class WorkflowAnimation:
         self.overflow_reports: list[str] = []
 
     def timeline(self) -> list[Frame]:
-        """Return the frames in order: a slow first step, two quick ones, and a held fourth."""
+        """Return the frames in order.
+
+        The user approves task 1, and its first step runs slowly. Two more steps run
+        quickly without the user, and the user accepts the task once. The user then
+        approves task 2, whose first step is held in work.
+        """
         frames: list[Frame] = []
-        for step, (stages, per_stage) in enumerate(((range(7), 7), (range(7), 3), (range(7), 3), (range(3), 6))):
+        parts = (
+            (0, range(APPROVE, ACCEPT), 7),
+            (1, range(REGISTER, ACCEPT), 3),
+            (2, range(REGISTER, ACCEPT), 3),
+            (2, range(ACCEPT, ACCEPT + 1), 10),
+            (3, range(APPROVE, REGISTER + 2), 6),
+        )
+        for step, stages, per_stage in parts:
             for stage in stages:
                 for i in range(per_stage):
                     frames.append(Frame(step, stage, (i + 1) / per_stage, i))
@@ -250,8 +265,50 @@ class WorkflowAnimation:
         c.text(46, 46, "END GOAL", 11.5, P.teal_ink, DISPLAY, "bold")
         c.text(46, 72, "One sentence in CLAUDE.md that a result could show to be false. Every step is judged against it.", 15, P.ink)
         c.text(1154, 46, "Only you change it, and each change is logged.", 12, P.muted, ha="right")
-        c.text(40, 122, "ONE STEP", 11.5, P.teal_ink, DISPLAY, "bold")
+        c.text(40, 122, "ONE TASK", 11.5, P.teal_ink, DISPLAY, "bold")
         c.text(664, 122, "ACROSS STEPS", 11.5, P.teal_ink, DISPLAY, "bold")
+
+    @staticmethod
+    def step_in_task(step: int) -> int:
+        """Return the position of a step inside its task, counted from 1."""
+        task = HYPOTHESES[step].task
+        return 1 + sum(1 for h in HYPOTHESES[:step] if h.task == task)
+
+    @staticmethod
+    def task_accepted(f: Frame, task: int) -> bool:
+        """Return whether the user has accepted ``task`` by this frame."""
+        current = HYPOTHESES[f.step].task
+        return task < current or (task == current and f.stage == ACCEPT)
+
+    def _next_step_arc(self, c: Canvas, f: Frame) -> None:
+        """Draw the way back from the analysis to the next registration, inside the ring."""
+        cx, cy = self.CENTRE
+        active = f.stage == REGISTER and self.step_in_task(f.step) > 1
+        colour = P.teal if active else blend(P.muted, P.canvas, 0.5)
+        first = -math.pi / 2 + 2 * math.pi * ANALYSIS / len(STAGES)
+        last = math.radians(290)
+        angles = [first + (last - first) * t / 60 for t in range(61)]
+        points = [(cx + self.INNER * math.cos(a), cy + self.INNER * math.sin(a)) for a in angles]
+        c.ax.plot([x for x, _ in points], [y for _, y in points], color=colour,
+                  linewidth=2.6 if active else 1.5, linestyle="-" if active else (0, (4, 3)), zorder=1)
+        register_x, register_y = self.node_centre(REGISTER)
+        c.arrow(points[-1], (register_x - self.NODE_W / 2 - 4, register_y + 8), colour, lw=2.6 if active else 1.5)
+        c.text(cx, cy - self.INNER - 12, "next step, without you", 11.5, P.teal_ink if active else P.muted,
+               ha="center", weight="medium")
+
+    def _centre(self, c: Canvas, f: Frame) -> None:
+        """Write the task, the step and the caption of the current stage inside the ring."""
+        cx, cy = self.CENTRE
+        stage = STAGES[f.stage]
+        position = self.step_in_task(f.step)
+        where = {APPROVE: ("not started", "docs/plan/PLAN.md"),
+                 ACCEPT: (f"{position} steps have a result", "docs/plan/approvals.jsonl")}
+        note, path = where.get(f.stage, (f"step {position}", f"docs/plan/steps/0{f.step + 1}.md"))
+        c.text(cx, cy - 58, f"Task {HYPOTHESES[f.step].task + 1}", 24, P.ink, DISPLAY, "demibold", ha="center")
+        c.text(cx, cy - 37, note, 12.5, P.muted, ha="center")
+        c.text(cx, cy - 18, path, 11, P.muted, MONO, ha="center")
+        for k, line in enumerate(textwrap.wrap(stage.caption, 26)):
+            c.text(cx, cy + 10 + 20 * k, line, 14, P.peri_ink if stage.by_user else P.teal_ink, ha="center", weight="medium")
 
     def _ring(self, c: Canvas, f: Frame) -> None:
         cx, cy = self.CENTRE
@@ -261,6 +318,7 @@ class WorkflowAnimation:
             angles = [-math.pi / 2 + 2 * math.pi * travelled / len(STAGES) * t / 60 for t in range(61)]
             c.ax.plot([cx + self.RADIUS * math.cos(a) for a in angles], [cy + self.RADIUS * math.sin(a) for a in angles],
                       color=P.teal, linewidth=4, solid_capstyle="round", zorder=1)
+        self._next_step_arc(c, f)
         for i, stage in enumerate(STAGES):
             x, y = self.node_centre(i)
             active = i == f.stage
@@ -274,11 +332,7 @@ class WorkflowAnimation:
             box = (left, top, self.NODE_W, self.NODE_H)
             c.text(left + 12, top + 25, f"{i + 1}  {stage.title}", 14.5, P.ink, DISPLAY, "demibold", within=box)
             c.text(left + 12, top + 47, stage.detail, 10.5, P.peri_ink if stage.by_user else P.teal_ink, MONO, within=box)
-        stage = STAGES[f.stage]
-        c.text(cx, cy - 54, f"Step {f.step + 1}", 24, P.ink, DISPLAY, "demibold", ha="center")
-        c.text(cx, cy - 30, f"docs/plan/steps/0{f.step + 1}.md", 11, P.muted, MONO, ha="center")
-        for k, line in enumerate(textwrap.wrap(stage.caption, 26)):
-            c.text(cx, cy + 4 + 20 * k, line, 14, P.peri_ink if stage.by_user else P.teal_ink, ha="center", weight="medium")
+        self._centre(c, f)
         c.box(40, 650, 14, 14, P.teal_wash, P.teal, radius=4, lw=1.2)
         c.text(62, 662, "The agent writes", 12, P.muted)
         c.box(182, 650, 14, 14, P.peri_wash, P.peri, radius=4, lw=1.2)
@@ -286,16 +340,27 @@ class WorkflowAnimation:
 
     def _card_state(self, f: Frame, k: int) -> tuple[float, bool, float]:
         """Return the card's opacity, whether its verdict shows, and its consequence opacity."""
-        if k > f.step:
+        if k > f.step or (k == f.step and f.stage == APPROVE):
             return 0.0, False, 0.0
         if k < f.step:
             return 1.0, True, 1.0
-        appear = ease((f.since_stage + 1) / 3) if f.stage == 0 else 1.0
-        shows_verdict = f.stage >= 4
-        consequence = 0.0 if f.stage < 5 else (ease((f.since_stage + 1) / 3) if f.stage == 5 else 1.0)
+        appear = ease((f.since_stage + 1) / 3) if f.stage == REGISTER else 1.0
+        shows_verdict = f.stage >= ANALYSIS
+        consequence = 0.0 if f.stage < ANALYSIS else (ease((f.since_stage + 1) / 3) if f.stage == ANALYSIS else 1.0)
         return appear, shows_verdict, consequence
 
+    def _task_brackets(self, c: Canvas, f: Frame) -> None:
+        """Mark the cards of each task that the user has approved, beside the cards."""
+        for task in range(HYPOTHESES[f.step].task + 1):
+            rows = [k for k, h in enumerate(HYPOTHESES) if h.task == task]
+            top = 520 - rows[-1] * (self.CARD_H + 12)
+            bottom = 520 - rows[0] * (self.CARD_H + 12) + self.CARD_H
+            accepted = self.task_accepted(f, task)
+            c.ax.plot([self.CARD_X - 12, self.CARD_X - 12], [top + 6, bottom - 6], linewidth=4, solid_capstyle="round",
+                      color=P.peri if accepted else blend(P.peri, P.canvas, 0.4))
+
     def _steps(self, c: Canvas, f: Frame) -> None:
+        self._task_brackets(c, f)
         for k, h in enumerate(HYPOTHESES):
             opacity, verdict_shown, consequence = self._card_state(f, k)
             top = 520 - k * (self.CARD_H + 12)
@@ -305,7 +370,9 @@ class WorkflowAnimation:
             open_card = h.verdict == "open"
             c.box(self.CARD_X, top, self.CARD_W, self.CARD_H, P.surface, P.line, radius=12, dashed=open_card, alpha=opacity)
             box = (self.CARD_X, top, self.CARD_W, self.CARD_H)
-            c.text(self.CARD_X + 16, top + 25, f"Step {k + 1}", 11.5, P.muted, alpha=opacity, within=box)
+            accepted = self.task_accepted(f, h.task)
+            header = f"Task {h.task + 1} · Step {k + 1}" + (" · task accepted by you" if accepted else "")
+            c.text(self.CARD_X + 16, top + 25, header, 11.5, P.peri_ink if accepted else P.muted, alpha=opacity, within=box)
             c.chip(self.CARD_X + self.CARD_W - 14, top + 10, h.verdict if verdict_shown else "open", alpha=opacity)
             c.text(self.CARD_X + 16, top + 51, h.name, 15, P.ink, DISPLAY, "demibold", alpha=opacity, within=box)
             c.text(self.CARD_X + 58, top + 51, h.claim, 13.5, P.ink, alpha=opacity, within=box)
@@ -319,8 +386,8 @@ class WorkflowAnimation:
         done = [h.level for h in HYPOTHESES[: f.step] if h.verdict != "open"]
         level = done[-1] if done else 0.0
         current = HYPOTHESES[f.step]
-        if current.verdict != "open" and f.stage == 6:
-            level += (current.level - level) * ease((f.since_stage + 1) / 3)
+        if current.verdict != "open" and f.stage >= ANALYSIS:
+            level += (current.level - level) * (ease((f.since_stage + 1) / 3) if f.stage == ANALYSIS else 1.0)
         return level
 
     def _gauge(self, c: Canvas, f: Frame) -> None:
@@ -427,7 +494,7 @@ class HypothesisMap:
         self._node(c, 330, 470, "H1", "confirmed", ("The baseline matches the", "published number."), (200, 540))
         self._node(c, 566, 300, "H2", "contradicted", ("Method A beats the", "baseline everywhere."), (300, 170))
         self._node(c, 700, 530, "H2′", "confirmed", ("A beats the baseline", "on small systems only."), (440, 640))
-        self._node(c, 980, 436, "H3", "open", ("Registered and approved;", "the work comes next."), (850, 260), dashed=True)
+        self._node(c, 980, 436, "H3", "open", ("Registered in an approved", "task; the work comes next."), (850, 260), dashed=True)
         c.circle(890, 670, 30, P.peri_wash, P.peri, lw=2.4, dashed=True)
         c.text(890, 676, "E1", 17, P.peri_ink, DISPLAY, "demibold", ha="center")
         box = (760, 712, 270, 72)
@@ -452,7 +519,7 @@ class HypothesisMap:
     def _chart(self, c: Canvas) -> None:
         left, top, w, h = 60, 852, 1480, 118
         c.box(left - 20, top - 40, w + 40, h + 60, P.paper, P.line, radius=14)
-        c.text(left, top - 12, "Distance to the end goal after each accepted record (illustrative, not data)", 14, P.ink, DISPLAY, "demibold")
+        c.text(left, top - 12, "Distance to the end goal after each result (illustrative, not data)", 14, P.ink, DISPLAY, "demibold")
         steps = [("start", 1.0, "open"), ("H1", 0.70, "confirmed"), ("H2", 0.55, "contradicted"), ("H2′", 0.28, "confirmed"), ("H3", 0.10, "open")]
         xs = [left + 120 + i * 300 for i in range(len(steps))]
         ys = [top + 12 + (h - 34) * (1 - d) for _, d, _ in steps]

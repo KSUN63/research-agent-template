@@ -1,0 +1,4 @@
+negative control: 1 overflow(s) found, expected 1
+workflow.gif: {'frames': 56, 'seconds': 13.0, 'kilobytes': 319.7568359375}
+hypothesis-map.png: {'width': 3200, 'height': 2000, 'kilobytes': 455.837890625}
+0 label(s) overflow their box.
